@@ -210,11 +210,13 @@ class PrWaitTest(unittest.TestCase):
 
     def test_mismatched_rollup_does_not_count_toward_green(self) -> None:
         matching = {"checks": [check("build", "pass")]}
-        self.write_stages(matching, {**matching, "rollup_oid": "different"}, matching)
+        self.write_stages(matching, {"checks": [check("wrong-head", "fail")], "checks_exit": 1,
+                                     "rollup_oid": "different"}, matching)
         proc = self.run_wait("7", "--repo", "o/r", "--until", "green", "--interval", "5")
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertEqual(self.polls(), 4, proc.stdout + proc.stderr)
         self.assertIn("last commit is not the head", proc.stderr)
+        self.assertNotIn("wrong-head", proc.stdout)
 
     def test_green_keeps_fallback_for_an_incomplete_rollup(self) -> None:
         self.write_stages({"checks": [check("build", "pass")], "rollup_error_from": 0})
@@ -427,13 +429,14 @@ class PrWaitTest(unittest.TestCase):
         self.assertIn('check failed: "build"', proc.stdout)
         self.assertNotIn("Traceback", proc.stderr)
 
-    def test_moved_head_is_logged_and_excuses_nothing(self) -> None:
+    def test_unresolved_head_mismatch_stops_without_assigning_a_failure(self) -> None:
         self.scenario.write_text(json.dumps({
             "pr": pull_request(), "checks": [check("build", "fail")], "checks_exit": 1,
             "rollup": [check_run("build", "FAILURE", LOCKED)], "rollup_oid": "fff0000"}))
         proc = self.run_wait("7", "--repo", "o/r", "--until", "green", "--interval", "5")
         self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
-        self.assertIn('check failed: "build"', proc.stdout)
+        self.assertIn("could not match the check results to the PR head", proc.stdout)
+        self.assertNotIn("check failed", proc.stdout)
         self.assertIn("last commit is not the head", proc.stderr)
 
     def test_failure_on_the_tenth_incomplete_read_is_reported(self) -> None:

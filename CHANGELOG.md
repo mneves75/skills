@@ -15,7 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Validate saved Codex lane policy and confine its state and logs to an owner-only directory.
 - Bind PR checks to the current head and base. Verify Bash syntax for each listed script in CI.
 - Bound readiness command output, protect local notes, and render repository data as literal Markdown.
-- Keep SRS databases private, preserve existing captures when a replacement fails, and retain pstack
+- Keep SRS databases private, preserve existing captures when the browser fails, and retain pstack
   backups if rollback cannot restore them.
 
 ### Fixed

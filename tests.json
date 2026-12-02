@@ -7,11 +7,11 @@
   },
   "checks": [
     {"command": "node --test skills/security-audit/validate-{findings,coverage-ledger}.test.cjs", "status": "passed", "scope": "65 tests in an isolated container"},
-    {"command": "bash tools/scripts/deploy.test.sh", "status": "rerun_required", "scope": "83 tests passed before the final post-CI and encoding checks"},
+    {"command": "bash tools/scripts/deploy.test.sh", "status": "passed", "scope": "85 isolated tests, including post-CI and annotation-creation guards"},
     {"command": "bash skills/mneves-ship-deploy/assets/release-guards.test.sh", "status": "passed", "scope": "offline Git and Wrangler fixtures"},
     {"command": "python3 -B tools/scripts/{catalog-eval,baseline-delta-eval,routing-eval}.test.py", "status": "passed", "scope": "45 tests using fake model CLIs"},
     {"command": "bash skills/mneves-fable-orchestrator/tools/codex-lane.test", "status": "passed", "scope": "offline fake Codex fixture"},
-    {"command": "python3 -B skills/babysit-pr/tests/test_pr_wait.py", "status": "targeted_pass", "scope": "8 changed and adjacent conditions passed; full suite pending"},
+    {"command": "python3 -B skills/babysit-pr/tests/test_pr_wait.py", "status": "targeted_pass", "scope": "8 focused cases passed, followed by both mismatch controls after the final correction; full suite pending"},
     {"command": "python3 -B skills/mneves-teach-back-srs/tests/test_srs_db.py", "status": "passed", "scope": "14 tests in an isolated container"},
     {"command": "python3 -B skills/mneves-render/tests/test_check_ast.py CheckAstFilter", "status": "passed", "scope": "JSON filter control; Pandoc runtime not exercised"},
     {"command": "bun test lib/command.test.ts readiness-check.test.ts", "status": "pending", "scope": "Node tests on the changed helpers and TypeScript checks passed; isolated Bun unavailable locally"},

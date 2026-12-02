@@ -667,6 +667,21 @@ if [ "$code" -eq 1 ] && grep -q 'local tag v9.9.9 does not match' <<<"$out" \
   ok "a conflicting annotation is preserved locally and never pushed"
 else bad "conflicting local tag (exit $code): $out"; fi
 
+make_repo
+export REAL_GIT; REAL_GIT=$(command -v git)
+cat > "$tmp/bin/git" <<'FAKE_GIT'
+#!/usr/bin/env bash
+if [ "${1:-}" = tag ] && [ "${2:-}" = -a ]; then exit 1; fi
+exec "$REAL_GIT" "$@"
+FAKE_GIT
+chmod +x "$tmp/bin/git"
+out=$(run_deploy 7 --tag) && code=0 || code=$?
+rm "$tmp/bin/git"
+if [ "$code" -eq 1 ] && grep -q 'annotation could not be created' <<<"$out" \
+   && [ -z "$(git -C "$tmp/bare" tag -l v9.9.9)" ]; then
+  ok "a failed annotation creation gives recovery guidance without pushing a tag"
+else bad "annotation creation failure (exit $code): $out"; fi
+
 # 31. A newest same-tree record that blocks AND has a repeated key still blocks: an older approval never substitutes.
 make_repo; python3 -I - "$tmp/work/.scratch/readiness" "$(cat "$FAKE_STATE/head")" "$soon" <<'PY'
 import json, os, sys

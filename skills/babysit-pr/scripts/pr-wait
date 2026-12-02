@@ -634,13 +634,15 @@ class Watcher:
         all_threads = isinstance(thread_page, dict) and thread_page.get("hasPreviousPage") is False
         self.events = 0
 
-        head_mismatch = False
         try:
             read = self.rollup(head)
         except RollupHeadMismatch as error:
-            log(f"could not read every check on {short} ({error}): excusing none, no gating bot done")
-            read = None
-            head_mismatch = True
+            log(f"discarding checks for {short} ({error})")
+            self.prev_snapshot = None
+            self.incomplete_reads += 1
+            if self.incomplete_reads >= MAX_FAILED_POLLS:
+                self.finish(1, [f"pr-wait stopped: could not match the check results to the PR head after {self.incomplete_reads} polls"])
+            return
         billing, rerunning, owners, running, published = read or (set(), set(), {}, set(), {})
         # A required check bound to an app counts only that app's results; `gh pr checks`
         # merges every publisher of a name, so a status anyone can post would pass it.
@@ -695,13 +697,13 @@ class Watcher:
             fail_lines.append(f"{label} failed: {snippet(name, 200)} {snippet(link, 300)}")
             self.emit(f"fail:{head}:{name}:{link}", fail_lines[-1])
         watched = {name: c for name, c in checks.items() if bot_checks.get(name) not in ADVISORY_BOTS}
-        gate_done = not head_mismatch and bool(gate) and all(bucket(n) != "pending" for n in gate)
+        gate_done = bool(gate) and all(bucket(n) != "pending" for n in gate)
         all_done = gate_done and all(c["bucket"] != "pending" for c in watched.values())
         # Check registration can lag a push. Count matching observations only
-        # for the same head and base, and discard a known mismatched rollup.
+        # for the same head and base.
         snapshot = (head, base, base_oid, sorted((name, c["bucket"]) for name, c in watched.items()))
         stable = snapshot == self.prev_snapshot
-        self.prev_snapshot = None if head_mismatch else snapshot
+        self.prev_snapshot = snapshot
         green = gate_done and stable and not fail_lines
 
         # People and bots talking. Edits are never events.

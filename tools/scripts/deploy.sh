@@ -555,7 +555,8 @@ if [ "$make_tag" -eq 1 ]; then
     [ "${existing#*$'\n'}" = "$expected" ] || fail "local tag v$version does not match the checked commit and annotation; it was kept"
     tag_object=${existing%%$'\n'*}
   else
-    git tag -a --cleanup=verbatim "v$version" "$merge" -F "$message_file"
+    git tag -a --cleanup=verbatim "v$version" "$merge" -F "$message_file" \
+      || fail "tag v$version annotation could not be created; inspect the local tag before retrying"
     tag_object=$(git rev-parse --verify "$tag_ref^{tag}")
   fi
   git push -q origin "$tag_object:$tag_ref" || fail "tag v$version was kept locally; rerun with --tag to retry the push"
