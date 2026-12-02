@@ -1,0 +1,9 @@
+{
+  "audit": {
+    "profile": "standard",
+    "agent_budget": 40,
+    "baseline": "630a20a8a01e0198c92b60b55f8fbd22638b4d30",
+    "status": "in_progress"
+  },
+  "checks": []
+}
