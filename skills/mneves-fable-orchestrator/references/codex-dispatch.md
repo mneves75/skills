@@ -221,7 +221,9 @@ run_agy_coding_fallback() {
 Run the first read-only review fallback through the sibling `autoreview` skill (**not shipped with
 this skill**), preserving the original review's exact target, priority, prompt, and restriction
 flags (`--mode`, `--base`, `--commit`, `--max-priority`, `--prompt-file`, `--dataset`,
-`--no-tools`, `--no-web-search`, using absolute paths for any file arguments) so the fallback
+`--no-tools`, `--no-web-search`, using absolute paths for `--output`, `--json-output`, and
+`--status-output`; keep `--dataset` repository-relative and `--prompt-file` inside the reviewed
+checkout, and strip any engine-specific `--model` / `--thinking` flags) so the fallback
 changes only the reviewer engine and model:
 
 - **Committed branch/commit targets (`--mode branch` / `--mode commit`)**: freeze the exact Git
@@ -233,7 +235,9 @@ changes only the reviewer engine and model:
   `HEAD` still equals `HEAD_SHA` if the primary runs in the live checkout); `autoreview` builds its
   diff bundle solely from Git objects and launches the reviewer in an empty non-Git workspace, so
   running inside a `--detach --no-checkout` worktree pinned to `HEAD_SHA` produces the identical
-  bundle without checking out files (no Git smudge, process, or LFS filters run):
+  bundle without checking out files (no Git smudge, process, or LFS filters run). If the original
+  review passed `--dataset` or `--prompt-file`, omit `--no-checkout` (or run from a checked-out
+  worktree at `HEAD_SHA`) so those repository-relative files exist inside `$wt`:
 
 ```bash
 # Freeze exact endpoints BEFORE launching the primary reviewer (reuse them for both reviewers):
@@ -250,7 +254,7 @@ run_agy_branch_review_fallback() (
   }
   trap '_cleanup_agy_wt; exit 130' INT
   trap '_cleanup_agy_wt; exit 143' TERM
-  git -c core.hooksPath=/dev/null worktree add --detach --no-checkout "$wt" "$HEAD_SHA" \
+  git -c core.fsmonitor=false -c core.hooksPath=/dev/null worktree add --detach --no-checkout "$wt" "$HEAD_SHA" \
     || { _cleanup_agy_wt; exit 1; }
   rc=0
   (cd "$wt" && python3 /path/to/autoreview/scripts/autoreview \

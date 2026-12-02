@@ -178,14 +178,20 @@ def add_card(
 ) -> int:
     """Add a flashcard. Returns card ID."""
     conn = connect()
-    cur = conn.execute(
-        """INSERT INTO cards (question, answer, context, tags, difficulty, session_id)
-           VALUES (?, ?, ?, ?, ?, ?)""",
-        (question, answer, context, tags, difficulty, session_id),
-    )
-    conn.commit()
-    card_id = cur.lastrowid
-    conn.close()
+    try:
+        if session_id is not None:
+            row = conn.execute("SELECT 1 FROM sessions WHERE id = ?", (session_id,)).fetchone()
+            if row is None:
+                raise SrsError(f"Session #{session_id} not found.")
+        cur = conn.execute(
+            """INSERT INTO cards (question, answer, context, tags, difficulty, session_id)
+               VALUES (?, ?, ?, ?, ?, ?)""",
+            (question, answer, context, tags, difficulty, session_id),
+        )
+        conn.commit()
+        card_id = cur.lastrowid
+    finally:
+        conn.close()
     show(f"Card #{card_id} added: {question[:60]}...")
     return card_id
 

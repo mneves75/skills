@@ -214,6 +214,17 @@ class TerminalOutput(unittest.TestCase):
         self.cli("add-card", "--question", "Ação é tão útil?", "--answer", "Sim")
         self.assertIn("Ação é tão útil?", self.cli("cards"))
 
+    def test_add_card_with_missing_session_id_fails_cleanly(self):
+        done = subprocess.run(
+            [sys.executable, str(SCRIPT), "add-card", "--question", "Q", "--answer", "A", "--session-id", "999"],
+            cwd=self.tmp,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("Session #999 not found.", done.stderr)
+        self.assertNotIn("Traceback", done.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

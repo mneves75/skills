@@ -1547,7 +1547,7 @@ with Path(__file__).with_name("scans.jsonl").open("a", encoding="utf-8") as reco
     def test_powershell_harness_exposes_runnable_engines_only(self) -> None:
         harness = SCRIPT.with_name("test-review-harness.ps1").read_text(encoding="utf-8")
 
-        self.assertIn("[ValidateSet('codex', 'claude', 'amp', 'pi', 'kimi')]", harness)
+        self.assertIn("[ValidateSet('codex', 'claude', 'amp', 'pi', 'kimi', 'agy')]", harness)
 
     def test_local_bundle_omits_sensitive_untracked_file_without_blocking(self) -> None:
         for rel in (".env", "tokens/session.dat", "secrets/local.py"):
@@ -4861,6 +4861,7 @@ with Path(__file__).with_name("scans.jsonl").open("a", encoding="utf-8") as reco
                 ],
                 cwd=repo,
                 env=env,
+                stdin=subprocess.DEVNULL,
                 text=True,
                 capture_output=True,
                 check=False,
@@ -6374,6 +6375,7 @@ os.execv(target, [str(target), *sys.argv[1:]])
                 [str(launcher), "--version"],
                 cwd=repo,
                 env=env,
+                stdin=subprocess.DEVNULL,
                 text=True,
                 capture_output=True,
                 check=False,
@@ -6392,6 +6394,7 @@ os.execv(target, [str(target), *sys.argv[1:]])
                 ],
                 cwd=repo,
                 env=env,
+                stdin=subprocess.DEVNULL,
                 text=True,
                 capture_output=True,
                 check=False,
@@ -6417,6 +6420,7 @@ os.execv(target, [str(target), *sys.argv[1:]])
                 ],
                 cwd=repo,
                 env=env,
+                stdin=subprocess.DEVNULL,
                 text=True,
                 capture_output=True,
                 check=False,
@@ -6484,6 +6488,7 @@ os.execv(target, [str(target), *sys.argv[1:]])
                 ],
                 cwd=repo,
                 env=env,
+                stdin=subprocess.DEVNULL,
                 text=True,
                 capture_output=True,
                 check=False,
@@ -6516,6 +6521,7 @@ os.execv(target, [str(target), *sys.argv[1:]])
                 ],
                 cwd=repo,
                 env=env,
+                stdin=subprocess.DEVNULL,
                 text=True,
                 capture_output=True,
                 check=False,
@@ -6590,6 +6596,7 @@ os.execv(target, [str(target), *sys.argv[1:]])
                 ],
                 cwd=repo,
                 env=env,
+                stdin=subprocess.DEVNULL,
                 text=True,
                 capture_output=True,
                 check=False,
@@ -6639,6 +6646,7 @@ os.execv(target, [str(target), *sys.argv[1:]])
                 ],
                 cwd=repo,
                 env=env,
+                stdin=subprocess.DEVNULL,
                 text=True,
                 capture_output=True,
                 check=False,
@@ -6682,6 +6690,7 @@ os.execv(target, [str(target), *sys.argv[1:]])
                 ],
                 cwd=repo,
                 env=env,
+                stdin=subprocess.DEVNULL,
                 text=True,
                 capture_output=True,
                 check=False,
@@ -6847,6 +6856,7 @@ os.execv(target, [str(target), *sys.argv[1:]])
                 ],
                 cwd=repo,
                 env=env,
+                stdin=subprocess.DEVNULL,
                 text=True,
                 capture_output=True,
                 check=False,
@@ -6888,6 +6898,7 @@ os.execv(target, [str(target), *sys.argv[1:]])
                 ],
                 cwd=repo,
                 env=env,
+                stdin=subprocess.DEVNULL,
                 text=True,
                 capture_output=True,
                 check=False,
@@ -6926,6 +6937,7 @@ os.execv(target, [str(target), *sys.argv[1:]])
                 ],
                 cwd=repo,
                 env=env,
+                stdin=subprocess.DEVNULL,
                 text=True,
                 capture_output=True,
                 check=False,
@@ -6967,6 +6979,7 @@ os.execv(target, [str(target), *sys.argv[1:]])
                 ],
                 cwd=repo,
                 env=env,
+                stdin=subprocess.DEVNULL,
                 text=True,
                 capture_output=True,
                 check=False,
@@ -7012,6 +7025,7 @@ os.execv(target, [str(target), *sys.argv[1:]])
                 ],
                 cwd=repo,
                 env=env,
+                stdin=subprocess.DEVNULL,
                 text=True,
                 capture_output=True,
                 check=False,
@@ -7056,6 +7070,7 @@ os.execv(target, [str(target), *sys.argv[1:]])
                 ],
                 cwd=repo,
                 env=env,
+                stdin=subprocess.DEVNULL,
                 text=True,
                 capture_output=True,
                 check=False,
@@ -7112,6 +7127,7 @@ os.execv(target, [str(target), *sys.argv[1:]])
                 ],
                 cwd=repo,
                 env=env,
+                stdin=subprocess.DEVNULL,
                 text=True,
                 capture_output=True,
                 check=False,
@@ -7166,6 +7182,7 @@ os.execv(target, [str(target), *sys.argv[1:]])
                 ],
                 cwd=repo,
                 env=env,
+                stdin=subprocess.DEVNULL,
                 text=True,
                 capture_output=True,
                 check=False,
@@ -7219,6 +7236,7 @@ os.execv(target, [str(target), *sys.argv[1:]])
                 ],
                 cwd=repo,
                 env=env,
+                stdin=subprocess.DEVNULL,
                 text=True,
                 capture_output=True,
                 check=False,
@@ -7304,6 +7322,7 @@ os.execv(target, [str(target), *sys.argv[1:]])
                 ],
                 cwd=repo,
                 env=env,
+                stdin=subprocess.DEVNULL,
                 text=True,
                 capture_output=True,
                 check=False,
@@ -7333,6 +7352,7 @@ os.execv(target, [str(target), *sys.argv[1:]])
                 ],
                 cwd=repo,
                 env=env,
+                stdin=subprocess.DEVNULL,
                 text=True,
                 capture_output=True,
                 check=False,
@@ -7464,6 +7484,7 @@ os.execv(target, [str(target), *sys.argv[1:]])
                 ],
                 cwd=repo,
                 env=env,
+                stdin=subprocess.DEVNULL,
                 text=True,
                 capture_output=True,
                 check=False,
@@ -7528,6 +7549,7 @@ os.execv(target, [str(target), *sys.argv[1:]])
                 ],
                 cwd=repo,
                 env=env,
+                stdin=subprocess.DEVNULL,
                 text=True,
                 capture_output=True,
                 check=False,
@@ -7580,6 +7602,7 @@ os.execv(target, [str(target), *sys.argv[1:]])
                 ],
                 cwd=repo,
                 env=env,
+                stdin=subprocess.DEVNULL,
                 text=True,
                 capture_output=True,
                 check=False,
@@ -7630,6 +7653,7 @@ os.execv(target, [str(target), *sys.argv[1:]])
                 ],
                 cwd=repo,
                 env=env,
+                stdin=subprocess.DEVNULL,
                 text=True,
                 capture_output=True,
                 check=False,
@@ -7675,6 +7699,7 @@ os.execv(target, [str(target), *sys.argv[1:]])
                 ],
                 cwd=repo,
                 env=env,
+                stdin=subprocess.DEVNULL,
                 text=True,
                 capture_output=True,
                 check=False,
@@ -7716,6 +7741,7 @@ os.execv(target, [str(target), *sys.argv[1:]])
                 ],
                 cwd=repo,
                 env=env,
+                stdin=subprocess.DEVNULL,
                 text=True,
                 capture_output=True,
                 check=False,
@@ -8563,6 +8589,34 @@ class OfflineSecretScanTests(unittest.TestCase):
                     self.assertTrue(scans())
                     for command in scans():
                         self.assertEqual("--no-verification" in command, offline, command)
+
+    def test_dry_run_escapes_branch_control_and_bidi_characters(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = init_repo(Path(tmp))
+            (repo / "source.md").write_text("before\n")
+            git(repo, "add", ".")
+            git(repo, "commit", "-qm", "fixture")
+            git(repo, "checkout", "-qb", "feat-\x9b2J-\u202ebidi")
+            (repo / "source.md").write_text("after\n")
+            out = io.StringIO()
+            with self.scanner(), mock.patch.dict(
+                self.helper["main_impl"].__globals__, {
+                    "repo_root": lambda: repo,
+                    "resolve_engine_binary": lambda *_args: (True, None),
+                    "run_engine": mock.Mock(side_effect=AssertionError("dry run must not contact a reviewer")),
+                },
+            ), mock.patch.object(sys, "argv", [str(SCRIPT), "--mode", "local", "--dry-run"]), \
+                    contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(self.helper["main_impl"](), 0)
+            rendered = out.getvalue()
+            self.assertNotIn("\x9b", rendered)
+            self.assertNotIn("\u202e", rendered)
+            self.assertIn("branch: feat-", rendered)
+
+    def test_claude_cli_model_selector_preserves_context_suffix_and_pi_allows_max(self):
+        self.assertEqual(self.helper["claude_cli_model_selector"]("claude-fable-5"), "fable")
+        self.assertEqual(self.helper["claude_cli_model_selector"]("claude-fable-5[1m]"), "fable[1m]")
+        self.assertIn("max", self.helper["THINKING_LEVELS_BY_ENGINE"]["pi"])
 
 
 class ProcessLivenessHelperTests(unittest.TestCase):

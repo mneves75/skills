@@ -52,9 +52,9 @@ to another. For a discovered Supabase project, start with official
 These links do not make Supabase a required dependency or prove deployed policies.
 
 For a deeper multi-agent hunt with a coverage ledger and schema-validated findings, use
-Cloudflare's separately installed
+the separately installed sibling
 [security-audit](https://github.com/cloudflare/security-audit-skill) skill when present.
-It is not shipped here; without it, this skill's attack classes and coverage critic apply.
+It is not bundled inside this skill folder; without it, this skill's attack classes and coverage critic apply.
 Its [harness write-up](https://blog.cloudflare.com/build-your-own-vulnerability-harness)
 is the evidence for the disproof step and partial-coverage rule: one run found about half
 of what repeated runs found, and unsupported candidates were rejected by a validator that

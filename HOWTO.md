@@ -472,6 +472,8 @@ Flutter, HTML, or image-to-code does not trigger it.
 - The skill is a condensed MIT-licensed adaptation of
   [Leonxlnx's upstream work](https://github.com/Leonxlnx/taste-skill/tree/main/skills/imagegen-frontend-mobile).
 
+Procedure: [skills/imagegen-frontend-mobile/SKILL.md](skills/imagegen-frontend-mobile/SKILL.md).
+
 ---
 
 ## mneves-expert-review
@@ -995,6 +997,8 @@ characters as `\xNN`, so do not redirect it into a file for import.
 - Good cards ask *why* and point at a file. The agent is told to refuse cards that don't.
 - The database is the memory. A new conversation starts by reading it, so nothing is lost
   between sessions.
+
+Procedure: [skills/mneves-teach-back-srs/SKILL.md](skills/mneves-teach-back-srs/SKILL.md).
 
 ---
 

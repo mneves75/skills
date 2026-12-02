@@ -21,6 +21,7 @@ Exits 1 on any miss.
 from __future__ import annotations
 
 import array
+from fractions import Fraction
 import json
 import math
 import subprocess
@@ -124,18 +125,21 @@ def main() -> int:
         return 2
     sys.argv[1:] = args
     timing = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+    unknown = [c["kind"] for c in timing["cues"] if c["kind"] not in CUE_KINDS]
+    if unknown:
+        raise SystemExit(f"check_sync.py: unknown cue kind {unknown[0]!r}; expected one of {', '.join(CUE_KINDS)}")
     fps, bpm = timing["fps"], timing["bpm"]
-    beat_frames = fps * 60 / bpm
+    beat_frames = Fraction(fps * 60, bpm)
     frame = 1 / fps
     failures = []
     cue_frames = {(c["frame"], c["kind"]) for c in timing["cues"]}
     for scene in timing["scenes"][1:]:
-        if scene["from"] % beat_frames:
+        if Fraction(scene["from"]) % beat_frames:
             failures.append(f"scene {scene['id']} starts at frame {scene['from']}, off the beat grid")
         if (scene["from"], "swish") not in cue_frames:
             failures.append(f"scene {scene['id']} starts at frame {scene['from']} with no swish cue")
     for cue in timing["cues"]:
-        if cue["kind"] in ("click", "hit") and cue["frame"] % (beat_frames / 2):
+        if cue["kind"] in ("click", "hit") and Fraction(cue["frame"]) % (beat_frames / 2):
             failures.append(f"{cue['kind']} at frame {cue['frame']} is off the eighth-note grid")
     expected = [c["frame"] / fps for c in timing["cues"] if c["kind"] in ("click", "hit")]
     beat = 60 / bpm

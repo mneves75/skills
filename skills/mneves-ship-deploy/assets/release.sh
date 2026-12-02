@@ -170,17 +170,22 @@ print(" ".join(ids))
 # the mneves-security skill writes in deploy-gate mode for this exact commit and target. A missing record
 # is stated, never refused: the gate is a release rule, not a guard of this script.
 gate_verdict() {
-  local record="$root/.scratch/security-gate/$1/$2.json" fields verdict="" ids="" blockers=""
+  local unit_root="$root" record fields verdict="" ids="" blockers=""
+  [ "$UNIT" = "." ] || unit_root="$root/$UNIT"
+  record="$unit_root/.scratch/security-gate/$1/$2.json"
+  if [ -L "$record" ]; then echo "security gate: unreadable record"; return 0; fi
   [ -f "$record" ] || { echo "security gate: none recorded"; return 0; }
-  # A record that names another commit or target than its path (a copy) is not this release's verdict.
-  if fields="$(json_fields "$(cat "$record")" verdict blockers commit target)" \
-    && [ "$(printf '%s\n' "$fields" | sed -n 3p)" = "$1" ] && [ "$(printf '%s\n' "$fields" | sed -n 4p)" = "$2" ] \
+  # A record that names another unit, commit or target than its path (a copy) is not this release's verdict.
+  if fields="$(json_fields "$(cat "$record")" verdict blockers commit target unit)" \
+    && [ "$(printf '%s\n' "$fields" | sed -n 3p)" = "$1" ] \
+    && [ "$(printf '%s\n' "$fields" | sed -n 4p)" = "$2" ] \
+    && { [ -z "$(printf '%s\n' "$fields" | sed -n 5p)" ] || [ "$(printf '%s\n' "$fields" | sed -n 5p)" = "$UNIT" ]; } \
     && ids="$(waiver_ids < "$record")"; then
     verdict="$(printf '%s\n' "$fields" | sed -n 1p)"
     blockers="$(printf '%s\n' "$fields" | sed -n 2p)"
   fi
   case "$verdict:$ids" in
-    pass:*) echo "security gate: PASS" ;;
+    pass:) echo "security gate: PASS" ;;
     waived:?*) echo "security gate: WAIVED $ids" ;;
     block:*) echo "security gate: BLOCK${blockers:+ $blockers}" ;;
     *) echo "security gate: unreadable record" ;;
@@ -213,8 +218,8 @@ tag_exists() { printf '%s\n' "$remote_tags" | awk -F'\t' -v t="$1" '$2 == t { fo
 # with SIGPIPE, which pipefail reports as a missing file once the file outgrows the pipe buffer.
 version_at() {
   local pkg
-  pkg="$(git show "$1:package.json")"
-  printf '%s\n' "$pkg" | sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1
+  pkg="$(git show "$1:package.json")" || return 1
+  json_fields "$pkg" version
 }
 changelog_has() {
   local log
@@ -225,8 +230,9 @@ changelog_has() {
 if [ "$target" = staging ]; then
   commit="$(git rev-parse HEAD)"
   [ "$commit" = "$remote_tip" ] || die "HEAD is not pushed: it differs from origin/$default_branch (${remote_tip:0:7})"
-  version="$(version_at "$commit")"
+  version="$(version_at "$commit")" || die "package.json at ${commit:0:7} is not valid JSON"
   [ -n "$version" ] || die "package.json at ${commit:0:7} has no version"
+  [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "package.json version at ${commit:0:7} must be X.Y.Z, got '$version'"
   changelog_has "$commit" "$version" || die "CHANGELOG.md has no '## [$version]' entry at ${commit:0:7}"
   ! tag_exists "v$version" || die "v$version already exists on origin (released to production): bump the version"
   last="$(printf '%s\n' "$remote_tags" | awk -F'\t' -v p="v$version-beta" 'index($2, p) == 1 { n = substr($2, length(p) + 1); if (n ~ /^[0-9]+$/ && n + 0 > max) max = n + 0 } END { print max + 0 }')"
@@ -280,11 +286,18 @@ pin_matches() { [ "$2" = "$1" ] || case "$2" in "$1".*) true ;; *) false ;; esac
 check_pin() {
   local pkg pm nvm name want have
   pkg="$(git show "$commit:package.json")"
-  pm="$(printf '%s\n' "$pkg" | sed -n 's/.*"packageManager"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)"
+  pm="$(json_fields "$pkg" packageManager)" || die "package.json at $short: ${pm:-cannot parse JSON}"
   nvm="$({ git show "$commit:.nvmrc" 2> /dev/null || true; } | tr -d '[:space:]' | sed 's/^v//')"
   [ -n "$pm$nvm" ] || die "no runtime pin at $short: declare packageManager in package.json or add .nvmrc"
   if [ -n "$pm" ]; then
+    case "$pm" in *@*) ;; *) die "runtime pin: packageManager must be <tool>@<version>, got '$pm'" ;; esac
     name="${pm%%@*}"; want="${pm#*@}"; want="${want%%+*}"
+    case "$name" in
+      npm | pnpm | yarn | bun) ;;
+      *) die "runtime pin: unsupported packageManager '$name' (expected npm, pnpm, yarn, or bun)" ;;
+    esac
+    [[ "$want" =~ ^[0-9]+(\.[0-9]+){0,2}(-[0-9A-Za-z.-]+)?$ ]] ||
+      die "runtime pin: invalid version '$want' in packageManager '$pm'"
     have="$("$name" --version)" || die "cannot run '$name --version'"
     pin_matches "$want" "$have" || die "runtime pin: $name $have does not match the pinned $want"
     echo "pin ok: $name $have"
@@ -601,15 +614,15 @@ if [ -n "$waiver_json" ]; then waiver_json="
   "; fi
 cat > "$evidence/release.json" << JSON
 {
-  "target": "$target",
-  "tag": "$tag",
-  "version": "$version",
-  "commit": "$commit",
-  "deployedVersionId": "$deployed",
-  "previousVersionId": "$previous",
+  "target": "$(json_escape "$target")",
+  "tag": "$(json_escape "$tag")",
+  "version": "$(json_escape "$version")",
+  "commit": "$(json_escape "$commit")",
+  "deployedVersionId": "$(json_escape "$deployed")",
+  "previousVersionId": "$(json_escape "$previous")",
   "waivers": [$waiver_json],
   "readiness": $readiness_json,
-  "url": "$url",
+  "url": "$(json_escape "$url")",
   "releasedAt": "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 }
 JSON

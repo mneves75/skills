@@ -166,6 +166,24 @@ d=$(case_dest excluded-drift); sources "$port1" "$off3" > "$d/sources.json"
 bash "$sync" "$port" "$official" "$d" >/dev/null
 check "a change only in a component's exclusions is not drift" 'grep -qx "official-commit: $off3" "$d/UPSTREAM"'
 
+# Provenance: an empty or wildcard exclude entry must never mask upstream drift.
+p=$(case_port empty-exclude); python3 -c '
+import json, pathlib, sys
+f = pathlib.Path(sys.argv[1])
+d = json.loads(f.read_text())
+d["components"]["kit"]["exclude"] = [""]
+f.write_text(json.dumps(d))
+' "$p/tools/upstream.json"; d=$(with_port empty-exclude "$p")
+check "an empty exclude pathspec in a port pin is refused" 'refuses empty-exclude "$p" "$official" "$d" "forbidden pathspec"'
+p=$(case_port glob-exclude); python3 -c '
+import json, pathlib, sys
+f = pathlib.Path(sys.argv[1])
+d = json.loads(f.read_text())
+d["components"]["kit"]["exclude"] = ["*"]
+f.write_text(json.dumps(d))
+' "$p/tools/upstream.json"; d=$(with_port glob-exclude "$p")
+check "a wildcard exclude pathspec in a port pin is refused" 'refuses glob-exclude "$p" "$official" "$d" "forbidden pathspec"'
+
 # A credential in the port's own pin file is not echoed either.
 p=$(case_port creds-pin); sed -i.bak 's#"https://github.com/example/plugins.git"#"https://user:s3cret@github.com/example/plugins.git"#' "$p/tools/upstream.json" && rm "$p/tools/upstream.json.bak"; d=$(with_port creds-pin "$p")
 check "a port pin remote with credentials is refused" 'refuses creds-pin "$p" "$official" "$d" "not a plain https URL"'

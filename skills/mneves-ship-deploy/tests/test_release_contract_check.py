@@ -1579,6 +1579,17 @@ class UnreadableAndOddFiles(Base):
         self.assertNotIn("Traceback", proc.stderr)
         self.assertIn(proc.returncode, (0, 1))
 
+    def test_a_symlinked_config_outside_repo_is_refused(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="outside-cfg.") as ext:
+            ext_cfg = Path(ext) / "wrangler.toml"
+            ext_cfg.write_text('name = "external-secret"\nmain = "src/worker.ts"\n')
+            (self.repo / "wrangler.jsonc").unlink()
+            (self.repo / "wrangler.toml").symlink_to(ext_cfg)
+            checks = self.checks(str(self.repo))
+            self.assertEqual(checks["cf.targets"]["status"], "WARN", checks["cf.targets"])
+            self.assertIn("not a regular file", checks["cf.targets"]["evidence"])
+            self.assertNotIn("external-secret", json.dumps(checks))
+
     def test_deeply_nested_configuration_is_reported_as_unreadable_not_a_crash(self) -> None:
         deep = "[" * 400000 + "]" * 400000  # deeper than the JSON decoder of 3.14 accepts, and than tomllib on any version
         for rel, body in (("wrangler.jsonc", '{"name": "w", "a": ' + deep + "}"), ("package.json", '{"a": ' + deep + "}"),

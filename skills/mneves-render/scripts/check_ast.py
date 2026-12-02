@@ -47,8 +47,10 @@ def check_destination(destination, *, image=False):
     check_text(destination)
     decoded = unquote(destination)
     check_text(decoded)
+    if destination != destination.strip() or decoded != decoded.strip():
+        raise ValueError("leading or trailing whitespace in destinations is not supported")
     parsed = urlsplit(decoded)
-    if decoded.startswith("//"):
+    if decoded.startswith("//") or decoded.startswith("\\\\") or (not parsed.scheme and parsed.netloc):
         raise ValueError("network-relative destinations are not supported")
     if image:
         if parsed.scheme:

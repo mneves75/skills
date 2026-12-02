@@ -10,7 +10,7 @@ copy.json and facts.json from --film (default film/), checks --src, renders
   film-muted.mp4    the same picture with no audio stream
   music.wav         the music alone at delivery loudness
   contact-*.png     one frame every 0.2 s, 20 to a sheet (review)
-  thumbs.png        a 15-frame sheet across the whole film (delivery)
+  thumbs-01.png     a 15-frame sheet across the whole film (delivery)
 --draft renders at half size for a quick look and skips the media size check.
 Stops at the first failing step and prints which one.
 """
@@ -78,7 +78,7 @@ def main() -> int:
         step("media: muted", py + [str(SCRIPTS / "check_media.py"), str(out / "film-muted.mp4"), *size])
     step("sync", py + [str(SCRIPTS / "check_sync.py"), str(film / "timing.json"), str(out / "film.mp4"), "--sfx", str(out)])
     step("contact sheets", py + [str(SCRIPTS / "contact.py"), str(out / "film.mp4"), str(out / "contact")])
-    step("thumbnail sheet", py + [str(SCRIPTS / "contact.py"), str(out / "film.mp4"), str(out / "thumbs"), "--every", f"{seconds / 15:.4f}", "--per-sheet", "15"])
+    step("thumbnail sheet", py + [str(SCRIPTS / "contact.py"), str(out / "film.mp4"), str(out / "thumbs"), "--count", "15", "--per-sheet", "15"])
     for leftover in ("mix.wav", "mix-norm.wav", "sfx-swish.wav", "sfx-click.wav", "sfx-hit.wav", "picture.mp4"):
         (out / leftover).unlink(missing_ok=True)
     print(f"build.py: done -> {out}/film.mp4")

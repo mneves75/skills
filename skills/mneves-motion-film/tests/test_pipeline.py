@@ -279,6 +279,40 @@ def main() -> int:
                 failures.append(name)
                 print(said[-1500:])
 
+        # Regression checks: empty text in copy.json, unknown cue kind without --sfx,
+        # rational beat-grid check (fps=60, bpm=140, frame=180), and exact --count 15 sheet.
+        empty_copy = write_json(root / "empty-copy.json", {"head": {"text": "", "fact": fact_id}})
+        run("facts refuses empty text", PY + [str(SCRIPTS / "check_facts.py"), str(film / "facts.json"), str(empty_copy), str(src)], False)
+
+        bad_cue = json.loads(json.dumps(TIMING))
+        bad_cue["cues"].append({"frame": 0, "kind": "boom"})
+        run("sync refuses unknown cue kind without --sfx", PY + [str(SCRIPTS / "check_sync.py"), str(write_json(root / "bad-cue.json", bad_cue)), str(root / "film.mp4")], False)
+
+        rational = {
+            "fps": 60, "bpm": 140, "durationFrames": 360, "width": 320, "height": 180,
+            "scenes": [{"id": "a", "from": 0, "to": 180}, {"id": "b", "from": 180, "to": 360}],
+            "cues": [{"frame": 180, "kind": "swish"}, {"frame": 180, "kind": "hit"}],
+            "music": {"chords": [[57, 60, 64]], "sections": [{"from": 0, "to": 14, "voices": ["kick"]}]},
+        }
+        rat_dir = root / "rat"
+        rat_dir.mkdir()
+        rat_timing = write_json(rat_dir / "timing.json", rational)
+        run("music at 140 BPM", PY + [str(SCRIPTS / "music.py"), str(rat_timing), str(rat_dir)], True)
+        subprocess.run(
+            ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "color=c=black:s=320x180:r=60:d=6",
+             "-i", str(rat_dir / "mix.wav"), "-map", "0:v:0", "-map", "1:a:0", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+             "-c:a", "aac", "-ar", "48000", "-shortest", str(rat_dir / "rat.mp4")],
+            check=True, timeout=120,
+        )
+        run("sync accepts exact rational 140 BPM beat grid", PY + [str(SCRIPTS / "check_sync.py"), str(rat_timing), str(rat_dir / "rat.mp4"), "--sfx", str(rat_dir)], True)
+        cnt = subprocess.run(PY + [str(SCRIPTS / "contact.py"), str(rat_dir / "rat.mp4"), str(rat_dir / "thumbs"), "--count", "15", "--per-sheet", "15"],
+                             capture_output=True, text=True, timeout=120)
+        ok_cnt = cnt.returncode == 0 and "(15 frames from" in cnt.stdout and (rat_dir / "thumbs-01.png").is_file()
+        print(f"{'PASS' if ok_cnt else 'FAIL'} contact --count 15 emits 15-frame thumbs-01.png: exit {cnt.returncode}")
+        if not ok_cnt:
+            failures.append("contact --count 15")
+            print(cnt.stdout[-400:], cnt.stderr[-400:], sep="\n")
+
     print(f"test_pipeline.py: {len(failures)} failure(s)")
     return 1 if failures else 0
 

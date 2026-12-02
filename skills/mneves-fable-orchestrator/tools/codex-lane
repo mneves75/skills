@@ -360,7 +360,7 @@ cmd_start() {
 
   printf 'lane %s -> thread %s\n' "$lane" "$tid" >&2
   printf 'events: %s\n' "$EVENTS" >&2
-  cat "$LAST" 2>/dev/null || true
+  print_sanitized_file "$LAST" 0 || true
   return $rc
 }
 
@@ -443,7 +443,7 @@ cmd_next() {
 
   finish_next "$LAST"
   printf 'lane %s resumed thread %s\n' "$lane" "$tid" >&2
-  cat "$LAST" 2>/dev/null || true
+  print_sanitized_file "$LAST" 0 || true
   return $rc
 }
 
@@ -546,8 +546,55 @@ cmd_fork() {
 
   printf 'lane %s -> thread %s (forked from lane %s, thread %s)\n' "$new" "$new_tid" "$lane" "$tid" >&2
   printf 'events: %s\n' "$EVENTS" >&2
-  cat "$LAST" 2>/dev/null || true
+  print_sanitized_file "$LAST" 0 || true
   return $rc
+}
+
+print_sanitized_file() {
+  local path="$1" require_contained="${2:-1}"
+  [ -n "$path" ] || return 1
+  python3 -I - "$path" "$LANE_DIR" "$require_contained" <<'PY'
+import os, re, stat, sys
+from pathlib import Path
+
+path_arg, lane_dir_arg, require_contained = sys.argv[1], sys.argv[2], sys.argv[3] == "1"
+p = Path(path_arg)
+if require_contained:
+    lane_real = Path(lane_dir_arg).resolve()
+    try:
+        st_l = os.lstat(p)
+    except OSError:
+        sys.exit(1)
+    if stat.S_ISLNK(st_l.st_mode):
+        sys.stderr.write("codex-lane: refusing symlink last-message path\n")
+        sys.exit(2)
+    try:
+        resolved = p.resolve(strict=True)
+    except OSError:
+        sys.exit(1)
+    if not resolved.is_relative_to(lane_real):
+        sys.stderr.write("codex-lane: refusing last-message path outside lane directory\n")
+        sys.exit(2)
+
+flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+try:
+    fd = os.open(path_arg, flags)
+except OSError:
+    sys.exit(1)
+try:
+    st = os.fstat(fd)
+    if not stat.S_ISREG(st.st_mode):
+        sys.exit(1)
+    with os.fdopen(fd, "r", encoding="utf-8", errors="replace") as fh:
+        data = fh.read()
+except BaseException:
+    try:
+        os.close(fd)
+    except OSError:
+        pass
+    raise
+sys.stdout.write(re.sub(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]", "", data))
+PY
 }
 
 cmd_id()   { [ $# -eq 1 ] || usage; require_lane "${1-}"; json_field "$LANE_F" thread_id; }
@@ -568,9 +615,11 @@ cmd_drop() {
 cmd_last() {
   [ $# -eq 1 ] || usage
   require_lane "${1-}"
-  local p; p="$(json_field "$LANE_F" last)"
-  [ -n "$p" ] && [ -f "$p" ] || die "lane '$1' has no last-message file yet"
-  cat "$p"
+  local p rc=0
+  p="$(json_field "$LANE_F" last)"
+  [ -n "$p" ] && [ -e "$p" ] || die "lane '$1' has no last-message file yet"
+  print_sanitized_file "$p" 1 || rc=$?
+  [ "$rc" -eq 0 ] || die "lane '$1' last-message file is invalid or outside lane directory"
 }
 
 cmd_list() {

@@ -82,6 +82,7 @@ import re
 import subprocess
 import sys
 import time
+import urllib.parse
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, NoReturn
@@ -195,12 +196,12 @@ class GhError(Exception):
 
 
 def log(message: str) -> None:
-    print(f"pr-wait: {message}", file=sys.stderr, flush=True)
+    print(f"pr-wait: {CONTROL.sub('', message)}", file=sys.stderr, flush=True)
 
 
 def fail(message: str, code: int = 2) -> NoReturn:
     # Fatal messages go to stdout so a monitor shows the agent why it stopped.
-    print(f"pr-wait: {message}", flush=True)
+    print(f"pr-wait: {CONTROL.sub('', message)}", flush=True)
     sys.exit(code)
 
 
@@ -331,14 +332,15 @@ def required_checks(repo: str, base: str) -> dict[str, set[int]]:
     protection, each with the ids of the GitHub Apps it is bound to (empty: any
     publisher). Knowing them up front means a required check that has not started
     yet counts as pending, instead of green by omission."""
+    encoded_base = urllib.parse.quote(base, safe="")
     sources = (
         (
-            f"repos/{repo}/rules/branches/{base}",
+            f"repos/{repo}/rules/branches/{encoded_base}",
             '.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[]'
             " | [.context, .integration_id] | @json",
         ),
         (
-            f"repos/{repo}/branches/{base}/protection/required_status_checks",
+            f"repos/{repo}/branches/{encoded_base}/protection/required_status_checks",
             "(.contexts[]? | [., null]), (.checks[]? | [.context, .app_id]) | @json",
         ),
     )
@@ -402,9 +404,10 @@ class Watcher:
         tmp.replace(self.path)
 
     def say(self, line: str) -> None:
-        if line not in self.printed:
-            self.printed.add(line)
-            print(f"#{self.pr} {line}", flush=True)
+        clean = CONTROL.sub("", line)
+        if clean not in self.printed:
+            self.printed.add(clean)
+            print(f"#{self.pr} {clean}", flush=True)
 
     def emit(self, key: str, line: str) -> None:
         """Print an event once per PR, across restarts."""
@@ -774,7 +777,7 @@ class Watcher:
         if base_oid:
             self.state["base_oid"] = base_oid
         merge_state = pr["mergeStateStatus"]
-        dirty_line = f"merge state is DIRTY: the branch conflicts with {base}, rebase it"
+        dirty_line = f"merge state is DIRTY: the branch conflicts with {base}, merge {base} or get clearance to rebase"
         behind_line = f"merge state is BEHIND: update the branch from {base} before merging"
         if merge_state != "UNKNOWN":
             if merge_state in ("BEHIND", "DIRTY") and self.state["merge_state"] != merge_state:

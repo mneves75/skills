@@ -153,14 +153,14 @@ covering failures the release repairs. Waivers come from the release's decision 
 written to the ledger and the record. An expired waiver restores the underlying status.
 
 `scripts/release.sh --waive readiness=<reason>` skips the record check entirely. Use it only when
-the gate cannot run or for an incident repair the owner approved; the release records it. After
+the gate cannot run or for an incident repair the owner approved; the release records it. Control-level
+gaps are waived inside the record, never with this flag. After
 an incident repair deployed this way, run the gate on the deployed commit right after; its
 findings follow the normal rules.
 
 Rolling back to a build that already had a `ready` record for that target (its release
 evidence keeps the record) needs no new record; the rollback command bypasses the release
 script. Any other build needs a gate run or the owner's waiver.
-Control-level gaps are waived inside the record, never with this flag.
 
 ## Freshness defaults
 

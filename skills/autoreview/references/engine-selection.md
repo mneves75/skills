@@ -14,7 +14,7 @@ An explicitly selected model other than the default has no automatic Codex fallb
 Check the startup engine/model/thinking lines; shell configuration may override defaults.
 Reasoning levels are validated per model before preparation; an explicitly selected model
 may reject some levels (`--help` lists them), and a model other than the default never falls back.
-For GPT-6.2 Codex routes, use `low` when migrating an explicit `none` or `minimal`
+For Codex routes that disallow `none` or `minimal`, use `low` when migrating an explicit `none` or `minimal`
 setting. Use `ultra` only with a client and route that advertise it. The OpenAI guide's
 `medium` starting point applies to new API integrations. Autoreview has its own default
 for its established CLI review workflow.
@@ -37,7 +37,7 @@ including a caller that substitutes another reviewer under its own recorded poli
 | Amp             | `AMP_API_KEY` for a plugin-free account; local POSIX execution, no custom endpoint or cloud/orb agent |
 | Pi              | Recent CLI; configured model; no tools or project resources                                           |
 | Kimi            | Recent CLI; configured model; Python 3.11+ or `tomli` for TOML config; `--allow-kimi-argv-prompt`     |
-| Agy             | Antigravity CLI >= 1.5.12 (`agy` authenticated); default `gemini-4-neon-xhigh`; web search always on  |
+| Agy             | Recent Antigravity CLI (`agy` authenticated); web search always on                                    |
 
 Kimi Code takes a one-shot prompt only as a command-line argument, and other local accounts can
 read a process's arguments while it runs. `--engine kimi` therefore refuses to start unless the run

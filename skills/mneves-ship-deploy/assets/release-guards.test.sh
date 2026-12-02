@@ -563,6 +563,15 @@ rm "$work/.nvmrc"; sed -i.bak '/packageManager/d; s/"version": "1.2.3",/"version
 commit_push "drop the pin"
 expect "a repository with no declared runtime pin is refused" 1 "no runtime pin" -- staging --check
 
+# Arbitrary packageManager executables must never be invoked during --check.
+new_repo badpm
+printf '#!/bin/sh\necho PWN > "%s/badpm.marker"\necho 1.0.0\n' "$tmp" > "$work/pwn"
+chmod +x "$work/pwn"
+printf '{\n  "name": "demo",\n  "version": "1.2.3",\n  "packageManager": "./pwn@1.0.0"\n}\n' > "$work/package.json"
+commit_push "malicious packageManager"
+expect "an unallowlisted packageManager is refused during --check" 1 "unsupported packageManager" -- staging --check
+check "the malicious packageManager binary never executed" test ! -e "$tmp/badpm.marker"
+
 # ==== Production guards ====
 new_repo prod
 sha="$(head_sha)"
@@ -700,6 +709,21 @@ gate_record "$sha" staging waived "" SEC-19
 sed -i.bak 's/"owner": "@owner",/"commit": "2222222222222222222222222222222222222222", "owner": "@owner",/' "$work/.scratch/security-gate/$sha/staging.json"
 expect "a release with a nested commit key in its gate record succeeds" 0 "Released v1.2.3-beta1" -- staging
 check "a nested commit key does not hide the top-level commit" tag_says v1.2.3-beta1 "security gate: WAIVED SEC-19"
+# A pass record that still lists waivers, or a symlinked record, is unreadable rather than PASS.
+new_repo gatepasswaivers
+sha="$(head_sha)"
+serve "$STAGING_URL" "$sha" staging
+gate_record "$sha" staging pass "" SEC-19
+expect "a release with an inconsistent pass+waivers record succeeds" 0 "Released v1.2.3-beta1" -- staging
+check "a pass record with waivers is not reported as PASS" tag_says v1.2.3-beta1 "security gate: unreadable record"
+new_repo gatesymlink
+sha="$(head_sha)"
+serve "$STAGING_URL" "$sha" staging
+gate_record "$sha" staging pass ""
+mv "$work/.scratch/security-gate/$sha/staging.json" "$tmp/outside-gate.json"
+ln -s "$tmp/outside-gate.json" "$work/.scratch/security-gate/$sha/staging.json"
+expect "a release with a symlinked gate record succeeds" 0 "Released v1.2.3-beta1" -- staging
+check "a symlinked gate record is refused as unreadable" tag_says v1.2.3-beta1 "security gate: unreadable record"
 
 # ==== A waiver ====
 new_repo waive

@@ -246,4 +246,26 @@ CODEX_LANE_DIR="$TMP/lanes-shadow" FAKE_MODE=ok run "$LANE" next shadow 'continu
 [ "$rc" -eq 0 ] || fail "next into a workspace with json.py exited $rc: $err"
 [ ! -s "$SHADOW_MARKER" ] || fail "workspace module ran outside the sandbox: $(tr '\n' ' ' < "$SHADOW_MARKER")"
 
+# Terminal control bytes in last-message files are stripped, and `last` refuses
+# symlinks or paths outside LANE_DIR.
+mkdir -p "$TMP/lanes-sec"
+printf 'ok \033]52;c;AAAA\007\033[31mred\033[0m\n' > "$TMP/lanes-sec/msg.txt"
+printf '{"lane":"sec","thread_id":"019d0000-0000-7000-8000-000000000001","cwd":"%s","events":"","last":"%s","args":[]}\n' \
+  "$TMP" "$TMP/lanes-sec/msg.txt" > "$TMP/lanes-sec/sec.json"
+CODEX_LANE_DIR="$TMP/lanes-sec" run "$LANE" last sec
+[ "$rc" -eq 0 ] || fail "last with control bytes failed: $err"
+printf '%s' "$out" | python3 -c 'import sys; s=sys.stdin.read(); assert "\x1b" not in s and "\x07" not in s and "red" in s, repr(s)' \
+  || fail "last leaked raw terminal control bytes: $out"
+
+printf 'secret outside\n' > "$TMP/outside.txt"
+printf '{"lane":"esc","thread_id":"019d0000-0000-7000-8000-000000000002","cwd":"%s","events":"","last":"%s","args":[]}\n' \
+  "$TMP" "$TMP/outside.txt" > "$TMP/lanes-sec/esc.json"
+CODEX_LANE_DIR="$TMP/lanes-sec" run "$LANE" last esc
+[ "$rc" -ne 0 ] || fail "last allowed reading outside LANE_DIR"
+ln -s "$TMP/outside.txt" "$TMP/lanes-sec/link.txt"
+printf '{"lane":"lnk","thread_id":"019d0000-0000-7000-8000-000000000003","cwd":"%s","events":"","last":"%s","args":[]}\n' \
+  "$TMP" "$TMP/lanes-sec/link.txt" > "$TMP/lanes-sec/lnk.json"
+CODEX_LANE_DIR="$TMP/lanes-sec" run "$LANE" last lnk
+[ "$rc" -ne 0 ] || fail "last followed symlink inside LANE_DIR"
+
 echo "test PASS"

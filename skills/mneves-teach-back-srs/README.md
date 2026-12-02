@@ -72,18 +72,18 @@ The same spaced-repetition algorithm used by Anki:
 The skill includes `scripts/srs_db.py` for direct database operations:
 
 ```bash
-SCRIPT=<this skill folder>/scripts/srs_db.py   # wherever your agent installed it
+SCRIPT="<this skill folder>/scripts/srs_db.py"   # wherever your agent installed it
 
-python3 $SCRIPT init                              # Create database
-python3 $SCRIPT add-card --question Q --answer A  # Add flashcard
-python3 $SCRIPT add-session --topic T             # Record session
-python3 $SCRIPT due                               # List due cards
-python3 $SCRIPT review --card-id 1 --quality 4    # Record review
-python3 $SCRIPT stats                             # Learning statistics
-python3 $SCRIPT cards --topic "auth"              # Filter cards
-python3 $SCRIPT cards --session-id 3              # Cards from session
-python3 $SCRIPT sessions                          # List sessions
-python3 $SCRIPT export --format csv --output .ai-learn/cards.csv  # Anki file, owner-only, git-ignored
+python3 "$SCRIPT" init                              # Create database
+python3 "$SCRIPT" add-card --question Q --answer A  # Add flashcard
+python3 "$SCRIPT" add-session --topic T             # Record session
+python3 "$SCRIPT" due                               # List due cards
+python3 "$SCRIPT" review --card-id 1 --quality 4    # Record review
+python3 "$SCRIPT" stats                             # Learning statistics
+python3 "$SCRIPT" cards --topic "auth"              # Filter cards
+python3 "$SCRIPT" cards --session-id 3              # Cards from session
+python3 "$SCRIPT" sessions                          # List sessions
+python3 "$SCRIPT" export --format csv --output .ai-learn/cards.csv  # Anki file, owner-only, git-ignored
 ```
 
 In CSV, a text cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading
