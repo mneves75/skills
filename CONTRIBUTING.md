@@ -98,7 +98,8 @@ own gate. Close a release without a second one:
    It reuses the local object if its target and annotation match the current checks. A conflicting
    local tag is preserved for inspection.
 
-   The release helper snapshots the accepted gate decisions and checks them again before merge.
+   The release helper snapshots the accepted gate decisions and checks them again before merge
+   and before the tag, after CI and Pages proof.
    Review the new exact-tree decision if either record changed or expired.
 
    Reuse records keep the original audit commit in `reused_from`: on a transfer to another

@@ -338,7 +338,7 @@ if [ "$code" -eq 1 ] && grep -q 'the production readiness record changed before 
   ok "a changed readiness decision refuses before merging"
 else bad "changed readiness (exit $code): $out"; fi
 
-# Later reads use the accepted bytes even when the original record changes during CI.
+# Changes during CI require a fresh assessment before the tag can be sent.
 make_repo
 snapshot_records "$head"
 python3 -I - "$tmp/before/security-gate.json" "$FAKE_STATE/security.after-merge.json" <<'PY'
@@ -351,12 +351,12 @@ with open(sys.argv[2], "w", encoding="utf-8") as replacement:
 PY
 out=$(run_deploy 7 --tag) && code=0 || code=$?
 merged=$(cat "$FAKE_STATE/merge" 2>/dev/null || true)
-check=""
-if [ "$code" -eq 0 ] && [ ! -f "$FAKE_STATE/security.after-merge.json" ] \
-    && check=$(check_records "$merged" "$head" 2>&1) \
-    && grep -Fq ".scratch/security-gate/$head/production.json" "$tmp/work/.scratch/security-gate/$merged/production.md"; then
-  ok "release reuse records keep the accepted evidence and original source path"
-else bad "changed evidence during CI (exit $code): $out $check"; fi
+if [ "$code" -eq 1 ] && [ -n "$merged" ] && [ ! -f "$FAKE_STATE/security.after-merge.json" ] \
+    && grep -q 'the production security-gate record changed before tag' <<<"$out" \
+    && [ ! -f "$tmp/work/.scratch/security-gate/$merged/production.json" ] \
+    && [ -z "$(git -C "$tmp/bare" tag -l v9.9.9)" ]; then
+  ok "a changed security decision during CI refuses the tag and preserves the records"
+else bad "changed evidence during CI (exit $code): $out"; fi
 
 # 11. An expired waiver in a record restores its blocker: refused before any merge call.
 make_repo; python3 -I - "$tmp/work/.scratch/readiness/$(cat "$FAKE_STATE/head")/production.json" <<'PY'
@@ -716,6 +716,14 @@ out=$(run_deploy 7) && code=0 || code=$?
 if [ "$code" -eq 1 ] && grep -q "in the candidate's own folder is unreadable" <<<"$out" && [ ! -f "$FAKE_STATE/merge" ]; then
   ok "an unreadable record in the candidate's own folder refuses; the older approval does not substitute"
 else bad "unreadable own record (exit $code): $out"; fi
+
+make_repo
+printf '\377' > "$tmp/work/.scratch/security-gate/$(cat "$FAKE_STATE/head")/production.json"
+out=$(run_deploy 7 --dry-run) && code=0 || code=$?
+if [ "$code" -eq 1 ] && grep -q "in the candidate's own folder is unreadable" <<<"$out" \
+   && ! grep -q Traceback <<<"$out" && [ ! -f "$FAKE_STATE/merge" ]; then
+  ok "an invalid UTF-8 gate record is refused with the standard error"
+else bad "invalid UTF-8 record (exit $code): $out"; fi
 
 # 34. A blocking record whose created_at is repeated (the last value old) still ranks newest: it is judged and refused.
 make_repo; python3 -I - "$tmp/work/.scratch/readiness" "$(cat "$FAKE_STATE/head")" <<'PY'

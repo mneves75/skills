@@ -3,6 +3,7 @@ import { runWithTimeout } from "./check-registry.js";
 import { EXIT_CODES } from "./constants.js";
 
 const activeCommands = new Set<() => Promise<void>>();
+const MAX_COMMAND_OUTPUT_BYTES = 8 * 1024 * 1024;
 let terminating = false;
 
 /** Install once at the CLI boundary; repeated signals cannot interrupt cleanup. */
@@ -22,7 +23,7 @@ export function installCommandSignalHandlers(): void {
 	process.on("SIGTERM", () => terminate(EXIT_CODES.SIGNAL_TERMINATE));
 }
 
-/** Run a quiet POSIX shell command with a deadline, escaping interpolated arguments. */
+/** Run a POSIX shell command with a deadline and a combined output limit. */
 export function runCommand(timeoutMs = 60000) {
 	return async (
 		strings: TemplateStringsArray,
@@ -42,11 +43,26 @@ export function runCommand(timeoutMs = 60000) {
 		});
 		const stdout: Buffer[] = [];
 		const stderr: Buffer[] = [];
-		child.stdout.on("data", (chunk: Buffer) => stdout.push(chunk));
-		child.stderr.on("data", (chunk: Buffer) => stderr.push(chunk));
 		const exited = new Promise<void>((resolve, reject) => {
 			child.once("error", reject);
 			child.once("close", () => resolve());
+		});
+		const collected = new Promise<void>((resolve, reject) => {
+			let received = 0;
+			let exceeded = false;
+			const capture = (buffer: Buffer[]) => (chunk: Buffer) => {
+				if (exceeded) return;
+				received += chunk.length;
+				if (received > MAX_COMMAND_OUTPUT_BYTES) {
+					exceeded = true;
+					reject(new Error(`Command output exceeded ${MAX_COMMAND_OUTPUT_BYTES} bytes`));
+					return;
+				}
+				buffer.push(chunk);
+			};
+			child.stdout.on("data", capture(stdout));
+			child.stderr.on("data", capture(stderr));
+			void exited.then(resolve, reject);
 		});
 
 		let stopped: Promise<void> | undefined;
@@ -78,7 +94,7 @@ export function runCommand(timeoutMs = 60000) {
 		activeCommands.add(stop);
 
 		try {
-			await runWithTimeout(exited, timeoutMs, stop);
+			await runWithTimeout(collected, timeoutMs, stop);
 			if (child.exitCode !== 0) {
 				throw new Error(
 					`Command failed (${child.signalCode ?? child.exitCode}): ${Buffer.concat(stderr).toString()}`,

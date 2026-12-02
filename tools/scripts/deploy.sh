@@ -330,7 +330,7 @@ for path in sorted(glob.glob(os.path.join(records, kind, "*", "production.json")
         with open(path, "rb") as source:
             data = source.read()
         text = data.decode("utf-8")
-    except OSError as error:
+    except (OSError, UnicodeDecodeError) as error:
         if path == own:
             refuse(f"in the candidate's own folder is unreadable ({error}); fix or rewrite it, no other record substitutes")
         skipped.append(f"{path}: unreadable ({error})")
@@ -382,10 +382,10 @@ security_source=$(select_record security-gate "$security") || fail "$security_so
 readiness_source=$(select_record readiness "$readiness") || fail "$readiness_source"
 
 require_unchanged_record() {
-  local kind="$1" snapshot="$2" source="$3" current
-  current=$(select_record "$kind" "$snapshot.rechecked") || fail "$current"
-  [ "$source" = "$current" ] && cmp -s "$snapshot" "$snapshot.rechecked" \
-    || fail "the production $kind record changed before merge; review the current assessment and rerun"
+  local kind="$1" snapshot="$2" source="$3" boundary="$4" current
+  current=$(select_record "$kind" "$snapshot.rechecked.$boundary") || fail "$current"
+  [ "$source" = "$current" ] && cmp -s "$snapshot" "$snapshot.rechecked.$boundary" \
+    || fail "the production $kind record changed before $boundary; review the current assessment and rerun"
 }
 sec_verdict=$(jget "$security" verdict); sec_accept=$(jget "$security" independent_acceptance)
 ready_verdict=$(jget "$readiness" verdict); ready_open=$(jget "$readiness" open_blockers)
@@ -475,8 +475,8 @@ predicted=$(git merge-tree --write-tree origin/main "$head" 2>/dev/null) || fail
 predicted=${predicted%%$'\n'*}
 [ "$predicted" = "$tree" ] || fail "merging $head into origin/main ($base_tip) would produce tree $predicted, not the gated tree $tree: main moved under the candidate; merge main into the branch and run the gate again"
 say "merge tree: $predicted equals the gated tree (origin/main at $base_tip)"
-require_unchanged_record security-gate "$security" "$security_source"
-require_unchanged_record readiness "$readiness" "$readiness_source"
+require_unchanged_record security-gate "$security" "$security_source" merge
+require_unchanged_record readiness "$readiness" "$readiness_source" merge
 gh pr merge "$pr" --repo "$repo" --merge --match-head-commit "$head" || fail "merge of PR #$pr refused"
 merge=$(gh pr view "$pr" --repo "$repo" --json mergeCommit --jq '.mergeCommit.oid')
 [ -n "$merge" ] && [ "$merge" != null ] || fail "PR #$pr shows no merge commit after the merge"
@@ -525,6 +525,8 @@ done < <(git ls-tree -r --name-only "$merge" -- site/)
 [ "$served_ok" -eq 1 ] || fail "the site does not serve the gated tree; no tag. Fix forward or roll back with: gh workflow run static.yml -f ref=<earlier main commit>"
 
 # ---- 5. Records and tag ------------------------------------------------------------------------------
+require_unchanged_record security-gate "$security" "$security_source" tag
+require_unchanged_record readiness "$readiness" "$readiness_source" tag
 now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 write_reuse() {
   # $1 validated snapshot, $2 source record path for provenance, $3 destination dir

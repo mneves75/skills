@@ -1,11 +1,14 @@
 # Security audit progress
 
 - [x] Freeze the tracked source baseline at `630a20a` and reserve the reconnaissance, critic and validation calls within the 40-agent budget.
-- [ ] Map source entry points, trust boundaries and available execution controls.
-- [ ] Review each coverage unit and independently verify the retained findings.
-- [ ] Fix confirmed findings and run regression tests in an isolated environment.
-- [ ] Version the verified candidate, update release documentation and push it for review.
+- [x] Map source entry points, trust boundaries and available execution controls.
+- [x] Review the 20 seeded coverage units in two waves and run a fresh coverage review.
+- [x] Fix the confirmed regressions and run focused offline tests in isolated containers.
+- [x] Prepare the v2.2.3 release files and generated changelog.
+- [ ] Close remaining independent and runtime validation. Track check outcomes in `tests.json`.
+- [ ] Verify CI for the latest pull-request head.
 - [ ] Complete the exact-tree production gates and verify publication before pushing the tag.
 
-The branch also includes the previously reviewed fixes in PR #87. The deployed
-version remains recorded in the readiness ledger and by the latest release tag.
+PR #87 includes the security changes and the previously reviewed fixes. The
+deployed version remains recorded in the readiness ledger and by the latest tag.
+The audit ledger and exact-tree release evidence are private.
