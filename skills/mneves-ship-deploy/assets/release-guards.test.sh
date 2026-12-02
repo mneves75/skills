@@ -573,6 +573,12 @@ rm "$work/.nvmrc"; sed -i.bak '/packageManager/d; s/"version": "1.2.3",/"version
 commit_push "drop the pin"
 expect "a repository with no declared runtime pin is refused" 1 "no runtime pin" -- staging --check
 
+new_repo other-manager
+sed -i.bak 's/npm@10.9.2/unsupported@1.0.0/g' "$work/package.json"; rm "$work/package.json.bak"
+commit_push "unsupported package manager"
+expect "--check refuses an unsupported packageManager" 1 "unsupported packageManager pin" -- staging --check
+check "unsupported pins run no package manager" test -z "$(grep '^npm ' "$FAKE_STATE/calls.log" || true)"
+
 # ==== Production guards ====
 new_repo prod
 sha="$(head_sha)"

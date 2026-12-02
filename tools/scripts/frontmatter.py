@@ -2,6 +2,7 @@
 """Minimal YAML frontmatter parser shared by catalog scripts. Python 3.11+, stdlib only."""
 from __future__ import annotations
 
+from collections.abc import Iterator
 from pathlib import Path
 import re
 
@@ -62,3 +63,21 @@ def parse_frontmatter(text: str) -> tuple[dict[str, str], list[str]]:
 def read_skill_frontmatter(skill_md: Path) -> tuple[dict[str, str], list[str]]:
     """Read and parse YAML frontmatter from a SKILL.md path."""
     return parse_frontmatter(skill_md.read_text(encoding="utf-8"))
+
+
+def iter_checkout_skill_files(root: Path, directory: str) -> Iterator[tuple[str, Path]]:
+    """Yield skill files physically inside this checkout's selected catalog."""
+    root = root.resolve()
+    try:
+        catalog = (root / directory).resolve(strict=True)
+    except (OSError, RuntimeError):
+        return
+    if catalog == root or not catalog.is_relative_to(root) or not catalog.is_dir():
+        return
+    for entry in sorted(catalog.iterdir()):
+        try:
+            skill = (entry / "SKILL.md").resolve(strict=True)
+        except (OSError, RuntimeError):
+            continue
+        if skill.is_relative_to(catalog) and skill.is_file():
+            yield entry.name, skill

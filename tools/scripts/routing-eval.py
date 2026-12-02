@@ -327,6 +327,8 @@ def command_check(args: argparse.Namespace) -> int:
 def command_run(args: argparse.Namespace) -> int:
     root = args.root.resolve()
     out_dir = args.out.resolve()
+    if args.out.is_symlink() or out_dir.exists():
+        sys.exit(f"--out {args.out}: choose a new output directory")
     if out_dir.is_relative_to(root) and not out_dir.is_relative_to(root / ".scratch"):
         sys.exit(f"--out {out_dir}: must be outside the repository or under .scratch/")
     providers = args.providers.split(",")
@@ -366,7 +368,10 @@ def command_run(args: argparse.Namespace) -> int:
         prompt = PROMPT.format(files="\n\n".join(blocks), scenario=case["scenario"])
         jobs += [(case, provider, n, prompt) for provider in providers for n in range(1, args.samples + 1)]
 
-    out_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        out_dir.mkdir(mode=0o700, parents=True)
+    except OSError as exc:
+        sys.exit(f"--out {out_dir}: cannot create a new private directory ({exc.strerror})")
     (out_dir / "cases.json").write_bytes(cases_bytes)
     started = utc_now()
     with cf.ThreadPoolExecutor(max_workers=4) as claude_pool, cf.ThreadPoolExecutor(max_workers=3) as codex_pool:

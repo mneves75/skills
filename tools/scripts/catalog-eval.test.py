@@ -55,6 +55,22 @@ def make_repo(root: Path) -> Path:
 
 
 class CatalogEvalTest(unittest.TestCase):
+    def test_checkout_skills_cannot_reference_files_outside_the_catalog(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            root = base / "repo"
+            cases = make_repo(root)
+            original = root / "skills" / "alpha-sec" / "SKILL.md"
+            outside = base / "SKILL.md"
+            original.rename(outside)
+            original.symlink_to(outside)
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), "check", "--root", str(root), "--cases", str(cases)],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn("alpha-sec", result.stdout)
+
     def test_check_valid_and_invalid_cases(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

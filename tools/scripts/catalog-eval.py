@@ -39,7 +39,7 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-from frontmatter import read_skill_frontmatter  # noqa: E402
+from frontmatter import iter_checkout_skill_files, read_skill_frontmatter  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 CASES = ROOT / "tools/catalog-eval/cases.json"
@@ -82,20 +82,15 @@ def safe_child(base: Path, *parts: str) -> Path:
 
 
 def load_catalog(root: Path, include_pstack: bool = False) -> list[dict[str, str]]:
-    roots = [root.resolve() / "skills"]
+    roots = ["skills"]
     if include_pstack:
-        roots.append(root.resolve() / "collections" / "pstack" / "skills")
+        roots.append("collections/pstack/skills")
     entries: list[dict[str, str]] = []
     seen: set[str] = set()
     for skills_dir in roots:
-        if not skills_dir.is_dir():
-            continue
-        for sdir in sorted(p for p in skills_dir.iterdir() if p.is_dir()):
-            sfile = sdir / "SKILL.md"
-            if not sfile.is_file():
-                continue
+        for default_name, sfile in iter_checkout_skill_files(root, skills_dir):
             fm, _ = read_skill_frontmatter(sfile)
-            name = fm.get("name", sdir.name)
+            name = fm.get("name", default_name)
             if name in seen:
                 continue
             seen.add(name)

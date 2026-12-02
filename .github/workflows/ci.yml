@@ -90,7 +90,18 @@ jobs:
         run: bash tools/scripts/deploy.test.sh
 
       - name: Shell syntax
-        run: bash -n skills/mneves-fable-orchestrator/tools/codex-lane skills/mneves-fable-orchestrator/tools/codex-lane.test .githooks/pre-commit .githooks/pre-commit.test tools/scripts/build-site.sh tools/scripts/build-site.test tools/scripts/check-site-copy.sh tools/scripts/check-defaults-block.sh tools/scripts/sync-pstack.sh tools/scripts/sync-pstack.test tools/scripts/statechart-runner.test tools/scripts/init.sh tools/scripts/init.test tools/scripts/deploy.sh tools/scripts/deploy.test.sh skills/mneves-ship-deploy/assets/release.sh skills/mneves-ship-deploy/assets/verify-live.sh skills/mneves-ship-deploy/assets/release-guards.test.sh skills/autoreview/scripts/test-review-harness
+        run: |
+          for script in \
+            skills/mneves-fable-orchestrator/tools/codex-lane{,.test} \
+            .githooks/pre-commit{,.test} \
+            tools/scripts/build-site.{sh,test} \
+            tools/scripts/check-site-copy.sh tools/scripts/check-defaults-block.sh \
+            tools/scripts/sync-pstack.{sh,test} tools/scripts/statechart-runner.test \
+            tools/scripts/init.{sh,test} tools/scripts/deploy{.sh,.test.sh} \
+            skills/mneves-ship-deploy/assets/{release.sh,verify-live.sh,release-guards.test.sh} \
+            skills/autoreview/scripts/test-review-harness; do
+            bash -n "$script"
+          done
 
       - name: codex-lane e2e (fake codex, no provider calls)
         run: bash skills/mneves-fable-orchestrator/tools/codex-lane.test

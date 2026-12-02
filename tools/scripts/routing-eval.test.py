@@ -302,6 +302,16 @@ class RunTests(unittest.TestCase):
     def summary(self):
         return json.loads((self.out / "summary.json").read_text())
 
+    def test_existing_output_directory_refused_before_provider_dispatch(self):
+        self.out.mkdir()
+        existing = self.out / "cases.json"
+        existing.write_text("previous run")
+        result = self.run_tool({"cases": RIGHT})
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("choose a new output directory", result.stderr)
+        self.assertEqual(existing.read_text(), "previous run")
+        self.assertFalse(any(self.log.iterdir()))
+
     def test_correct_answers_meet_the_threshold_from_committed_text(self):
         result = self.run_tool({"cases": RIGHT})
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

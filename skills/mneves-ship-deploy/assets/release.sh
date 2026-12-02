@@ -278,16 +278,18 @@ dirty="$(git status --porcelain --untracked-files=no | wc -l | tr -d ' ')"
 # ---- Runtime pin: the tools in use equal what the commit declares ----
 pin_matches() { [ "$2" = "$1" ] || case "$2" in "$1".*) true ;; *) false ;; esac; }
 check_pin() {
-  local pkg pm nvm name want have
+  local pkg pm nvm want have
   pkg="$(git show "$commit:package.json")"
-  pm="$(printf '%s\n' "$pkg" | sed -n 's/.*"packageManager"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)"
+  pm="$(json_fields "$pkg" packageManager)" || die "cannot parse the packageManager pin: $pm"
   nvm="$({ git show "$commit:.nvmrc" 2> /dev/null || true; } | tr -d '[:space:]' | sed 's/^v//')"
   [ -n "$pm$nvm" ] || die "no runtime pin at $short: declare packageManager in package.json or add .nvmrc"
   if [ -n "$pm" ]; then
-    name="${pm%%@*}"; want="${pm#*@}"; want="${want%%+*}"
-    have="$("$name" --version)" || die "cannot run '$name --version'"
-    pin_matches "$want" "$have" || die "runtime pin: $name $have does not match the pinned $want"
-    echo "pin ok: $name $have"
+    [[ "$pm" =~ ^npm@[0-9]+(\.[0-9]+){0,2}(\+[^[:space:]]+)?$ ]] \
+      || die "unsupported packageManager pin: expected npm@version for this reference release"
+    want="${pm#npm@}"; want="${want%%+*}"
+    have="$(npm --version)" || die "cannot run 'npm --version'"
+    pin_matches "$want" "$have" || die "runtime pin: npm $have does not match the pinned $want"
+    echo "pin ok: npm $have"
   fi
   if [ -n "$nvm" ]; then
     have="$(node --version | sed 's/^v//')" || die "cannot run 'node --version'"

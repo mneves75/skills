@@ -19,6 +19,26 @@ def make_exec(path: Path, body: str) -> None:
 
 
 class BaselineDeltaEvalTest(unittest.TestCase):
+    def test_linked_skill_directory_outside_checkout_is_excluded(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            root = base / "repo"
+            (root / "skills").mkdir(parents=True)
+            outside = base / "synthetic-skill"
+            outside.mkdir()
+            (outside / "SKILL.md").write_text("---\nname: demo-skill\n---\n", encoding="utf-8")
+            (root / "skills" / "demo-skill").symlink_to(outside, target_is_directory=True)
+            cases = base / "cases.json"
+            cases.write_text(json.dumps({"schema": "baseline-delta-1", "cases": [
+                {"id": "fixture", "skill": "demo-skill", "prompt": "A sample", "rubric": "Clarity"},
+            ]}), encoding="utf-8")
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), "check", "--root", str(root), "--cases", str(cases)],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn("unknown root skill", result.stdout)
+
     def test_check_and_run_unblinding(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "repo"

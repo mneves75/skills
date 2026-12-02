@@ -29,6 +29,12 @@ import sys
 import tempfile
 import time
 
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+
+from frontmatter import iter_checkout_skill_files  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[2]
 CASES = ROOT / "tools/catalog-eval/baseline-delta-cases.json"
 SCHEMA_ID = "baseline-delta-1"
@@ -92,15 +98,7 @@ def _safe_child(base: Path, *parts: str) -> Path:
 
 
 def enumerate_root_skills(root: Path) -> dict[str, Path]:
-    skills_dir = root.resolve() / "skills"
-    if not skills_dir.is_dir():
-        return {}
-    found: dict[str, Path] = {}
-    for sdir in sorted(p for p in skills_dir.iterdir() if p.is_dir()):
-        sfile = sdir / "SKILL.md"
-        if sfile.is_file():
-            found[sdir.name] = sfile.resolve()
-    return found
+    return dict(iter_checkout_skill_files(root, "skills"))
 
 
 def validate_cases(spec: object, available_skills: dict[str, Path]) -> list[str]:
