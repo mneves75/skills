@@ -170,10 +170,16 @@ print(" ".join(ids))
 # the mneves-security skill writes in deploy-gate mode for this exact commit and target. A missing record
 # is stated, never refused: the gate is a release rule, not a guard of this script.
 gate_verdict() {
-  local unit_root="$root" record fields verdict="" ids="" blockers=""
+  local unit_root="$root" record fields verdict="" ids="" blockers="" cur part
   [ "$UNIT" = "." ] || unit_root="$root/$UNIT"
+  cur="$root"
+  for part in ${UNIT//\// } .scratch security-gate "$1" "$2.json"; do
+    [ "$part" = "." ] && continue
+    [ -n "$part" ] || continue
+    cur="$cur/$part"
+    if [ -L "$cur" ]; then echo "security gate: unreadable record"; return 0; fi
+  done
   record="$unit_root/.scratch/security-gate/$1/$2.json"
-  if [ -L "$record" ]; then echo "security gate: unreadable record"; return 0; fi
   [ -f "$record" ] || { echo "security gate: none recorded"; return 0; }
   # A record that names another unit, commit or target than its path (a copy) is not this release's verdict.
   if fields="$(json_fields "$(cat "$record")" verdict blockers commit target unit)" \
@@ -284,9 +290,43 @@ dirty="$(git status --porcelain --untracked-files=no | wc -l | tr -d ' ')"
 # ---- Runtime pin: the tools in use equal what the commit declares ----
 pin_matches() { [ "$2" = "$1" ] || case "$2" in "$1".*) true ;; *) false ;; esac; }
 check_pin() {
-  local pkg pm nvm name want have
+  local pkg pm_out pm_state pm nvm name want have
   pkg="$(git show "$commit:package.json")"
-  pm="$(json_fields "$pkg" packageManager)" || die "package.json at $short: ${pm:-cannot parse JSON}"
+  pm_out="$(printf '%s' "$pkg" | python3 -I -c '
+import json, sys
+
+class Pairs(list):
+    pass
+
+def fail(why):
+    print("ERR\t" + why)
+    sys.exit(1)
+
+def constant(name):
+    raise ValueError(name + " is not a JSON value")
+
+try:
+    body = json.loads(sys.stdin.read(), object_pairs_hook=Pairs, parse_constant=constant)
+except ValueError as error:
+    fail("the body is not JSON: %s" % error)
+if not isinstance(body, Pairs):
+    fail("the body is not a JSON object")
+keys = [key for key, _ in body]
+repeated = sorted(set(key for key in keys if keys.count(key) > 1))
+if repeated:
+    fail("the body repeats the top-level key(s) " + " ".join(repeated))
+fields = dict(body)
+if "packageManager" not in fields or fields["packageManager"] is None:
+    print("ABSENT")
+    sys.exit(0)
+value = fields["packageManager"]
+if not isinstance(value, str) or not value or not all(" " <= ch <= "~" for ch in value):
+    fail("packageManager must be a non-empty printable ASCII string")
+print("SET\t" + value)
+')" || die "package.json at $short: ${pm_out#ERR	}"
+  pm_state="${pm_out%%	*}"
+  pm=""
+  [ "$pm_state" = SET ] && pm="${pm_out#SET	}"
   nvm="$({ git show "$commit:.nvmrc" 2> /dev/null || true; } | tr -d '[:space:]' | sed 's/^v//')"
   [ -n "$pm$nvm" ] || die "no runtime pin at $short: declare packageManager in package.json or add .nvmrc"
   if [ -n "$pm" ]; then

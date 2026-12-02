@@ -158,6 +158,8 @@ skill "$official/pstack/skills" alpha "" "upstream alpha changed"
 off2=$(commit_all "$official" "upstream change")
 d=$(case_dest drift); sources "$port1" "$off2" > "$d/sources.json"
 check "a port pin behind the official commit is refused" 'refuses drift "$port" "$official" "$d" "is behind official"'
+d=$(case_dest drift-literal); sources "$port1" "$off2" > "$d/sources.json"
+check "upstream drift is still caught with GIT_LITERAL_PATHSPECS=1" 'GIT_LITERAL_PATHSPECS=1 refuses drift-literal "$port" "$official" "$d" "is behind official"'
 # ...but a change only inside a component's own exclusions is not drift.
 skill "$official/kit/skills" dropped "" "changed, and the port leaves it out"
 skill "$official/pstack/skills" alpha "" "upstream alpha"

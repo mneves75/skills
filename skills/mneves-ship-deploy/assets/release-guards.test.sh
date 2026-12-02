@@ -571,6 +571,9 @@ printf '{\n  "name": "demo",\n  "version": "1.2.3",\n  "packageManager": "./pwn@
 commit_push "malicious packageManager"
 expect "an unallowlisted packageManager is refused during --check" 1 "unsupported packageManager" -- staging --check
 check "the malicious packageManager binary never executed" test ! -e "$tmp/badpm.marker"
+printf '{\n  "name": "demo",\n  "version": "1.2.3",\n  "packageManager": "npm@10.9.2\\t"\n}\n' > "$work/package.json"
+commit_push "malformed packageManager with control char"
+expect "a malformed packageManager with control char is refused despite valid .nvmrc" 1 "packageManager must be" -- staging --check
 
 # ==== Production guards ====
 new_repo prod
@@ -724,6 +727,14 @@ mv "$work/.scratch/security-gate/$sha/staging.json" "$tmp/outside-gate.json"
 ln -s "$tmp/outside-gate.json" "$work/.scratch/security-gate/$sha/staging.json"
 expect "a release with a symlinked gate record succeeds" 0 "Released v1.2.3-beta1" -- staging
 check "a symlinked gate record is refused as unreadable" tag_says v1.2.3-beta1 "security gate: unreadable record"
+new_repo gatesymdir
+sha="$(head_sha)"
+serve "$STAGING_URL" "$sha" staging
+gate_record "$sha" staging pass ""
+mv "$work/.scratch/security-gate/$sha" "$tmp/outside-gate-dir"
+ln -s "$tmp/outside-gate-dir" "$work/.scratch/security-gate/$sha"
+expect "a release with a symlinked gate commit dir succeeds" 0 "Released v1.2.3-beta1" -- staging
+check "a symlinked gate commit dir is refused as unreadable" tag_says v1.2.3-beta1 "security gate: unreadable record"
 
 # ==== A waiver ====
 new_repo waive

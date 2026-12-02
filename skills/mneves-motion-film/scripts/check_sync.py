@@ -129,17 +129,17 @@ def main() -> int:
     if unknown:
         raise SystemExit(f"check_sync.py: unknown cue kind {unknown[0]!r}; expected one of {', '.join(CUE_KINDS)}")
     fps, bpm = timing["fps"], timing["bpm"]
-    beat_frames = Fraction(fps * 60, bpm)
+    beat_frames = Fraction(str(fps)) * 60 / Fraction(str(bpm))
     frame = 1 / fps
     failures = []
     cue_frames = {(c["frame"], c["kind"]) for c in timing["cues"]}
     for scene in timing["scenes"][1:]:
-        if Fraction(scene["from"]) % beat_frames:
+        if Fraction(str(scene["from"])) % beat_frames:
             failures.append(f"scene {scene['id']} starts at frame {scene['from']}, off the beat grid")
         if (scene["from"], "swish") not in cue_frames:
             failures.append(f"scene {scene['id']} starts at frame {scene['from']} with no swish cue")
     for cue in timing["cues"]:
-        if cue["kind"] in ("click", "hit") and Fraction(cue["frame"]) % (beat_frames / 2):
+        if cue["kind"] in ("click", "hit") and Fraction(str(cue["frame"])) % (beat_frames / 2):
             failures.append(f"{cue['kind']} at frame {cue['frame']} is off the eighth-note grid")
     expected = [c["frame"] / fps for c in timing["cues"] if c["kind"] in ("click", "hit")]
     beat = 60 / bpm

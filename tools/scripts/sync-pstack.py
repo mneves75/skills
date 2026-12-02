@@ -61,12 +61,17 @@ class SyncError(Exception):
     pass
 
 
-# A partial clone would otherwise download a missing object on demand.
-LOCAL_GIT = dict(os.environ, GIT_NO_LAZY_FETCH="1")
+# A partial clone would otherwise download a missing object on demand, and inherited
+# pathspec env vars (e.g. GIT_LITERAL_PATHSPECS=1) would disable :(exclude,literal) magic.
+LOCAL_GIT = {
+    k: v for k, v in os.environ.items()
+    if k not in {"GIT_LITERAL_PATHSPECS", "GIT_GLOB_PATHSPECS", "GIT_NOGLOB_PATHSPECS", "GIT_ICASE_PATHSPECS"}
+}
+LOCAL_GIT["GIT_NO_LAZY_FETCH"] = "1"
 
 
 def git(repo, *args, binary=False):
-    result = subprocess.run(["git", "-C", repo, *args], capture_output=True, env=LOCAL_GIT)
+    result = subprocess.run(["git", "--no-literal-pathspecs", "-C", repo, *args], capture_output=True, env=LOCAL_GIT)
     if result.returncode:
         raise SyncError(f"git {' '.join(args[:3])} in {repo}: {result.stderr.decode(errors='replace').strip()}")
     return result.stdout if binary else result.stdout.decode()

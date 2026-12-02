@@ -235,9 +235,10 @@ changes only the reviewer engine and model:
   `HEAD` still equals `HEAD_SHA` if the primary runs in the live checkout); `autoreview` builds its
   diff bundle solely from Git objects and launches the reviewer in an empty non-Git workspace, so
   running inside a `--detach --no-checkout` worktree pinned to `HEAD_SHA` produces the identical
-  bundle without checking out files (no Git smudge, process, or LFS filters run). If the original
-  review passed `--dataset` or `--prompt-file`, omit `--no-checkout` (or run from a checked-out
-  worktree at `HEAD_SHA`) so those repository-relative files exist inside `$wt`:
+  bundle without checking out files (no Git smudge, process, or LFS filters run). Always keep
+  `--no-checkout`: if the original review passed `--dataset` or `--prompt-file`, copy only the
+  exact validated context bytes frozen for the primary review into `$wt` at the matching relative
+  path (rejecting symlinks and path escapes) rather than checking out the repository tree:
 
 ```bash
 # Freeze exact endpoints BEFORE launching the primary reviewer (reuse them for both reviewers):

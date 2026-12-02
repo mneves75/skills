@@ -572,7 +572,11 @@ if require_contained:
         resolved = p.resolve(strict=True)
     except OSError:
         sys.exit(1)
-    if not resolved.is_relative_to(lane_real):
+    try:
+        inside = os.path.commonpath([str(lane_real), str(resolved)]) == str(lane_real)
+    except ValueError:
+        inside = False
+    if not inside:
         sys.stderr.write("codex-lane: refusing last-message path outside lane directory\n")
         sys.exit(2)
 

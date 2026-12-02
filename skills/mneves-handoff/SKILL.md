@@ -56,8 +56,8 @@ Write the prompt to a private temporary file, then copy from it; never pass prom
 inline shell quoting, since it may contain backticks, `$`, or quotes:
 
 ```sh
-f="$(mktemp)" && trap 'rm -f "$f"' EXIT  # write the prompt into "$f" with your file tool, then:
-pbcopy < "$f"                            # macOS; elsewhere wl-copy, xclip -selection clipboard, or clip.exe
+f="$(mktemp)"                              # step 1: create private temp file; write prompt into "$f" with your file tool
+trap 'rm -f "$f"' EXIT; pbcopy < "$f"      # step 2: macOS; elsewhere wl-copy, xclip -selection clipboard, or clip.exe
 ```
 
 Without a clipboard tool, print the prompt and say the copy was unavailable.
