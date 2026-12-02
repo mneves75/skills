@@ -21,6 +21,7 @@ Usage:
 
 import argparse
 import json
+import math
 import os
 import re
 import sqlite3
@@ -401,8 +402,18 @@ def export_cards(fmt: str = "md") -> str:
     if fmt == "csv":
         lines = ["question,answer,context,tags,difficulty,ease_factor,interval_days,repetitions"]
         for c in cards:
+            # Scheduling columns come from a database file that may not be ours, and SQLite keeps text in a
+            # REAL/INTEGER column: write only real numbers, never raw values that could add cells, rows or formulas.
+            ease, interval, reps = c["ease_factor"], c["interval_days"], c["repetitions"]
+            if not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in (ease, interval, reps)):
+                raise SrsError(f"Card #{c['id']} has non-numeric scheduling fields; refusing to export.")
+            # Integers stay exact (no float round-trip); a REAL must be finite, and whole where a count is due.
+            whole = all(isinstance(v, int) or (math.isfinite(v) and v.is_integer()) for v in (interval, reps))
+            if not math.isfinite(ease) or not whole:
+                raise SrsError(f"Card #{c['id']} has non-finite or fractional scheduling fields; refusing to export.")
+            numbers = (float(ease), int(interval), int(reps))
             text = ",".join(csv_cell(c[k]) for k in ("question", "answer", "context", "tags", "difficulty"))
-            lines.append(f'{text},{c["ease_factor"]},{c["interval_days"]},{c["repetitions"]}')
+            lines.append(f"{text},{numbers[0]},{numbers[1]},{numbers[2]}")
         return "\n".join(lines)
     else:
         lines = ["# SRS Cards Export\n"]

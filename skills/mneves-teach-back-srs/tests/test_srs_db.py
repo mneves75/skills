@@ -243,6 +243,34 @@ class TerminalOutput(unittest.TestCase):
         self.assertEqual((row["question"], row["answer"]), ("a\rb", "'=1+1"))
         self.assertIn("\\x0d", self.cli("export", "--format", "csv"))
 
+    def test_csv_export_refuses_text_in_scheduling_columns(self):
+        self.cli("add-card", "--question", "Q", "--answer", "A")
+        db = sqlite3.connect(os.path.join(self.tmp, ".ai-learn", "srs.db"))
+        db.execute("UPDATE cards SET ease_factor = ?, interval_days = ? WHERE id = 1",
+                   ('2.5,=HYPERLINK("http://example.invalid")', "1\n=ROW()"))
+        db.commit()
+        db.close()
+        done = subprocess.run([sys.executable, str(SCRIPT), "export", "--format", "csv"], cwd=self.tmp,
+                              capture_output=True, text=True)
+        self.assertEqual(done.returncode, 1, done.stdout)
+        self.assertIn("non-numeric scheduling fields", done.stderr)
+        self.assertNotIn("HYPERLINK", done.stdout)
+        db = sqlite3.connect(os.path.join(self.tmp, ".ai-learn", "srs.db"))
+        db.execute("UPDATE cards SET ease_factor = 2.5, interval_days = ? WHERE id = 1", (9007199254740993,))
+        db.commit()
+        db.close()
+        self.assertIn(",2.5,9007199254740993,", self.cli("export", "--format", "csv"))
+        for interval in (1.5, float("inf")):
+            with self.subTest(interval=interval):
+                db = sqlite3.connect(os.path.join(self.tmp, ".ai-learn", "srs.db"))
+                db.execute("UPDATE cards SET ease_factor = 2.5, interval_days = ? WHERE id = 1", (interval,))
+                db.commit()
+                db.close()
+                done = subprocess.run([sys.executable, str(SCRIPT), "export", "--format", "csv"], cwd=self.tmp,
+                                      capture_output=True, text=True)
+                self.assertEqual(done.returncode, 1, done.stdout)
+                self.assertIn("non-finite or fractional", done.stderr)
+
     def test_export_never_overwrites_a_file(self):
         self.cli("add-card", "--question", "Q", "--answer", "A")
         path = os.path.join(self.tmp, "kept.csv")

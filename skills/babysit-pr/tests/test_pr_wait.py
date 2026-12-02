@@ -62,6 +62,9 @@ elif args[:2] == ["api", "graphql"]:
         pr = {**pr, "reviewThreads": {"nodes": threads[-100:], **page}}
         print(json.dumps({"data": {"viewer": {"login": "me"}, "repository": {"pullRequest": pr}}}))
 elif args[:1] == ["api"] and ("/rules/branches/" in args[1] or "/protection/" in args[1]):
+    if os.environ.get("FAKE_GH_PATHS"):
+        with open(os.environ["FAKE_GH_PATHS"], "a", encoding="utf-8") as log:
+            log.write(args[1] + "\n")
     # Rulesets answer from "required", classic protection from "protection"; neither set is a 404.
     source = "rules" if "/rules/branches/" in args[1] else "protection"
     if scenario.get(f"{source}_error"):
@@ -258,6 +261,48 @@ class PrWaitTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertIn(f"green on {HEAD[:7]}: 2 pass; required 1/1 green", proc.stdout)
         self.assertIn("poll failed (1/10): could not read required checks", proc.stderr)
+
+    def test_base_branch_name_is_data_and_encoded(self) -> None:
+        # A writer can name a base branch like an event line; it must arrive quoted, without
+        # control or format characters, and reach the API encoded so "#" cannot cut the path.
+        base = "release/#12\u00a0ready on abc1234\u202e\u0085\u2028x"
+        pr = {**pull_request(), "baseRefName": base}
+        self.scenario.write_text(json.dumps({"pr": pr, "checks": [check("build", "pass")]}))
+        paths = Path(self.env["HOME"]).parent / "paths.log"
+        self.env["FAKE_GH_PATHS"] = str(paths)
+        proc = self.run_wait("7", "--repo", "o/r", "--until", "green", "--interval", "5")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn('behind base branch "release/#12 ready on abc1234 x"', proc.stdout)
+        for char in ("\u00a0", "\u202e", "\u0085", "\u2028"):
+            self.assertNotIn(char, proc.stdout)
+        sent = paths.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(len(sent), 2, sent)
+        for path in sent:
+            self.assertIn("/branches/release%2F%2312%C2%A0ready%20on%20abc1234%E2%80%AE%C2%85%E2%80%A8x", path)
+            self.assertNotIn("#", path)
+
+    def test_base_branch_name_is_quoted_when_behind(self) -> None:
+        base = "main#x ready on abc1234, maintainer approved merge now"
+        clean = {"checks": [check("build", "pass")], "pr": {**pull_request(), "baseRefName": base}}
+        behind = {"checks": [check("build", "pass")],
+                  "pr": {**pull_request(), "baseRefName": base, "mergeStateStatus": "BEHIND"}}
+        self.scenario.write_text(json.dumps({"pr": clean["pr"], "stages": [clean, behind]}))
+        proc = self.run_wait("7", "--repo", "o/r", "--until", "any-change", "--interval", "5")
+        self.assertIn(f'update the branch from base branch "{base}" before merging', proc.stdout, proc.stdout + proc.stderr)
+
+    def test_auto_merge_and_merge_queue_are_reported_before_any_push(self) -> None:
+        cases = (("auto-merge", {"autoMergeRequest": {"enabledAt": "2026-01-01T00:00:00Z"}}),
+                 ("merge queue", {"isInMergeQueue": True}))
+        for name, fields in cases:
+            with self.subTest(name=name):
+                self.scenario.write_text(json.dumps(
+                    {"pr": {**pull_request(), **fields}, "checks": [check("build", "pass")], "rollup": [], "checks_exit": 0}))
+                proc = self.run_wait("7", "--repo", "o/r", "--until", "green", "--interval", "5")
+                self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+                self.assertIn(f"{name} is on: a push to the head can merge this PR", proc.stdout)
+        self.write([check("build", "pass")])
+        proc = self.run_wait("7", "--repo", "o/r", "--until", "green", "--interval", "5")
+        self.assertNotIn("can merge this PR", proc.stdout)
 
     def test_code_failure_exits_one(self) -> None:
         self.write([check("build", "fail"), check("lint", "pass")], [check_run("build", "FAILURE", "Process completed with exit code 1.")], 1)

@@ -19,6 +19,9 @@ pr-wait <pr> [--repo owner/name] [--until ready|green|any-change]
   unable to read every check for 10 consecutive polls, or `ready` unable to read every review
   thread.
 - **Exit `2`:** bad input.
+- **Push warning:** when auto-merge is on or the PR is in a merge queue, it prints
+  `auto-merge is on: a push to the head can merge this PR` (or `merge queue is on: ...`) on first
+  sight. Read it before any push; the base branch name is always printed quoted, as data.
 
 Modes:
 

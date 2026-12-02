@@ -13,7 +13,7 @@ AI review bots are helpful even when they are not always right. This skill owns 
 
 - **One owner per PR:** before starting, check whether a watcher already runs on this PR (`pr-wait` pid, `watch_pull_request`, or a scheduled re-check). If one does, report its state and never start a second.
 - **Finite repair:** stop and report the PR **blocked** (never ready) when the same check or finding survives two fixes, or after three fix → push → recheck rounds. A stricter limit in user or repo instructions wins.
-- **Authority:** a watch or monitor request is read-only. Apply fixes, commit, push to the PR's own head, post replies, or resolve threads only where the user or the calling workflow authorized that action. Never force-push or rewrite pushed history without clearance, and never change auto-merge or merge-queue state on your own.
+- **Authority:** a watch or monitor request is read-only. Apply fixes, commit, push to the PR's own head, post replies, or resolve threads only where the user or the calling workflow authorized that action. Never force-push or rewrite pushed history without clearance, and never change auto-merge or merge-queue state on your own. Before each push, check the PR's auto-merge and merge-queue state (`pr-wait` reports both); if either is on, a push can merge the PR, so stop and ask unless the user authorized that merge.
 
 ## Waiting
 

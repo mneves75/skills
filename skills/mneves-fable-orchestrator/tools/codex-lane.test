@@ -256,6 +256,17 @@ run "$LANE" list
   || fail "list accepted a group-accessible lane directory: $rc $err"
 chmod 700 "$CODEX_LANE_DIR"
 
+# A macOS ACL grants access the mode bits do not show (and new lane files inherit it).
+if [ "$(uname -s)" = Darwin ]; then
+  chmod +a "group:everyone allow list,search,readattr,add_file,file_inherit" "$CODEX_LANE_DIR"
+  run "$LANE" id job
+  [ "$rc" -eq 2 ] && [ -z "$out" ] && grep -q 'access control list' <<<"$err" \
+    || fail "id accepted a lane directory that carries an ACL: $rc $err"
+  chmod -N "$CODEX_LANE_DIR"
+  run "$LANE" id job
+  [ "$rc" -eq 0 ] || fail "id refused the lane directory after its ACL was removed: $rc $err"
+fi
+
 ln -s "$CODEX_LANE_DIR" "$TMP/alias"
 CODEX_LANE_DIR="$TMP/alias/" run "$LANE" list
 [ "$rc" -eq 2 ] && [ -z "$out" ] || fail "list accepted a linked lane directory"
