@@ -741,11 +741,15 @@ commit_push "set UNIT with spaces"
 sha="$(head_sha)"
 serve "$STAGING_URL" "$sha" staging
 gate_record "$sha" staging pass ""
+sed -i.bak 's/"unit": "\."/"unit": "worker with spaces"/' "$work/.scratch/security-gate/$sha/staging.json" && rm -f "$work/.scratch/security-gate/$sha/staging.json.bak"
 mkdir -p "$work/worker with spaces/.scratch/security-gate/$sha"
-mv "$work/.scratch/security-gate/$sha/staging.json" "$tmp/outside-space-gate.json"
+cp "$work/.scratch/security-gate/$sha/staging.json" "$work/worker with spaces/.scratch/security-gate/$sha/staging.json"
+expect "a release for a spaced UNIT with a regular gate record succeeds" 0 "Released v1.2.3-beta1" -- staging --waive "readiness=unit test"
+check "a spaced UNIT regular gate record states PASS" tag_says v1.2.3-beta1 "security gate: PASS"
+mv "$work/worker with spaces/.scratch/security-gate/$sha/staging.json" "$tmp/outside-space-gate.json"
 ln -s "$tmp/outside-space-gate.json" "$work/worker with spaces/.scratch/security-gate/$sha/staging.json"
-expect "a release for a spaced UNIT with a symlinked gate record succeeds" 0 "Released v1.2.3-beta1" -- staging --waive "readiness=unit test"
-check "a spaced UNIT symlinked gate record is refused as unreadable" tag_says v1.2.3-beta1 "security gate: unreadable record"
+expect "a release for a spaced UNIT with a symlinked gate record succeeds" 0 "Released v1.2.3-beta2" -- staging --waive "readiness=unit test"
+check "a spaced UNIT symlinked gate record is refused as unreadable" tag_says v1.2.3-beta2 "security gate: unreadable record"
 
 # ==== A waiver ====
 new_repo waive

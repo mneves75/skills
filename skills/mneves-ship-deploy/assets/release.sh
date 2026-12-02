@@ -170,14 +170,13 @@ print(" ".join(ids))
 # the mneves-security skill writes in deploy-gate mode for this exact commit and target. A missing record
 # is stated, never refused: the gate is a release rule, not a guard of this script.
 gate_verdict() {
-  local unit_root="$root" record fields verdict="" ids="" blockers="" cur part
-  local -a unit_parts=()
+  local unit_root="$root" record fields verdict="" ids="" blockers="" cur="$root" rest part
   [ "$UNIT" = "." ] || unit_root="$root/$UNIT"
-  IFS=/ read -r -a unit_parts <<< "$UNIT"
-  cur="$root"
-  for part in "${unit_parts[@]}" .scratch security-gate "$1" "$2.json"; do
-    [ "$part" = "." ] && continue
-    [ -n "$part" ] || continue
+  rest="${UNIT%/}/.scratch/security-gate/$1/$2.json"
+  while [ -n "$rest" ]; do
+    part="${rest%%/*}"
+    if [ "$part" = "$rest" ]; then rest=""; else rest="${rest#*/}"; fi
+    [ -z "$part" ] || [ "$part" = "." ] && continue
     cur="$cur/$part"
     if [ -L "$cur" ]; then echo "security gate: unreadable record"; return 0; fi
   done
