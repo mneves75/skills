@@ -158,6 +158,8 @@ Release closeout follows [CONTRIBUTING.md#preparing-a-release](CONTRIBUTING.md#p
 Release-record rewrites preserve the original audit origin and same-commit optional-field forms;
 the operator contract and CLI regression cases live in CONTRIBUTING and `tools/scripts/deploy.test.sh`.
 Tag retries validate the target and annotation before pushing the existing local object.
+Use `tests.json` and `progress.md` for current verification. Keep raw security findings and
+private release evidence out of the tracked tree.
 Merging to `main` triggers production publication after CI, so a green PR alone is not the
 security/readiness gate. Keep the exact-candidate records private and retain them during
 scratch cleanup; owner waivers require their named controls, owner, reason and expiry.

@@ -23,7 +23,9 @@ class BaselineDeltaEvalTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
             root = base / "repo"
-            (root / "skills").mkdir(parents=True)
+            safe = root / "skills" / "safe-skill"
+            safe.mkdir(parents=True)
+            (safe / "SKILL.md").write_text("---\nname: safe-skill\n---\n", encoding="utf-8")
             outside = base / "synthetic-skill"
             outside.mkdir()
             (outside / "SKILL.md").write_text("---\nname: demo-skill\n---\n", encoding="utf-8")

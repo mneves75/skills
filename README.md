@@ -7,6 +7,8 @@
 
 Skills for AI coding agents. Each installs into any tool that reads `SKILL.md` folders.
 
+The [security policy](SECURITY.md) describes local data, provider access and migration requirements.
+
 **New here?** Read [HOWTO.md](HOWTO.md) ([web version](https://mneves75.github.io/skills/howto.html)); site: [mneves75.github.io/skills](https://mneves75.github.io/skills/): what each skill does, how to trigger it, and an example for every one (those recorded from real runs and those written as illustrations are each labelled as such).
 
 ## Available Skills

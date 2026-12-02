@@ -187,6 +187,41 @@ class PrWaitTest(unittest.TestCase):
         # Both protection APIs answered 404: no protection, so every CI check gates.
         self.assertIn("required checks: none set", proc.stderr)
 
+    def test_changed_head_or_base_commit_requires_fresh_stability(self) -> None:
+        for changed in ({"headRefOid": "newhead123456"}, {"baseRef": {"target": {"oid": "newbase1"}}}):
+            with self.subTest(changed=changed):
+                Path(f"{self.scenario}.polls").unlink(missing_ok=True)
+                current = {"pr": pull_request(), "checks": [check("build", "pass")]}
+                updated = {**current, "pr": {**current["pr"], **changed}}
+                self.write_stages(current, updated)
+                proc = self.run_wait("7", "--repo", "o/r", "--until", "green", "--interval", "5")
+                self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+                self.assertEqual(self.polls(), 3, proc.stdout + proc.stderr)
+
+    def test_retarget_refreshes_required_checks_at_the_same_base_commit(self) -> None:
+        current = {"pr": pull_request(), "checks": [check("build", "pass")], "required": ["build"]}
+        retargeted = {**current, "pr": {**current["pr"], "baseRefName": "release"}, "required": ["release-ci"]}
+        complete = {**retargeted, "checks": [check("build", "pass"), check("release-ci", "pass")]}
+        self.write_stages(current, retargeted, complete)
+        proc = self.run_wait("7", "--repo", "o/r", "--until", "green", "--interval", "5")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertEqual(self.polls(), 4, proc.stdout + proc.stderr)
+        self.assertIn("required checks: release-ci", proc.stderr)
+
+    def test_mismatched_rollup_does_not_count_toward_green(self) -> None:
+        matching = {"checks": [check("build", "pass")]}
+        self.write_stages(matching, {**matching, "rollup_oid": "different"}, matching)
+        proc = self.run_wait("7", "--repo", "o/r", "--until", "green", "--interval", "5")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertEqual(self.polls(), 4, proc.stdout + proc.stderr)
+        self.assertIn("last commit is not the head", proc.stderr)
+
+    def test_green_keeps_fallback_for_an_incomplete_rollup(self) -> None:
+        self.write_stages({"checks": [check("build", "pass")], "rollup_error_from": 0})
+        proc = self.run_wait("7", "--repo", "o/r", "--until", "green", "--interval", "5")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertEqual(self.polls(), 2, proc.stdout + proc.stderr)
+
     def test_required_checks_read_refused_stops_without_green(self) -> None:
         for source in ("rules", "protection"):
             with self.subTest(source=source):

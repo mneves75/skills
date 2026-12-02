@@ -12,6 +12,7 @@ import importlib.util
 import io
 import os
 import sqlite3
+import stat
 import tempfile
 import threading
 import unittest
@@ -99,6 +100,58 @@ class ErrorsAreExceptions(unittest.TestCase):
     def test_missing_database_raises(self):
         with self.assertRaisesRegex(self.srs.SrsError, "Run 'init' first"):
             self.srs.connect()
+
+    @unittest.skipUnless(os.name == "posix", "POSIX permission bits")
+    def test_private_permissions_and_legacy_migration(self):
+        db = self.srs.get_db_path()
+        previous = os.umask(0)
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.srs.init_db()
+        finally:
+            os.umask(previous)
+        self.assertEqual(stat.S_IMODE(db.parent.stat().st_mode), 0o700)
+        self.assertEqual(stat.S_IMODE(db.stat().st_mode), 0o600)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.srs.add_card("Preserve this question?", "Yes.")
+
+        for path, legacy_mode, private_mode in ((db.parent, 0o755, 0o700), (db, 0o644, 0o600)):
+            with self.subTest(path=path):
+                path.chmod(legacy_mode)
+                with self.assertRaisesRegex(self.srs.SrsError, "must be owned by you and private"):
+                    self.srs.connect()
+                with self.assertRaises(self.srs.SrsError):
+                    self.srs.init_db()
+                self.assertEqual(stat.S_IMODE(path.stat().st_mode), legacy_mode)
+                path.chmod(private_mode)
+        self.assertEqual(self.srs.list_cards()[0]["question"], "Preserve this question?")
+
+    def test_linked_state_directory_is_rejected_for_both_entry_points(self):
+        db = self.srs.get_db_path()
+        local = Path(self.tmp) / "unrelated"
+        local.mkdir(mode=0o700)
+        db.parent.symlink_to(local, target_is_directory=True)
+        for action in (self.srs.init_db, self.srs.connect):
+            with self.subTest(action=action.__name__), self.assertRaisesRegex(self.srs.SrsError, "Unsafe SRS path"):
+                action()
+        self.assertEqual(list(local.iterdir()), [])
+
+    def test_linked_database_and_sidecars_are_rejected(self):
+        db = self.srs.get_db_path()
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.srs.init_db()
+        local = Path(self.tmp) / "unrelated.txt"
+        local.write_text("keep this", encoding="utf-8")
+        for suffix in ("-journal", "-wal", "-shm", ""):
+            with self.subTest(suffix=suffix):
+                artifact = db.with_name(db.name + suffix)
+                artifact.unlink(missing_ok=True)
+                artifact.symlink_to(local)
+                for action in (self.srs.init_db, self.srs.connect):
+                    with self.assertRaisesRegex(self.srs.SrsError, "Unsafe SRS path"):
+                        action()
+                self.assertEqual(local.read_text(encoding="utf-8"), "keep this")
+                artifact.unlink()
 
     def test_missing_card_raises_and_keeps_the_database_usable(self):
         with contextlib.redirect_stdout(io.StringIO()):

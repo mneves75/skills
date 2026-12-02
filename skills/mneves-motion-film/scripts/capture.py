@@ -55,10 +55,14 @@ def main() -> int:
     out = Path(options.out_dir)
     out.mkdir(parents=True, exist_ok=True)
     failures = 0
-    with tempfile.TemporaryDirectory(prefix="capture-profile-") as profile:
+    with (
+        tempfile.TemporaryDirectory(prefix="capture-profile-") as profile,
+        tempfile.TemporaryDirectory(prefix=".capture-", dir=out) as staging,
+    ):
+        staged = Path(staging)
+        captured = []
         for name, width, height in SHOTS:
-            target = out / name
-            target.unlink(missing_ok=True)
+            target = staged / name
             args = [
                 chrome, "--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run",
                 "--no-default-browser-check", f"--user-data-dir={profile}", "--force-device-scale-factor=2",
@@ -69,14 +73,20 @@ def main() -> int:
             result = subprocess.run(args, capture_output=True, text=True, timeout=120)
             # A tall window can trip Chrome's teardown watchdog after the file is written, so
             # success is Chrome's own "written" line plus a non-empty file, whatever the exit code.
-            written = "bytes written to file" in result.stderr and target.is_file() and target.stat().st_size > 0
+            written = ("bytes written to file" in result.stderr and not target.is_symlink()
+                       and target.is_file() and target.stat().st_size > 0)
             if not written:
                 print(f"FAIL {name}: exit {result.returncode}: {result.stderr.strip()[-400:]!r}", file=sys.stderr)
                 failures += 1
             else:
-                note = f", Chrome exited {result.returncode} after writing it" if result.returncode else ""
-                print(f"capture.py: {target} ({target.stat().st_size} bytes{note})")
-    return 1 if failures else 0
+                captured.append((target, result.returncode))
+        if failures:
+            return 1
+        for target, returncode in captured:
+            published = target.replace(out / target.name)
+            note = f", Chrome exited {returncode} after writing it" if returncode else ""
+            print(f"capture.py: {published} ({published.stat().st_size} bytes{note})")
+    return 0
 
 
 if __name__ == "__main__":

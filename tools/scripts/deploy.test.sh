@@ -44,6 +44,9 @@ case "$1 $2" in
     git -C "$FAKE_STATE/merger" push -q origin main
     git -C "$FAKE_STATE/merger" rev-parse HEAD > "$FAKE_STATE/merge" ;;
   "run list")
+    if [ -f "$FAKE_STATE/security.after-merge.json" ]; then
+      mv "$FAKE_STATE/security.after-merge.json" ".scratch/security-gate/$(cat "$FAKE_STATE/head")/production.json"
+    fi
     # The real gh applies --jq itself; the fake keeps the state files in the shape the --jq yields.
     if [[ "$*" == *"--workflow ci.yml"* ]]; then cat "$FAKE_STATE/ci"; else cat "$FAKE_STATE/pages"; fi ;;
   *) echo "fake gh: unexpected $*" >&2; exit 97 ;;
@@ -306,6 +309,54 @@ out=$(run_deploy 7 --tag) && code=0 || code=$?
 if [ "$code" -eq 1 ] && grep -q 'would produce tree .* not the gated tree' <<<"$out" && ! grep -q 'gh pr merge' "$FAKE_STATE/calls" && [ -z "$(git -C "$tmp/bare" tag -l v9.9.9)" ]; then
   ok "a main that moved under the candidate is refused before the merge"
 else bad "moved main (exit $code): $out"; fi
+
+# Replacing an otherwise valid decision during the merge-tree check requires a new release attempt.
+make_repo
+REAL_GIT=$(command -v git)
+export REAL_GIT
+cat > "$tmp/bin/git" <<'FAKE'
+#!/bin/bash
+set -e
+if [ "$1" = merge-tree ] && [ -f "$FAKE_STATE/readiness.before-merge.json" ]; then
+  mv "$FAKE_STATE/readiness.before-merge.json" ".scratch/readiness/$(cat "$FAKE_STATE/head")/production.json"
+fi
+exec "$REAL_GIT" "$@"
+FAKE
+chmod +x "$tmp/bin/git"
+python3 -I - "$tmp/work/.scratch/readiness/$head/production.json" "$FAKE_STATE/readiness.before-merge.json" <<'PY'
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as original:
+    record = json.load(original)
+record["evidence"]["assessment"] = "revised.md"
+with open(sys.argv[2], "w", encoding="utf-8") as replacement:
+    json.dump(record, replacement)
+PY
+out=$(run_deploy 7 --tag) && code=0 || code=$?
+rm "$tmp/bin/git"
+if [ "$code" -eq 1 ] && grep -q 'the production readiness record changed before merge' <<<"$out" \
+    && [ ! -f "$FAKE_STATE/readiness.before-merge.json" ] && ! grep -q 'gh pr merge' "$FAKE_STATE/calls"; then
+  ok "a changed readiness decision refuses before merging"
+else bad "changed readiness (exit $code): $out"; fi
+
+# Later reads use the accepted bytes even when the original record changes during CI.
+make_repo
+snapshot_records "$head"
+python3 -I - "$tmp/before/security-gate.json" "$FAKE_STATE/security.after-merge.json" <<'PY'
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as original:
+    record = json.load(original)
+record["waivers"][0]["reason"] = "revised after merge"
+with open(sys.argv[2], "w", encoding="utf-8") as replacement:
+    json.dump(record, replacement)
+PY
+out=$(run_deploy 7 --tag) && code=0 || code=$?
+merged=$(cat "$FAKE_STATE/merge" 2>/dev/null || true)
+check=""
+if [ "$code" -eq 0 ] && [ ! -f "$FAKE_STATE/security.after-merge.json" ] \
+    && check=$(check_records "$merged" "$head" 2>&1) \
+    && grep -Fq ".scratch/security-gate/$head/production.json" "$tmp/work/.scratch/security-gate/$merged/production.md"; then
+  ok "release reuse records keep the accepted evidence and original source path"
+else bad "changed evidence during CI (exit $code): $out $check"; fi
 
 # 11. An expired waiver in a record restores its blocker: refused before any merge call.
 make_repo; python3 -I - "$tmp/work/.scratch/readiness/$(cat "$FAKE_STATE/head")/production.json" <<'PY'

@@ -119,13 +119,13 @@ lane_file() { printf '%s/%s.json' "$LANE_DIR" "$1"; }
 RESERVED_FILE=""
 LOCK_DIR=""
 PROMPT_TMP=""
-SNAP_TMP=""
+STATE_TMP=""
 STDERR_PIPE=""
 TEE_PID=""
 cleanup() {
   if [ -n "$RESERVED_FILE" ]; then rm -f "$RESERVED_FILE"; RESERVED_FILE=""; fi
   if [ -n "$PROMPT_TMP" ];    then rm -f "$PROMPT_TMP";    PROMPT_TMP=""; fi
-  if [ -n "$SNAP_TMP" ];      then rm -f "$SNAP_TMP";      SNAP_TMP=""; fi
+  if [ -n "$STATE_TMP" ];     then rm -f "$STATE_TMP";     STATE_TMP=""; fi
   if [ -n "$TEE_PID" ];       then kill "$TEE_PID" 2>/dev/null || true; TEE_PID=""; fi
   if [ -n "$STDERR_PIPE" ];   then rm -f "$STDERR_PIPE";   STDERR_PIPE=""; fi
   if [ -n "$LOCK_DIR" ];      then rmdir "$LOCK_DIR" 2>/dev/null || true; LOCK_DIR=""; fi
@@ -154,37 +154,138 @@ require_deps() {
   command -v python3 >/dev/null 2>&1 || die "python3 not found on PATH (needed for lane state)"
 }
 
-# Sets LANE_F. Must be called directly, never inside $( ) — `die` in a command
-# substitution only kills the subshell and the caller would sail on with "".
-require_lane() {
-  validate_lane "${1-}"
-  LANE_F="$(lane_file "$1")"
-  [ -f "$LANE_F" ] || die "unknown lane '$1' (codex-lane list)"
-}
+lane_access() {
+  # -I keeps workspace files such as json.py out of unsandboxed helpers.
+  python3 -I - "$LANE_DIR" "$@" <<'PY'
+import json, os, re, stat, sys
 
-json_field() {
-  # json_field <file> <key> — top-level string value for <key>, "" if absent.
-  # Every helper runs with -I: the cwd is the lane workspace, whose json.py must never load.
-  python3 -I - "$1" "$2" <<'PY'
-import json,sys
-try:
-    with open(sys.argv[1]) as fh:
-        print(json.load(fh).get(sys.argv[2], ""))
-except Exception:
-    print("")
-PY
-}
+root, action, *operands = sys.argv[1:]
+root = root.rstrip(os.sep) or os.sep
+while root.endswith(os.sep + "."):
+    root = root[:-2].rstrip(os.sep) or os.sep
+max_state_bytes = 2 * 1024 * 1024
 
-json_args() {
-  # json_args <file> — the stored codex args, one NUL-terminated element each.
-  python3 -I - "$1" <<'PY'
-import json,sys
+
+def open_lane_file(directory, name):
+    fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+    info = os.fstat(fd)
+    if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid()
+            or info.st_mode & 0o077 or info.st_nlink != 1):
+        os.close(fd)
+        raise ValueError("lane files must be private regular files owned by the current user")
+    return os.fdopen(fd, "rb")
+
+
+def read_state(directory, lane):
+    with open_lane_file(directory, lane + ".json") as fh:
+        data = fh.read(max_state_bytes + 1)
+    if len(data) > max_state_bytes:
+        raise ValueError("lane state exceeds 2 MiB")
+    def unique_fields(pairs):
+        fields = dict(pairs)
+        if len(fields) != len(pairs):
+            raise ValueError("duplicate lane state field")
+        return fields
+
+    state = json.loads(data, object_pairs_hook=unique_fields)
+    if not isinstance(state, dict) or state.get("lane") != lane:
+        raise ValueError("invalid lane state identity")
+    return state
+
+
+def string_field(state, key, optional=False):
+    value = state.get(key, "" if optional else None)
+    if not isinstance(value, str) or "\0" in value or (not optional and not value):
+        raise ValueError("invalid lane state field: " + key)
+    return value
+
+
+def artifact_name(lane, value, suffix):
+    name = os.path.basename(value)
+    pattern = re.escape(lane) + r"\.[0-9]{8}T[0-9]{6}Z\.[0-9]+" + re.escape(suffix)
+    if (not os.path.isabs(value) or os.path.realpath(os.path.dirname(value)) != os.path.realpath(root)
+            or not re.fullmatch(pattern, name)):
+        raise ValueError("lane artifact path is outside its lane")
+    return name
+
+
+def access(directory):
+    if action in ("create", "check"):
+        return
+    if action == "list":
+        listed = False
+        for name in sorted(os.listdir(directory)):
+            if not re.fullmatch(r"(?![-.])[A-Za-z0-9._-]+\.json", name):
+                continue
+            lane = name[:-5]
+            try:
+                state = read_state(directory, lane)
+                thread = string_field(state, "thread_id")
+                cwd = string_field(state, "cwd")
+            except (OSError, ValueError, RecursionError):
+                continue
+            print(f"{lane:24} {thread}  {cwd}")
+            listed = True
+        if not listed:
+            print("no lanes")
+        return
+
+    lane, = operands
+    if action == "drop":
+        with open_lane_file(directory, lane + ".json"):
+            os.unlink(lane + ".json", dir_fd=directory)
+        return
+    state = read_state(directory, lane)
+    if action == "id":
+        print(string_field(state, "thread_id"))
+    elif action == "log":
+        value = string_field(state, "events", optional=True)
+        if value:
+            with open_lane_file(directory, artifact_name(lane, value, ".jsonl")):
+                pass
+        print(value)
+    elif action == "last":
+        value = string_field(state, "last", optional=True)
+        if not value:
+            raise ValueError(f"lane '{lane}' has no last-message file yet")
+        with open_lane_file(directory, artifact_name(lane, value, ".last.txt")) as fh:
+            remaining = os.fstat(fh.fileno()).st_size
+            while remaining and (chunk := fh.read(min(65536, remaining))):
+                sys.stdout.buffer.write(chunk)
+                remaining -= len(chunk)
+    elif action == "snapshot":
+        args = state.get("args")
+        if not isinstance(args, list) or any(not isinstance(arg, str) or "\0" in arg for arg in args):
+            raise ValueError("invalid stored execution arguments")
+        last = string_field(state, "last", optional=True)
+        if last:
+            artifact_name(lane, last, ".last.txt")
+        fields = [string_field(state, "thread_id"), string_field(state, "cwd"), last, *args]
+        sys.stdout.buffer.write(b"".join(os.fsencode(value) + b"\0" for value in fields))
+
+
 try:
-    with open(sys.argv[1]) as fh:
-        args = json.load(fh).get("args") or []
-except Exception:
-    args = []
-sys.stdout.write("".join(str(a) + "\0" for a in args))
+    if action == "create":
+        os.makedirs(root, mode=0o700, exist_ok=True)
+    try:
+        directory = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    except FileNotFoundError:
+        if action != "list":
+            raise
+        print("no lanes")
+    else:
+        try:
+            info = os.fstat(directory)
+            if info.st_uid != os.geteuid():
+                raise ValueError("lane dir is not owned by the current user")
+            if info.st_mode & 0o077:
+                raise ValueError(f"lane dir grants group/other access: {root}")
+            access(directory)
+        finally:
+            os.close(directory)
+except (OSError, ValueError, RecursionError) as error:
+    print(f"codex-lane: {error}", file=sys.stderr)
+    sys.exit(2)
 PY
 }
 
@@ -256,11 +357,21 @@ split_args() {
   done
 }
 
-read_stored_args() {
-  # read_stored_args <state-file> -> STORED_ARGS
+load_lane_snapshot() {
+  # Read one state generation and check the producer before forwarding any args.
+  STATE_TMP="$(mktemp "$LANE_DIR/.state.XXXXXX")"
+  lane_access snapshot "$1" > "$STATE_TMP" || exit 2
   STORED_ARGS=()
   local a
-  while IFS= read -r -d '' a; do STORED_ARGS+=("$a"); done < <(json_args "$1")
+  {
+    IFS= read -r -d '' STORED_THREAD
+    IFS= read -r -d '' STORED_CWD
+    IFS= read -r -d '' STORED_LAST
+    while IFS= read -r -d '' a; do STORED_ARGS+=("$a"); done
+  } < "$STATE_TMP"
+  rm -f "$STATE_TMP"; STATE_TMP=""
+  split_args -- ${STORED_ARGS[@]+"${STORED_ARGS[@]}"}
+  STORED_ARGS=(${CODEX_ARGS[@]+"${CODEX_ARGS[@]}"})
 }
 
 prompt_to_stdin_file() {
@@ -315,20 +426,7 @@ create_exclusive() {
 }
 
 init_lane_dir() {
-  # Only tighten a directory we created ourselves. CODEX_LANE_DIR is user-supplied,
-  # and chmod-ing an existing one would silently strip access from whatever else
-  # lives there — but transcripts of whole jobs land here, so an existing
-  # directory that grants group or other users ANY access is refused rather
-  # than silently used (artifacts are 0600, but names and the tree are not).
-  if [ -d "$LANE_DIR" ]; then
-    python3 -I - "$LANE_DIR" <<'PY' || die "lane dir grants group/other access: $LANE_DIR (transcripts live here; chmod 700 it or point CODEX_LANE_DIR elsewhere)"
-import os, sys
-sys.exit(0 if (os.stat(sys.argv[1]).st_mode & 0o077) == 0 else 1)
-PY
-    return 0
-  fi
-  mkdir -p "$LANE_DIR"
-  chmod 700 "$LANE_DIR"   # transcripts of the whole job live here
+  lane_access create
 }
 
 cmd_start() {
@@ -380,32 +478,17 @@ cmd_next() {
   # concurrent `drop` could delete the lane after we read its thread id: the
   # drop reported success, then this turn resumed the thread anyway and
   # write_lane resurrected the state file the user thought was gone.
-  [ -d "$LANE_DIR" ] || die "unknown lane '$lane' (codex-lane list)"
-  init_lane_dir   # `next` writes artifacts here too: same access check as `start`
+  lane_access check
   lock_lane "$lane"
-  require_lane "$lane"
-  local f tid lane_cwd prev_last
-  f="$LANE_F"
-  tid="$(json_field "$f" thread_id)"
-  [ -n "$tid" ] || die "lane '$lane' has no thread_id"
+  load_lane_snapshot "$lane"
+  local tid="$STORED_THREAD" lane_cwd="$STORED_CWD" prev_last="$STORED_LAST"
   validate_tid "$tid"
-  prev_last="$(json_field "$f" last)"
 
   # Resolve the prompt against the CALLER's cwd, before we move.
   prompt_to_stdin_file "$prompt"
 
-  # Always replay what `start` (or `adopt`) stored. `codex exec resume` takes
-  # its sandbox/model/profile from the current invocation, not from the thread,
-  # so the stored set IS the lane's execution policy. Re-validate it: state
-  # files are data, and a hand-edited one must not smuggle in a refused flag.
-  read_stored_args "$f"
-  split_args -- ${STORED_ARGS[@]+"${STORED_ARGS[@]}"}
-  STORED_ARGS=(${CODEX_ARGS[@]+"${CODEX_ARGS[@]}"})
-
   # Codex acts on its working directory. A lane is bound to one workspace, so
   # `next` must run where the lane started.
-  lane_cwd="$(json_field "$f" cwd)"
-  [ -n "$lane_cwd" ] || die "lane '$lane' has no recorded cwd (re-adopt it: codex-lane adopt $lane $tid <cwd>)"
   [ -d "$lane_cwd" ] || die "lane '$lane' cwd no longer exists: $lane_cwd"
   cd "$lane_cwd" || die "cannot cd to lane cwd: $lane_cwd"
 
@@ -501,27 +584,11 @@ cmd_fork() {
   validate_lane "$new"
   [ "$lane" != "$new" ] || die "fork needs a new-lane name different from '$lane'"
   require_deps
-  [ -d "$LANE_DIR" ] || die "unknown lane '$lane' (codex-lane list)"
-  init_lane_dir
-  require_lane "$lane"
-  # Snapshot the source state in ONE copy: write_lane replaces the file
-  # atomically, so a single cp is a coherent read even while another process
-  # runs `next`, `drop`, or a re-`adopt` on the source name. Reading thread id,
-  # cwd, and args from the live file in three steps could mix two generations.
-  SNAP_TMP="$(mktemp "${TMPDIR:-/tmp}/codex-lane.snap.XXXXXX")"
-  case "$SNAP_TMP" in /*) ;; *) SNAP_TMP="$PWD/$SNAP_TMP" ;; esac
-  cp "$LANE_F" "$SNAP_TMP" || die "cannot snapshot lane '$lane' state"
-  local f tid lane_cwd
-  f="$SNAP_TMP"
-  tid="$(json_field "$f" thread_id)"
-  [ -n "$tid" ] || die "lane '$lane' has no thread_id"
+  lane_access check
+  load_lane_snapshot "$lane"
+  local tid="$STORED_THREAD" lane_cwd="$STORED_CWD"
   validate_tid "$tid"
-  lane_cwd="$(json_field "$f" cwd)"
-  [ -n "$lane_cwd" ] || die "lane '$lane' has no recorded cwd (re-adopt it: codex-lane adopt $lane $tid <cwd>)"
   [ -d "$lane_cwd" ] || die "lane '$lane' cwd no longer exists: $lane_cwd"
-  read_stored_args "$f"
-  split_args -- ${STORED_ARGS[@]+"${STORED_ARGS[@]}"}
-  STORED_ARGS=(${CODEX_ARGS[@]+"${CODEX_ARGS[@]}"})
 
   # Resolve the prompt against the CALLER's cwd, before we move.
   prompt_to_stdin_file "$prompt"
@@ -554,38 +621,20 @@ cmd_fork() {
   return $rc
 }
 
-cmd_id()   { [ $# -eq 1 ] || usage; require_lane "${1-}"; json_field "$LANE_F" thread_id; }
-cmd_log()  { [ $# -eq 1 ] || usage; require_lane "${1-}"; json_field "$LANE_F" events; }
+cmd_id()   { [ $# -eq 1 ] || usage; validate_lane "$1"; lane_access id "$1"; }
+cmd_log()  { [ $# -eq 1 ] || usage; validate_lane "$1"; lane_access log "$1"; }
+cmd_last() { [ $# -eq 1 ] || usage; validate_lane "$1"; lane_access last "$1"; }
+cmd_list() { [ $# -eq 0 ] || usage; lane_access list; }
 # Locked like start/next, and locked BEFORE the existence check: dropping a lane
 # out from under a running turn would let that turn republish the state file
 # after the drop reported success.
 cmd_drop() {
   [ $# -eq 1 ] || usage
-  validate_lane "${1-}"
-  [ -d "$LANE_DIR" ] || die "unknown lane '$1' (codex-lane list)"
+  validate_lane "$1"
+  lane_access check
   lock_lane "$1"
-  require_lane "$1"
-  rm -f "$LANE_F"
+  lane_access drop "$1"
   printf 'dropped lane %s\n' "$1"
-}
-
-cmd_last() {
-  [ $# -eq 1 ] || usage
-  require_lane "${1-}"
-  local p; p="$(json_field "$LANE_F" last)"
-  [ -n "$p" ] && [ -f "$p" ] || die "lane '$1' has no last-message file yet"
-  cat "$p"
-}
-
-cmd_list() {
-  [ $# -eq 0 ] || usage
-  [ -d "$LANE_DIR" ] || { printf 'no lanes\n'; return 0; }
-  local f
-  for f in "$LANE_DIR"/*.json; do
-    [ -e "$f" ] || { printf 'no lanes\n'; return 0; }
-    printf '%-24s %s  %s\n' \
-      "$(json_field "$f" lane)" "$(json_field "$f" thread_id)" "$(json_field "$f" cwd)"
-  done
 }
 
 [ $# -ge 1 ] || usage

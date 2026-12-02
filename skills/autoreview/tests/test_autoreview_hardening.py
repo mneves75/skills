@@ -957,6 +957,17 @@ class AutoreviewMixedTargetTests(unittest.TestCase):
                         self.assertEqual((new_line, old_line), (4, 4))
                     self.assertEqual((repo / ".git/config").read_bytes(), original_config)
 
+    @unittest.skipUnless(hasattr(os, "O_NONBLOCK"), "nonblocking opens are platform-specific")
+    def test_source_reads_and_fingerprints_open_without_waiting(self):
+        with tempfile.TemporaryDirectory() as tempdir:
+            path = Path(tempdir) / "source.txt"
+            path.write_bytes(b"source\n")
+            with mock.patch.object(os, "open", wraps=os.open) as opened:
+                self.assertEqual(self.helper["read_file_bytes"](path), b"source\n")
+                self.assertEqual(self.helper["source_file_fingerprint"](path)[0], "file")
+            self.assertEqual(len(opened.call_args_list), 2)
+            self.assertTrue(all(call.args[1] & os.O_NONBLOCK for call in opened.call_args_list))
+
     def test_readded_untracked_capture_is_reused_and_evidence_stays_separate(self):
         with tempfile.TemporaryDirectory() as tempdir:
             repo = init_repo(Path(tempdir))

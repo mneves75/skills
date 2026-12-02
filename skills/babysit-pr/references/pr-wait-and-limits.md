@@ -37,7 +37,8 @@ watches the PR, do not start a second; stop the old one only if its events canno
 ## Required checks, App identity, and thread-list guards
 
 - `pr-wait` reads required checks from the base branch's rulesets and classic branch protection
-  before polling. A `404` from both means every CI check gates. A `403` refusal exits `1`;
+  before polling and refreshes them when the base branch or its tip changes. A `404` from
+  both means every CI check gates. A `403` refusal exits `1`;
   network unreachability counts as a failed poll and retries. Non-admin users may receive a
   plain `404` on classic branch protection, so a classic-only check that has not started may
   not be waited for.
