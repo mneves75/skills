@@ -77,8 +77,8 @@ when it does not apply to the task; say which ones you skipped and why.
    working branch first: `code-review` reads committed history only.
 6. **Source security audit:** only when the user asks for one. Use `security-audit` for the audit
    and `mneves-security` for the fixes.
-7. **Independent verification** in a fresh context (`mneves-verify`). Fix what it finds and run
-   it again until it passes.
+7. **Independent verification** in a fresh context (`mneves-verify`). Follow its one-correction,
+   one-recheck limit and carry forward `FAIL` or `BLOCKED` when the recheck cannot pass.
 8. **Release record:** version, changelog and docs updated and committed on a working branch.
    Check which pushes, merges and tags trigger a deploy; push now only if the push deploys
    nothing.

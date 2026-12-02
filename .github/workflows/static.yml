@@ -49,6 +49,7 @@ jobs:
         with:
           ref: ${{ github.event.workflow_run.head_sha || inputs.ref || github.sha }}
           fetch-depth: 0
+          persist-credentials: false
       # A CI re-run or a late run for an older commit must not roll the site back; only a
       # dispatch (an explicit rollback) may publish a commit behind the main tip. A CI waiver
       # publishes only the main tip that the environment variable approves; any other waiver

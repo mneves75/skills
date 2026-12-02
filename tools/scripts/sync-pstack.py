@@ -61,6 +61,10 @@ class SyncError(Exception):
     pass
 
 
+class SyncRollbackError(SyncError):
+    """The retained stage contains originals that could not be restored."""
+
+
 # A partial clone would otherwise download a missing object on demand.
 LOCAL_GIT = dict(os.environ, GIT_NO_LAZY_FETCH="1")
 
@@ -438,12 +442,18 @@ def swap(stage, dest):
         for name in owned(stage):
             os.rename(os.path.join(stage, name), os.path.join(dest, name))
             moved_in.append(name)
-    except OSError:
-        for name in moved_in:
-            os.rename(os.path.join(dest, name), os.path.join(stage, name))
-        for name in moved_out:
-            os.rename(os.path.join(backup, name), os.path.join(dest, name))
-        raise
+    except OSError as exc:
+        try:
+            for name in moved_in:
+                os.rename(os.path.join(dest, name), os.path.join(stage, name))
+            for name in moved_out:
+                os.rename(os.path.join(backup, name), os.path.join(dest, name))
+        except OSError as rollback_error:
+            raise SyncRollbackError(
+                f"cannot publish collection ({exc}); rollback failed ({rollback_error}); "
+                f"recover originals from {backup}"
+            ) from rollback_error
+        raise SyncError(f"cannot publish collection; originals restored: {exc}") from exc
 
 
 def main(argv):
@@ -469,6 +479,7 @@ def main(argv):
         except (json.JSONDecodeError, KeyError, TypeError):
             raise SyncError(f"{sources['port']['manifest']} at the port commit has no version") from None
         stage = tempfile.mkdtemp(prefix=".sync-pstack.", dir=os.path.dirname(dest))
+        keep_stage = False
         try:
             skills_dir = extract(port_repo, sources, stage)
             digests = apply_patches(dest, skills_dir)
@@ -480,8 +491,12 @@ def main(argv):
             count = len([d for d in os.listdir(skills_dir) if os.path.isdir(os.path.join(skills_dir, d))])
             write_outputs(port_repo, sources, stage, components + digests, version, count)
             swap(stage, dest)
+        except SyncRollbackError:
+            keep_stage = True
+            raise
         finally:
-            shutil.rmtree(stage, ignore_errors=True)
+            if not keep_stage:
+                shutil.rmtree(stage, ignore_errors=True)
     except SyncError as e:
         print(f"sync-pstack: {e}", file=sys.stderr)
         return 1

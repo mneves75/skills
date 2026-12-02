@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.2.3] - 2026-12-02
+
+### Security
+- Snapshot validated release decisions and recheck both gates immediately before merge.
+- Keep evaluator skill input inside the selected catalog and use a new private routing output directory.
+- Validate saved Codex lane policy and confine its state and logs to an owner-only directory.
+- Bind PR checks to the current head and base. Verify Bash syntax for each listed script in CI.
+- Bound readiness command output, protect local notes, and render repository data as literal Markdown.
+- Keep SRS databases private, preserve existing captures when the browser fails, and retain pstack
+  backups if rollback cannot restore them.
+
+### Fixed
+- Release tag recovery reuses the verified local annotation after a rejected push and gives a
+  distinct recovery instruction when annotation creation fails.
+- The profile installer handles looping symlinks and keeps the pstack watcher when a local
+  destination blocks installation of its replacement.
+- `codex-lane` preserves existing paths on state and stderr FIFO conflicts.
+- PR monitoring honors the caller's write permissions, the workflow router carries forward bounded
+  verification results, and deployment tags require verified live evidence.
+- Handoff clipboard steps verify that the prompt was copied, and pstack installation instructions
+  identify the sibling skills an individual install may need.
+
 ## [2.2.2] - 2026-11-28
 
 ### Fixed

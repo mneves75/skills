@@ -74,6 +74,7 @@ autoreview's engine defaults, or pstack's model and effort text) updates
 release's commit when cases are marked changed. Only a full run, every case on both consumers,
 can pass, and a changed case that passes on the baseline fails the control. Keep the output with
 the release's private gate records. CI only runs `check`, which calls no model.
+Each routing run needs a new `--out` directory. Use a different path for a repeat run.
 
 `main` is also what `npx skills add` installs, so every merge is a release that needs its
 own gate. Close a release without a second one:
@@ -92,6 +93,14 @@ own gate. Close a release without a second one:
    expiry), `Independent acceptance:` (when one ran), `Gated tree:`, `Gated commit:`, `CI:`
    and `Deployed:`. A rollback to a tag skips
    a new audit only when the tag message records the verdict.
+
+   If Git rejects the tag push after the script creates its local annotation, rerun with `--tag`.
+   It reuses the local object if its target and annotation match the current checks. A conflicting
+   local tag is preserved for inspection.
+
+   The release helper snapshots the accepted gate decisions and checks them again before merge
+   and before the tag, after CI and Pages proof.
+   Review the new exact-tree decision if either record changed or expired.
 
    Reuse records keep the original audit commit in `reused_from`: on a transfer to another
    identical-tree commit, an existing nonempty origin survives; otherwise the source record's

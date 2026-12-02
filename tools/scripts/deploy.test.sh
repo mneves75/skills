@@ -44,6 +44,9 @@ case "$1 $2" in
     git -C "$FAKE_STATE/merger" push -q origin main
     git -C "$FAKE_STATE/merger" rev-parse HEAD > "$FAKE_STATE/merge" ;;
   "run list")
+    if [ -f "$FAKE_STATE/security.after-merge.json" ]; then
+      mv "$FAKE_STATE/security.after-merge.json" ".scratch/security-gate/$(cat "$FAKE_STATE/head")/production.json"
+    fi
     # The real gh applies --jq itself; the fake keeps the state files in the shape the --jq yields.
     if [[ "$*" == *"--workflow ci.yml"* ]]; then cat "$FAKE_STATE/ci"; else cat "$FAKE_STATE/pages"; fi ;;
   *) echo "fake gh: unexpected $*" >&2; exit 97 ;;
@@ -80,7 +83,7 @@ make_repo() {
     git checkout -q -b release/9.9.9
     echo "9.9.9" > VERSION
     printf '# Changelog\n\n## [9.9.9] - 2026-11-04\n\nShips the thing.\nAnd proves it.\n\n### Changed\n- new\n\n## [9.9.8] - 2026-01-01\n\n- old\n' > CHANGELOG.md
-    printf '![Version](https://img.shields.io/badge/version-9.9.9-blue)\n' > README.md
+    printf '![Version](https://img.shields.io/badge/version-%s-blue)\n' "${1:-9.9.9}" > README.md
     echo "<h1>new</h1>" > site/index.html
     git add . && git commit -q -m "9.9.9" && git push -q -u origin release/9.9.9
     git checkout -q main
@@ -264,6 +267,12 @@ if [ "$code" -eq 1 ] && grep -q -E 'no production security-gate record|top CHANG
   ok "a candidate without its own gate record or with a stale changelog never merges"
 else bad "stale changelog (exit $code): $out"; fi
 
+make_repo 9x9x9
+out=$(run_deploy 7 --tag) && code=0 || code=$?
+if [ "$code" -eq 1 ] && grep -q 'README badge is not 9.9.9' <<<"$out" && [ ! -f "$FAKE_STATE/merge" ]; then
+  ok "version badge separators must be literal periods"
+else bad "malformed version badge (exit $code): $out"; fi
+
 # 6. CI failure after the merge: stops before Pages, serving and the tag.
 make_repo; echo '1001 completed failure' > "$FAKE_STATE/ci"
 out=$(run_deploy 7 --tag) && code=0 || code=$?
@@ -300,6 +309,54 @@ out=$(run_deploy 7 --tag) && code=0 || code=$?
 if [ "$code" -eq 1 ] && grep -q 'would produce tree .* not the gated tree' <<<"$out" && ! grep -q 'gh pr merge' "$FAKE_STATE/calls" && [ -z "$(git -C "$tmp/bare" tag -l v9.9.9)" ]; then
   ok "a main that moved under the candidate is refused before the merge"
 else bad "moved main (exit $code): $out"; fi
+
+# Replacing an otherwise valid decision during the merge-tree check requires a new release attempt.
+make_repo
+REAL_GIT=$(command -v git)
+export REAL_GIT
+cat > "$tmp/bin/git" <<'FAKE'
+#!/bin/bash
+set -e
+if [ "$1" = merge-tree ] && [ -f "$FAKE_STATE/readiness.before-merge.json" ]; then
+  mv "$FAKE_STATE/readiness.before-merge.json" ".scratch/readiness/$(cat "$FAKE_STATE/head")/production.json"
+fi
+exec "$REAL_GIT" "$@"
+FAKE
+chmod +x "$tmp/bin/git"
+python3 -I - "$tmp/work/.scratch/readiness/$head/production.json" "$FAKE_STATE/readiness.before-merge.json" <<'PY'
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as original:
+    record = json.load(original)
+record["evidence"]["assessment"] = "revised.md"
+with open(sys.argv[2], "w", encoding="utf-8") as replacement:
+    json.dump(record, replacement)
+PY
+out=$(run_deploy 7 --tag) && code=0 || code=$?
+rm "$tmp/bin/git"
+if [ "$code" -eq 1 ] && grep -q 'the production readiness record changed before merge' <<<"$out" \
+    && [ ! -f "$FAKE_STATE/readiness.before-merge.json" ] && ! grep -q 'gh pr merge' "$FAKE_STATE/calls"; then
+  ok "a changed readiness decision refuses before merging"
+else bad "changed readiness (exit $code): $out"; fi
+
+# Changes during CI require a fresh assessment before the tag can be sent.
+make_repo
+snapshot_records "$head"
+python3 -I - "$tmp/before/security-gate.json" "$FAKE_STATE/security.after-merge.json" <<'PY'
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as original:
+    record = json.load(original)
+record["waivers"][0]["reason"] = "revised after merge"
+with open(sys.argv[2], "w", encoding="utf-8") as replacement:
+    json.dump(record, replacement)
+PY
+out=$(run_deploy 7 --tag) && code=0 || code=$?
+merged=$(cat "$FAKE_STATE/merge" 2>/dev/null || true)
+if [ "$code" -eq 1 ] && [ -n "$merged" ] && [ ! -f "$FAKE_STATE/security.after-merge.json" ] \
+    && grep -q 'the production security-gate record changed before tag' <<<"$out" \
+    && [ ! -f "$tmp/work/.scratch/security-gate/$merged/production.json" ] \
+    && [ -z "$(git -C "$tmp/bare" tag -l v9.9.9)" ]; then
+  ok "a changed security decision during CI refuses the tag and preserves the records"
+else bad "changed evidence during CI (exit $code): $out"; fi
 
 # 11. An expired waiver in a record restores its blocker: refused before any merge call.
 make_repo; python3 -I - "$tmp/work/.scratch/readiness/$(cat "$FAKE_STATE/head")/production.json" <<'PY'
@@ -572,6 +629,59 @@ if [ "$code" -eq 0 ] && ! grep -q 'pr merge' "$FAKE_STATE/calls" && grep -q "res
   ok "a merged pull request resumes at the CI wait without merging again and ends with the tag"
 else bad "resume (exit $code): $out"; fi
 
+# A tag rejected by the remote can be retried without recreating it or merging again.
+make_repo
+printf '#!/usr/bin/env bash\nwhile read -r old new ref; do\n  [[ "$ref" != refs/tags/v9.9.9 ]] || exit 1\ndone\n' > "$tmp/bare/hooks/pre-receive"
+chmod +x "$tmp/bare/hooks/pre-receive"
+out=$(run_deploy 7 --tag) && code=0 || code=$?
+local_tag=$(git -C "$tmp/work" rev-parse --verify refs/tags/v9.9.9)
+if [ "$code" -ne 0 ] && grep -q 'pre-receive hook declined' <<<"$out" \
+   && [ -z "$(git -C "$tmp/bare" tag -l v9.9.9)" ]; then
+  ok "a rejected push leaves the checked annotation available locally"
+else bad "rejected push (exit $code): $out"; fi
+chmod -x "$tmp/bare/hooks/pre-receive"
+python3 -I - "$FAKE_STATE/pr.json" <<'PY'
+import json, sys
+p = sys.argv[1]; d = json.load(open(p)); d["state"] = "MERGED"; json.dump(d, open(p, "w"))
+PY
+: > "$FAKE_STATE/calls"
+out=$(run_deploy 7 --tag) && code=0 || code=$?
+if [ "$code" -eq 0 ] && ! grep -q 'pr merge' "$FAKE_STATE/calls" \
+   && [ "$(git -C "$tmp/bare" rev-parse --verify refs/tags/v9.9.9 2>/dev/null)" = "$local_tag" ]; then
+  ok "tag push retry publishes the original tag object without a second merge"
+else bad "tag push retry (exit $code): $out"; fi
+
+make_repo
+out=$(run_deploy 7) && code=0 || code=$?
+merged=$(cat "$FAKE_STATE/merge")
+git -C "$tmp/work" tag -a v9.9.9 "$merged" -m 'Different annotation'
+local_tag=$(git -C "$tmp/work" rev-parse --verify refs/tags/v9.9.9)
+python3 -I - "$FAKE_STATE/pr.json" <<'PY'
+import json, sys
+p = sys.argv[1]; d = json.load(open(p)); d["state"] = "MERGED"; json.dump(d, open(p, "w"))
+PY
+out=$(run_deploy 7 --tag) && code=0 || code=$?
+if [ "$code" -eq 1 ] && grep -q 'local tag v9.9.9 does not match' <<<"$out" \
+   && [ "$(git -C "$tmp/work" rev-parse --verify refs/tags/v9.9.9)" = "$local_tag" ] \
+   && [ -z "$(git -C "$tmp/bare" tag -l v9.9.9)" ]; then
+  ok "a conflicting annotation is preserved locally and never pushed"
+else bad "conflicting local tag (exit $code): $out"; fi
+
+make_repo
+export REAL_GIT; REAL_GIT=$(command -v git)
+cat > "$tmp/bin/git" <<'FAKE_GIT'
+#!/usr/bin/env bash
+if [ "${1:-}" = tag ] && [ "${2:-}" = -a ]; then exit 1; fi
+exec "$REAL_GIT" "$@"
+FAKE_GIT
+chmod +x "$tmp/bin/git"
+out=$(run_deploy 7 --tag) && code=0 || code=$?
+rm "$tmp/bin/git"
+if [ "$code" -eq 1 ] && grep -q 'annotation could not be created' <<<"$out" \
+   && [ -z "$(git -C "$tmp/bare" tag -l v9.9.9)" ]; then
+  ok "a failed annotation creation gives recovery guidance without pushing a tag"
+else bad "annotation creation failure (exit $code): $out"; fi
+
 # 31. A newest same-tree record that blocks AND has a repeated key still blocks: an older approval never substitutes.
 make_repo; python3 -I - "$tmp/work/.scratch/readiness" "$(cat "$FAKE_STATE/head")" "$soon" <<'PY'
 import json, os, sys
@@ -621,6 +731,14 @@ out=$(run_deploy 7) && code=0 || code=$?
 if [ "$code" -eq 1 ] && grep -q "in the candidate's own folder is unreadable" <<<"$out" && [ ! -f "$FAKE_STATE/merge" ]; then
   ok "an unreadable record in the candidate's own folder refuses; the older approval does not substitute"
 else bad "unreadable own record (exit $code): $out"; fi
+
+make_repo
+printf '\377' > "$tmp/work/.scratch/security-gate/$(cat "$FAKE_STATE/head")/production.json"
+out=$(run_deploy 7 --dry-run) && code=0 || code=$?
+if [ "$code" -eq 1 ] && grep -q "in the candidate's own folder is unreadable" <<<"$out" \
+   && ! grep -q Traceback <<<"$out" && [ ! -f "$FAKE_STATE/merge" ]; then
+  ok "an invalid UTF-8 gate record is refused with the standard error"
+else bad "invalid UTF-8 record (exit $code): $out"; fi
 
 # 34. A blocking record whose created_at is repeated (the last value old) still ranks newest: it is judged and refused.
 make_repo; python3 -I - "$tmp/work/.scratch/readiness" "$(cat "$FAKE_STATE/head")" <<'PY'

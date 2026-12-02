@@ -24,6 +24,7 @@ import json
 import os
 import re
 import sqlite3
+import stat
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -88,12 +89,33 @@ class SrsError(Exception):
     """A user-facing failure; the CLI prints it and exits with status 1."""
 
 
+def check_private(path: Path, *, directory: bool = False) -> bool:
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return False
+    expected = stat.S_ISDIR(info.st_mode) if directory else stat.S_ISREG(info.st_mode) and info.st_nlink == 1
+    if not expected:
+        raise SrsError(f"Unsafe SRS path {path}. Use a real directory and unlinked regular files.")
+    if os.name == "posix" and (info.st_uid != os.geteuid() or info.st_mode & 0o077):
+        mode = "700" if directory else "600"
+        raise SrsError(f"SRS path {path} must be owned by you and private. Set its permissions to {mode}.")
+    return True
+
+
+def check_database(path: Path) -> bool:
+    exists = check_private(path)
+    for suffix in ("-journal", "-wal", "-shm"):
+        check_private(path.with_name(path.name + suffix))
+    return exists
+
+
 def connect() -> sqlite3.Connection:
     """Connect to the SRS database."""
     path = get_db_path()
-    if not path.exists():
+    if not check_private(path.parent, directory=True) or not check_database(path):
         raise SrsError(f"Database not found at {path}. Run 'init' first.")
-    conn = sqlite3.connect(str(path))
+    conn = sqlite3.connect(f"{path.as_uri()}?mode=rw", uri=True)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA foreign_keys=ON")
@@ -103,14 +125,29 @@ def connect() -> sqlite3.Connection:
 def init_db() -> Path:
     """Create database directory and schema."""
     db_path = get_db_path()
-    db_path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        db_path.parent.mkdir(mode=0o700)
+    except FileExistsError:
+        pass
+    check_private(db_path.parent, directory=True)
+    exists = check_database(db_path)
 
     # Add .gitignore to keep learning data out of repo
     gitignore = db_path.parent / ".gitignore"
-    if not gitignore.exists():
-        gitignore.write_text("*\n!.gitignore\n")
+    try:
+        with gitignore.open("x", encoding="utf-8") as ignore:
+            ignore.write("*\n!.gitignore\n")
+    except FileExistsError:
+        if not stat.S_ISREG(gitignore.lstat().st_mode):
+            raise SrsError(f"Unsafe SRS path {gitignore}. Use a regular .gitignore file.")
 
-    conn = sqlite3.connect(str(db_path))
+    if not exists:
+        try:
+            os.close(os.open(db_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
+        except FileExistsError:
+            check_private(db_path)
+
+    conn = sqlite3.connect(f"{db_path.as_uri()}?mode=rw", uri=True)
     conn.executescript(SCHEMA)
     conn.close()
     print(f"Initialized SRS database at {db_path}")

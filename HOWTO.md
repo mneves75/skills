@@ -1120,6 +1120,9 @@ part of the install above:
 npx skills@latest add https://github.com/mneves75/skills/tree/main/collections/pstack/skills
 ```
 
+For a single-skill install, also install any sibling skills it links to. `arena`, for example,
+loads its platform mappings from `poteto-mode`.
+
 Start with `poteto-mode` ("poteto mode: add rate limiting to the upload API"); it routes to the
 other pstack workflows. `how` and `why` answer "how does X work" and "why is X this way",
 `interrogate` attacks a plan or diff with several reviewers, `swarm` fans out parallel

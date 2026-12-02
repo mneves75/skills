@@ -277,4 +277,37 @@ check "the default dest is the repository's collections/pstack, patched inside a
 if bash "$sync" "$port" 2>/dev/null; then ok=0; else ok=$?; fi
 check "a missing argument prints usage and exits 2" '[ "$ok" -eq 2 ]'
 
+failed_rollback_reports_recovery() {
+  python3 -I - "$here/sync-pstack.py" "$work" <<'PY'
+import os
+from pathlib import Path
+import runpy
+import sys
+from unittest import mock
+
+script = runpy.run_path(sys.argv[1])
+stage, dest = (Path(sys.argv[2]) / name for name in ("rollback-stage", "rollback-dest"))
+stage.mkdir()
+dest.mkdir()
+(stage / "UPSTREAM").write_text("new")
+(dest / "UPSTREAM").write_text("old")
+real_rename = os.rename
+
+def rename(source, target):
+    if Path(target).parent == dest:
+        raise OSError("fixture refused destination rename")
+    real_rename(source, target)
+
+with mock.patch.object(os, "rename", side_effect=rename):
+    try:
+        script["swap"](stage, dest)
+    except script["SyncRollbackError"] as error:
+        assert str(stage / ".previous") in str(error), error
+    else:
+        raise AssertionError("rollback failure was not reported")
+assert (stage / ".previous" / "UPSTREAM").read_text() == "old"
+PY
+}
+check "rollback errors identify the directory containing original files" 'failed_rollback_reports_recovery'
+
 [ "$fails" -eq 0 ] && echo "PASS: sync-pstack ($(grep -c '^check ' "$0") checks)" || { echo "FAIL: $fails check(s)"; exit 1; }

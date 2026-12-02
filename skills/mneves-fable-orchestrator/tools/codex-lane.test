@@ -104,6 +104,33 @@ case "$out" in *hello*) ;; *) fail "start did not print the last message: $out" 
 FAKE_MODE=ok FAKE_MESSAGE='round two' run "$LANE" next job 'continue'
 [ "$rc" -eq 0 ] || fail "next exited $rc: $err"
 case "$out" in *'round two'*) ;; *) fail "next did not print the new message: $out" ;; esac
+
+cat > "$TMP/bin/mkfifo" <<'FAKE'
+#!/bin/bash
+printf 'owned by someone else\n' > "$1"
+printf '%s\n' "$1" > "$FAKE_COLLISION"
+exit 1
+FAKE
+chmod +x "$TMP/bin/mkfifo"
+before=$(wc -l < "$FAKE_ARGV")
+FAKE_COLLISION="$TMP/collision" run "$LANE" next job 'must not run'
+[ "$rc" -eq 2 ] && grep -q 'cannot create stderr pipe' <<<"$err" || fail "FIFO conflict: $rc $err"
+grep -qx 'owned by someone else' "$(< "$TMP/collision")" || fail "FIFO conflict deleted someone else's path"
+[ "$(wc -l < "$FAKE_ARGV")" = "$before" ] || fail "Codex ran despite the FIFO conflict"
+rm "$TMP/bin/mkfifo"
+
+mkfifo "$CODEX_LANE_DIR/occupied.json"
+python3 -I - "$LANE" <<'PY' || fail "lane reservation blocked or changed an existing FIFO"
+import os, signal, stat, subprocess, sys
+with subprocess.Popen([sys.argv[1], 'adopt', 'occupied', 't-123'], stderr=subprocess.PIPE, start_new_session=True) as proc:
+    try:
+        _, err = proc.communicate(timeout=2)
+    except subprocess.TimeoutExpired:
+        os.killpg(proc.pid, signal.SIGKILL)
+        raise
+assert proc.returncode == 2 and b'already exists' in err, (proc.returncode, err)
+assert stat.S_ISFIFO(os.lstat(os.path.join(os.environ['CODEX_LANE_DIR'], 'occupied.json')).st_mode)
+PY
 [ "$("$LANE" last job)" = "round two" ] || fail "last did not update after next"
 tail -n 1 "$FAKE_ARGV" | grep -q -- '-s workspace-write resume t-123 -' \
   || fail "stored args were not replayed before resume: $(tail -n 1 "$FAKE_ARGV")"
@@ -146,6 +173,47 @@ p = sys.argv[1]
 s = json.load(open(p)); s["args"] = ["-s", "workspace-write"]; json.dump(s, open(p, "w"))
 PY
 
+before=$(wc -l < "$FAKE_ARGV")
+for invalid in missing null object number nul; do
+  python3 -I - "$CODEX_LANE_DIR/job.json" "$invalid" <<'PY'
+import json, sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+state = json.loads(path.read_text())
+invalid = sys.argv[2]
+if invalid == "missing":
+    state.pop("args", None)
+else:
+    state["args"] = {"null": None, "object": {}, "number": [7], "nul": ["bad\0arg"]}[invalid]
+path.write_text(json.dumps(state))
+PY
+  run "$LANE" next job 'verify state validation'
+  [ "$rc" -eq 2 ] && grep -q 'invalid stored execution arguments' <<<"$err" \
+    || fail "next accepted $invalid stored args: $rc $err"
+  run "$LANE" fork job invalid-state 'verify state validation'
+  [ "$rc" -eq 2 ] && grep -q 'invalid stored execution arguments' <<<"$err" \
+    || fail "fork accepted $invalid stored args: $rc $err"
+done
+[ "$(wc -l < "$FAKE_ARGV")" = "$before" ] || fail "Codex ran with invalid stored args"
+[ ! -e "$CODEX_LANE_DIR/invalid-state.json" ] || fail "invalid stored policy left a fork"
+python3 -I - "$CODEX_LANE_DIR/job.json" <<'PY'
+import json, sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+state = json.loads(path.read_text())
+state["args"] = ["-s", "workspace-write"]
+path.write_text(json.dumps(state))
+PY
+
+run "$LANE" adopt empty-args t-123
+[ "$rc" -eq 0 ] || fail "adopt with empty args exited $rc: $err"
+run "$LANE" next empty-args 'verify explicit empty policy'
+[ "$rc" -eq 0 ] || fail "next with explicit empty policy exited $rc: $err"
+run "$LANE" fork empty-args empty-args-fork 'verify explicit empty policy'
+[ "$rc" -eq 0 ] || fail "fork with explicit empty policy exited $rc: $err"
+
 # 6b. fork: a new lane with the fork's own thread id, the source's cwd and policy;
 #     the source is untouched, `next` on the fork resumes the new thread, and a
 #     second fork onto the same name is refused.
@@ -173,12 +241,52 @@ case "$out" in *aliased*) fail "aliased fork printed its message: $out" ;; esac
 FAKE_MODE=ok FAKE_MESSAGE='c ok' run "$LANE" fork job job-c 'retry'
 [ "$rc" -eq 0 ] || fail "lane name was not released after the refused fork: $err"
 
-# 7. a lane directory that grants group/other access is refused before anything runs.
+# 7. a lane directory that grants group/other access is refused across commands.
 chmod 750 "$CODEX_LANE_DIR"
 FAKE_MODE=ok run "$LANE" next job 'should not run'
 [ "$rc" -ne 0 ] || fail "group-accessible lane dir was accepted"
 case "$err" in *'group/other access'*) ;; *) fail "lane dir permission was not the reported reason: $err" ;; esac
+for action in id log last drop; do
+  run "$LANE" "$action" job
+  [ "$rc" -eq 2 ] && [ -z "$out" ] && grep -q 'group/other access' <<<"$err" \
+    || fail "$action accepted a group-accessible lane directory: $rc $err"
+done
+run "$LANE" list
+[ "$rc" -eq 2 ] && [ -z "$out" ] && grep -q 'group/other access' <<<"$err" \
+  || fail "list accepted a group-accessible lane directory: $rc $err"
 chmod 700 "$CODEX_LANE_DIR"
+
+ln -s "$CODEX_LANE_DIR" "$TMP/alias"
+CODEX_LANE_DIR="$TMP/alias/" run "$LANE" list
+[ "$rc" -eq 2 ] && [ -z "$out" ] || fail "list accepted a linked lane directory"
+
+ln -s "$CODEX_LANE_DIR/job.json" "$CODEX_LANE_DIR/linked.json"
+run "$LANE" id linked
+[ "$rc" -eq 2 ] && [ -z "$out" ] || fail "id accepted linked state"
+chmod 644 "$CODEX_LANE_DIR/job.json"
+run "$LANE" id job
+[ "$rc" -eq 2 ] && [ -z "$out" ] || fail "id accepted group-readable state"
+chmod 600 "$CODEX_LANE_DIR/job.json"
+
+cp "$CODEX_LANE_DIR/job.json" "$TMP/job-state.json"
+printf 'unrelated fixture\n' > "$TMP/unrelated.txt"
+python3 -I - "$CODEX_LANE_DIR/job.json" "$TMP/unrelated.txt" <<'PY'
+import json, sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+state = json.loads(path.read_text())
+state["last"] = state["events"] = sys.argv[2]
+path.write_text(json.dumps(state))
+PY
+for action in last log; do
+  run "$LANE" "$action" job
+  [ "$rc" -eq 2 ] && [ -z "$out" ] && grep -q 'outside its lane' <<<"$err" \
+    || fail "$action accepted an artifact outside the lane: $rc $err"
+done
+cp "$TMP/job-state.json" "$CODEX_LANE_DIR/job.json"
+run "$LANE" log job
+[ "$rc" -eq 0 ] && [ -f "$out" ] || fail "log refused an owned lane artifact: $rc $err"
 
 # 8. exclusive artifact creation (the script's own create_exclusive) refuses a
 #    pre-existing FIFO and a pre-existing symlink instead of following or
@@ -187,9 +295,9 @@ mkdir -p "$TMP/lanes2"
 mkfifo "$TMP/lanes2/planted.fifo"
 ln -s /dev/null "$TMP/lanes2/planted.link"
 probe() {
-  # Load only the function under test from the real script; `die` is stubbed.
+  # Load the artifact creation functions from the real script; `die` is stubbed.
   bash -c 'set -euo pipefail; die(){ printf "codex-lane: %s\n" "$1" >&2; exit 2; }
-    eval "$(sed -n "/^create_exclusive()/,/^}/p" "$0")"; create_exclusive "$@"' "$LANE" "$@"
+    eval "$(sed -n -e "/^try_create_exclusive()/,/^}/p" -e "/^create_exclusive()/,/^}/p" "$0")"; create_exclusive "$@"' "$LANE" "$@"
 }
 set +e
 probe "$TMP/lanes2/planted.fifo" 2>"$TMP/stderr"; rc=$?; set -e

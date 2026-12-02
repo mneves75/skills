@@ -1147,6 +1147,8 @@ ordinary request, and it grants no merge, deploy or destructive permission.</p>
 part of the install above:</p>
 <pre tabindex="0"><code class="language-bash">npx skills@latest add https://github.com/mneves75/skills/tree/main/collections/pstack/skills
 </code></pre>
+<p>For a single-skill install, also install any sibling skills it links to. <code>arena</code>, for example,
+loads its platform mappings from <code>poteto-mode</code>.</p>
 <p>Start with <code>poteto-mode</code> (&quot;poteto mode: add rate limiting to the upload API&quot;); it routes to the
 other pstack workflows. <code>how</code> and <code>why</code> answer &quot;how does X work&quot; and &quot;why is X this way&quot;,
 <code>interrogate</code> attacks a plan or diff with several reviewers, <code>swarm</code> fans out parallel

@@ -1,8 +1,86 @@
 import { expect, test } from "bun:test";
-import { chmod, mkdir, mkdtemp, rm } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, rm, rmdir, stat, symlink, unlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { scoreToLevel } from "./lib/scoring.js";
+
+test("session notes append privately and refuse linked storage", async () => {
+	const directory = await mkdtemp(join(tmpdir(), "readiness-notes-"));
+	const project = join(directory, "project");
+	const outside = join(directory, "outside");
+	const notes = join(project, ".readiness-notes");
+	const sentinel = join(outside, "sentinel.json");
+	const original = '["existing outside note"]';
+	const run = async () => {
+		const checker = Bun.spawn([
+			process.execPath, new URL("./readiness-check.ts", import.meta.url).pathname,
+			"--language=typescript", "--skip-tests", "--skip-build", "--format=json", "--notes",
+		], { cwd: project, stdout: "ignore", stderr: "pipe" });
+		const stderr = await new Response(checker.stderr).text();
+		return { code: await checker.exited, stderr };
+	};
+	try {
+		await mkdir(project);
+		await mkdir(outside);
+		await Bun.write(join(project, "package.json"), '{"name":"notes-fixture"}');
+		await Bun.write(sentinel, original);
+		await symlink(outside, notes, "dir");
+		const linkedDirectory = await run();
+		expect(linkedDirectory.code).not.toBe(0);
+		expect(linkedDirectory.stderr).toContain("Session notes require an owned directory");
+		expect(await readdir(outside)).toEqual(["sentinel.json"]);
+		await unlink(notes);
+
+		expect((await run()).code).toBe(0);
+		const [filename] = await readdir(notes);
+		if (filename === undefined) throw new Error("Expected a notes archive");
+		const archive = join(notes, filename);
+		expect((await stat(notes)).mode & 0o777).toBe(0o700);
+		expect((await stat(archive)).mode & 0o777).toBe(0o600);
+		await chmod(notes, 0o755);
+		await chmod(archive, 0o644);
+		expect((await run()).code).toBe(0);
+		expect(await Bun.file(archive).json()).toHaveLength(2);
+		expect((await stat(archive)).mode & 0o777).toBe(0o600);
+
+		const lock = join(notes, ".write-lock");
+		await mkdir(lock);
+		const locked = await run();
+		expect(locked.code).not.toBe(0);
+		expect(locked.stderr).toContain("Session notes are locked");
+		expect(await Bun.file(archive).json()).toHaveLength(2);
+		await rmdir(lock);
+
+		await unlink(archive);
+		await symlink(sentinel, archive, "file");
+		const linkedFile = await run();
+		expect(linkedFile.code).not.toBe(0);
+		expect(linkedFile.stderr).toContain("Session notes target must be an owned regular file");
+		expect(await Bun.file(sentinel).text()).toBe(original);
+		expect(await readdir(notes)).toEqual([filename]);
+	} finally {
+		await rm(directory, { recursive: true, force: true });
+	}
+}, 60000);
+
+test("Markdown keeps repository metadata in the report as literal text", async () => {
+	const directory = await mkdtemp(join(tmpdir(), "readiness-markdown-"));
+	const project = join(directory, "[label]_<draft>\nsecond line");
+	try {
+		await mkdir(project);
+		await Bun.write(join(project, "package.json"), '{"name":"markdown-fixture"}');
+		const checker = Bun.spawn([
+			process.execPath, new URL("./readiness-check.ts", import.meta.url).pathname,
+			"--language=typescript", "--skip-tests", "--skip-build", "--format=md",
+		], { cwd: project, stdout: "pipe", stderr: "pipe" });
+		const [stdout, stderr] = await Promise.all([new Response(checker.stdout).text(), new Response(checker.stderr).text()]);
+		expect({ code: await checker.exited, stderr }).toMatchObject({ code: 0 });
+		expect(stdout.split("\n")).toContain("**Repository:** \\[label\\]\\_&lt;draft&gt; second line");
+		expect(stdout).toContain("## Pillar Scores");
+	} finally {
+		await rm(directory, { recursive: true, force: true });
+	}
+}, 60000);
 
 for (const signal of ["SIGTERM", "SIGINT"] as const) {
 	test(`checker ${signal} stops active command descendants before exiting`, async () => {

@@ -22,14 +22,15 @@
 #    it sits in the candidate's own folder or names the candidate's tree (or a commit with that tree) anywhere
 #    in its text; every in-scope record must be well-formed (readable, no repeated key at any depth, exactly
 #    the keys its contract names, bound to the tree) or the release refuses naming it; the newest one decides.
+#    Immediately before a merge, reselect both records and require the accepted paths and bytes to match.
 #    A MERGED pull request resumes at step 4 (its merge commit's tree must be the gated one): for a
 #    release that stopped after the merge.
 # 4. Waits for the CI push run on main and the Pages run for the merge commit, then compares every tracked
 #    file under site/ with the bytes the site serves.
-# 5. Writes the reuse records for the merge commit, preserving the original audit's `reused_from`
+# 5. Writes the reuse records from the accepted snapshots, preserving the original audit's `reused_from`
 #    (or source commit on first transfer). Same-commit rewrites keep the field's existing form.
 #    Prints the annotated tag message in the house format. With --tag it creates and pushes
-#    `vX.Y.Z` on the merge commit.
+#    `vX.Y.Z` on the merge commit, reusing a matching local annotation after a failed push.
 # --dry-run stops after step 2 and prints the plan and the tag message it would write; it changes nothing.
 #
 # Exit 1 names the first failed check; nothing after it runs. Exit 2 is a usage error.
@@ -117,9 +118,9 @@ fi
 # validity window) and refused with its reasons otherwise. An older approval never stands in for a newer
 # assessment that blocks or has gone stale: a reassessment can block production without changing a byte.
 select_record() {
-  python3 -I - "$1" "$head" "$tree" "$records" <<'PY'
+  python3 -I - "$1" "$head" "$tree" "$records" "$2" <<'PY'
 import datetime, glob, json, os, re, subprocess, sys
-kind, head, tree, records = sys.argv[1:5]
+kind, head, tree, records, snapshot = sys.argv[1:]
 now = datetime.datetime.now(datetime.timezone.utc)
 own = os.path.join(records, kind, head, "production.json")
 
@@ -282,6 +283,7 @@ def shape_problems(record):
 
 def verdict_problems(record):
     """What keeps the chosen record from admitting the tree."""
+    now = datetime.datetime.now(datetime.timezone.utc)
     out = []
     if record.get("target") != "production":
         out.append(f"target is {record.get('target')!r}, not production")
@@ -325,8 +327,10 @@ scope = []
 skipped = []  # records that cannot be opened, so cannot be scoped: named, never dropped in silence
 for path in sorted(glob.glob(os.path.join(records, kind, "*", "production.json"))):
     try:
-        text = open(path, encoding="utf-8").read()
-    except OSError as error:
+        with open(path, "rb") as source:
+            data = source.read()
+        text = data.decode("utf-8")
+    except (OSError, UnicodeDecodeError) as error:
         if path == own:
             refuse(f"in the candidate's own folder is unreadable ({error}); fix or rewrite it, no other record substitutes")
         skipped.append(f"{path}: unreadable ({error})")
@@ -343,7 +347,7 @@ for path in sorted(glob.glob(os.path.join(records, kind, "*", "production.json")
     repeated = repeated_keys(record)
     if repeated:
         refuse(f"{label} has a repeated key {', '.join(repeated)}; fix or rewrite it, no other record substitutes")
-    scope.append((path, record))
+    scope.append((path, record, data))
 if not scope:
     print(f"no production {kind} record for tree {tree} under {records}/{kind}/"
           + (" (" + "; ".join(skipped) + ")" if skipped else ""))
@@ -352,7 +356,7 @@ if skipped:
     print("unreadable record(s) skipped: " + "; ".join(skipped), file=sys.stderr)
 
 # 2. Every in-scope record must be well-formed before any is chosen: a malformed assessment is never ranked around.
-for path, record in scope:
+for path, record, _ in scope:
     found = shape_problems(record)
     if found:
         refuse(f"{path} is malformed: " + "; ".join(found) + "; fix or rewrite it, no other record substitutes")
@@ -360,21 +364,32 @@ for path, record in scope:
 # 3. The newest well-formed record is the authoritative assessment (the head's own wins a tie); an older
 #    approval never stands in for a newer assessment that blocks or has gone stale.
 scope.sort(key=lambda item: (when(item[1]["created_at"]), item[0] == own), reverse=True)
-newest_path, newest = scope[0]
+newest_path, newest, data = scope[0]
 found = verdict_problems(newest)
 if found:
     older = len(scope) - 1
     print(f"the newest production {kind} record for tree {tree}, {newest_path}, does not admit it: " + "; ".join(found)
           + (f" ({older} older record(s) for the same tree do not substitute for it)" if older else ""))
     sys.exit(1)
+with open(snapshot, "xb") as accepted:
+    accepted.write(data)
 print(newest_path)
 PY
 }
-security=$(select_record security-gate) || fail "$security (run the mneves-security deploy gate on the candidate)"
-readiness=$(select_record readiness) || fail "$readiness"
+security="$scratch/security-gate.json"
+readiness="$scratch/readiness.json"
+security_source=$(select_record security-gate "$security") || fail "$security_source (run the mneves-security deploy gate on the candidate)"
+readiness_source=$(select_record readiness "$readiness") || fail "$readiness_source"
+
+require_unchanged_record() {
+  local kind="$1" snapshot="$2" source="$3" boundary="$4" current
+  current=$(select_record "$kind" "$snapshot.rechecked.$boundary") || fail "$current"
+  [ "$source" = "$current" ] && cmp -s "$snapshot" "$snapshot.rechecked.$boundary" \
+    || fail "the production $kind record changed before $boundary; review the current assessment and rerun"
+}
 sec_verdict=$(jget "$security" verdict); sec_accept=$(jget "$security" independent_acceptance)
 ready_verdict=$(jget "$readiness" verdict); ready_open=$(jget "$readiness" open_blockers)
-gated_commit=$(jget "$security" commit)
+gated_commit=$head
 sec_waivers=$(jget "$security" waivers); ready_waivers=$(jget "$readiness" waivers)
 # The Readiness line names only the waivers the readiness gate adds; the security ids it imports are on the Security line.
 # Computed in Python so that an id is never word-split or glob-expanded by the shell.
@@ -399,8 +414,8 @@ for path in sys.argv[1:]:
 print("; ".join(f"{owner} to {expires} ({', '.join(ids)})" for (owner, expires), ids in groups.items()))
 PY
 )
-say "security gate: $sec_verdict (acceptance $sec_accept) record $security"
-say "readiness: $ready_verdict, $ready_open open blockers, record $readiness"
+say "security gate: $sec_verdict (acceptance $sec_accept) record $security_source"
+say "readiness: $ready_verdict, $ready_open open blockers, record $readiness_source"
 
 # ---- 2. Version consistency at the candidate ---------------------------------------------------
 # Each file is read whole into the scratch directory first: a filter that stops early (grep -m1, an awk
@@ -414,9 +429,13 @@ version=$(tr -d '[:space:]' < "$scratch/VERSION")
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "VERSION at $version_commit is '$version'"
 top_entry=$(grep -m1 -E '^## \[[0-9]+\.[0-9]+\.[0-9]+\]' "$scratch/CHANGELOG.md" || true)
 [[ $top_entry == "## [$version]"* ]] || fail "top CHANGELOG entry '$top_entry' is not $version"
-grep -q "badge/version-$version-" "$scratch/README.md" || fail "README badge is not $version"
-tags=$(git ls-remote --tags origin "refs/tags/v$version")
+grep -Fq "badge/version-$version-" "$scratch/README.md" || fail "README badge is not $version"
+tag_ref="refs/tags/v$version"
+tags=$(git ls-remote --tags origin "$tag_ref")
 [ -z "$tags" ] || fail "tag v$version already exists on origin"
+if [ "$resume" -eq 0 ] && [ "$make_tag" -eq 1 ] && git show-ref --verify --quiet "$tag_ref"; then
+  fail "local tag v$version already exists; resolve it before merging PR #$pr"
+fi
 summary=$(awk -v h="$top_entry" '$0==h{f=1; next} f && /^## /{exit} f && NF{print} f && !NF && n{exit} f && NF{n=1}' "$scratch/CHANGELOG.md")
 # The tag message's verdict lines are the only lines of their shape: a summary line that looks like one
 # would read as a verdict to a rollback reader, so it is refused rather than copied.
@@ -456,6 +475,8 @@ predicted=$(git merge-tree --write-tree origin/main "$head" 2>/dev/null) || fail
 predicted=${predicted%%$'\n'*}
 [ "$predicted" = "$tree" ] || fail "merging $head into origin/main ($base_tip) would produce tree $predicted, not the gated tree $tree: main moved under the candidate; merge main into the branch and run the gate again"
 say "merge tree: $predicted equals the gated tree (origin/main at $base_tip)"
+require_unchanged_record security-gate "$security" "$security_source" merge
+require_unchanged_record readiness "$readiness" "$readiness_source" merge
 gh pr merge "$pr" --repo "$repo" --merge --match-head-commit "$head" || fail "merge of PR #$pr refused"
 merge=$(gh pr view "$pr" --repo "$repo" --json mergeCommit --jq '.mergeCommit.oid')
 [ -n "$merge" ] && [ "$merge" != null ] || fail "PR #$pr shows no merge commit after the merge"
@@ -504,11 +525,13 @@ done < <(git ls-tree -r --name-only "$merge" -- site/)
 [ "$served_ok" -eq 1 ] || fail "the site does not serve the gated tree; no tag. Fix forward or roll back with: gh workflow run static.yml -f ref=<earlier main commit>"
 
 # ---- 5. Records and tag ------------------------------------------------------------------------------
+require_unchanged_record security-gate "$security" "$security_source" tag
+require_unchanged_record readiness "$readiness" "$readiness_source" tag
 now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 write_reuse() {
-  # $1 source record, $2 destination dir
-  mkdir -p "$2"
-  python3 -I - "$1" "$2/production.json" "$merge" "$now" <<'PY'
+  # $1 validated snapshot, $2 source record path for provenance, $3 destination dir
+  mkdir -p "$3"
+  python3 -I - "$1" "$3/production.json" "$merge" "$now" <<'PY'
 import json, sys
 record = json.load(open(sys.argv[1], encoding="utf-8"))
 if record["commit"] != sys.argv[3]:
@@ -517,17 +540,26 @@ record["commit"] = sys.argv[3]
 record["created_at"] = sys.argv[4]
 json.dump(record, open(sys.argv[2], "w", encoding="utf-8"), indent=2, ensure_ascii=False)
 PY
-  printf '# Reused for merge %s\n\nSame tree `%s` as the gated candidate; see `%s`. Written by tools/scripts/deploy.sh at %s.\n' "$merge" "$tree" "$1" "$now" > "$2/production.md"
+  printf '# Reused for merge %s\n\nSame tree `%s` as the gated candidate; see `%s`. Written by tools/scripts/deploy.sh at %s.\n' "$merge" "$tree" "$2" "$now" > "$3/production.md"
 }
-write_reuse "$security" "$records/security-gate/$merge"
-write_reuse "$readiness" "$records/readiness/$merge"
+write_reuse "$security" "$security_source" "$records/security-gate/$merge"
+write_reuse "$readiness" "$readiness_source" "$records/readiness/$merge"
 say "records: $records/security-gate/$merge and $records/readiness/$merge"
 
 message_file="$scratch/tag-message.txt"
 tag_message "$merge" "$ci_run" "$pages_run" > "$message_file"
 if [ "$make_tag" -eq 1 ]; then
-  git tag -a "v$version" "$merge" -F "$message_file"
-  git push -q origin "refs/tags/v$version"
+  if git show-ref --verify --quiet "$tag_ref"; then
+    existing=$(git for-each-ref --format='%(objectname)%0a%(*objectname)%0a%(contents:subject)%0a%0a%(contents:body)' "$tag_ref")
+    expected=$(printf '%s\n' "$merge"; cat "$message_file")
+    [ "${existing#*$'\n'}" = "$expected" ] || fail "local tag v$version does not match the checked commit and annotation; it was kept"
+    tag_object=${existing%%$'\n'*}
+  else
+    git tag -a --cleanup=verbatim "v$version" "$merge" -F "$message_file" \
+      || fail "tag v$version annotation could not be created; inspect the local tag before retrying"
+    tag_object=$(git rev-parse --verify "$tag_ref^{tag}")
+  fi
+  git push -q origin "$tag_object:$tag_ref" || fail "tag v$version was kept locally; rerun with --tag to retry the push"
   say "tagged: v$version on $merge (pushed)"
 else
   cp "$message_file" "$records/security-gate/$merge/tag-message.txt"

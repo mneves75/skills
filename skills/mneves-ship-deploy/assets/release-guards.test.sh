@@ -30,8 +30,18 @@ REAL_CP="$(command -v cp)"
 export REAL_CP FAKE_SWAP_RECORD=""
 REAL_DATE="$(command -v date)"
 export REAL_DATE FAKE_NOW="" FAKE_AFTER_BUILD=""
+REAL_GIT="$(command -v git)"
+export REAL_GIT FAKE_FAIL_TAG=""
 
 # ---- Fake programs ----
+cat > "$tmp/bin/git" <<'FAKE'
+#!/bin/bash
+if [ -n "$FAKE_FAIL_TAG" ] && [ "${3:-}" = tag ] && [ "${4:-}" = -a ]; then
+  echo "tag creation refused" >&2
+  exit 1
+fi
+exec "$REAL_GIT" "$@"
+FAKE
 cat > "$tmp/bin/date" <<'FAKE'
 #!/bin/bash
 if [ "$*" = '-u +%Y-%m-%dT%H:%M:%SZ' ] && [ -n "$FAKE_NOW" ]; then
@@ -563,6 +573,12 @@ rm "$work/.nvmrc"; sed -i.bak '/packageManager/d; s/"version": "1.2.3",/"version
 commit_push "drop the pin"
 expect "a repository with no declared runtime pin is refused" 1 "no runtime pin" -- staging --check
 
+new_repo other-manager
+sed -i.bak 's/npm@10.9.2/unsupported@1.0.0/g' "$work/package.json"; rm "$work/package.json.bak"
+commit_push "unsupported package manager"
+expect "--check refuses an unsupported packageManager" 1 "unsupported packageManager pin" -- staging --check
+check "unsupported pins run no package manager" test -z "$(grep '^npm ' "$FAKE_STATE/calls.log" || true)"
+
 # ==== Production guards ====
 new_repo prod
 sha="$(head_sha)"
@@ -682,7 +698,14 @@ sha="$(head_sha)"
 serve "$STAGING_URL" "$sha" staging
 gate_record "$sha" staging pass ""
 printf '#!/bin/sh\nexit 1\n' > "$origin/hooks/pre-receive"; chmod +x "$origin/hooks/pre-receive"
-expect "a tag that cannot be pushed is suggested with the same gate verdict" 1 "security gate: PASS'; git push origin refs/tags/v1.2.3-beta1" -- staging
+expect "a rejected push offers the existing tag for retry" 1 "local tag was kept" -- staging
+tag_object=$(git -C "$work" rev-parse --verify refs/tags/v1.2.3-beta1)
+check "tag retry names the exact tag object and ref" grep -Fq "git push origin $tag_object:refs/tags/v1.2.3-beta1" <<<"$out"
+check "the local tag retains the gate verdict" tag_says v1.2.3-beta1 "security gate: PASS"
+new_repo gatetagcreate
+serve "$STAGING_URL" "$(head_sha)" staging
+FAKE_FAIL_TAG=1 expect "tag creation failure says no push was attempted" 1 "no tag was pushed" -- staging
+check "a creation failure leaves no tag" no_tags
 # The record is JSON, so its layout does not matter: a compact record on one line reads the same.
 new_repo gatecompact
 sha="$(head_sha)"

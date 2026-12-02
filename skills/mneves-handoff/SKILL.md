@@ -50,16 +50,12 @@ paths and proof commands. Preserve the user's chosen mode and already-granted au
 
 ## Clipboard
 
-Write the prompt to a private temporary file, then copy from it; never pass prompt text through
-inline shell quoting, since it may contain backticks, `$`, or quotes:
-
-```sh
-f="$(mktemp)"   # write the prompt into "$f" with your file tool, then:
-pbcopy < "$f"   # macOS; elsewhere wl-copy, xclip -selection clipboard, or clip.exe
-rm -f "$f"
-```
-
-Without a clipboard tool, print the prompt and say the copy was unavailable.
+1. Run `mktemp` or use the host's private scratch helper. Keep the returned path for the next step.
+2. Write the prompt to that path with the file tool so shell quoting never interprets its text.
+3. With the same quoted path, check `test -s` and feed the file to the clipboard command
+   (`pbcopy` on macOS, `wl-copy` or `xclip -selection clipboard` on Linux, `clip.exe` on Windows).
+   Confirm the copy only when both commands succeed. If the copy fails, show the prompt in chat.
+4. Remove the temporary file you created.
 
 ## Provenance
 

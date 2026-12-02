@@ -29,6 +29,21 @@ test("pipelines and merged stderr preserve their output", async () => {
 	expect(output.text().trim()).toBe("2");
 });
 
+test("combined output limit stops a command before its deadline", async () => {
+	const script = `
+		import { writeSync } from "node:fs";
+		const chunk = Buffer.alloc(1024 * 1024, "a");
+		for (let index = 0; index < 5; index++) {
+			writeSync(1, chunk);
+			writeSync(2, chunk);
+		}
+		setInterval(() => {}, 1000);
+	`;
+	await expect(
+		runCommand(2500)`exec ${process.execPath} --eval ${script}`,
+	).rejects.toThrow("Command output exceeded 8388608 bytes");
+});
+
 test("timeout kills shell descendants before they can finish work", async () => {
 	const directory = await mkdtemp(join(tmpdir(), "readiness-command-"));
 	directories.push(directory);

@@ -34,6 +34,17 @@ class Elements(HTMLParser):
         self.tags.append((tag, dict(attributes)))
 
 
+class CheckAstFilter(unittest.TestCase):
+    def test_normalized_network_relative_destination_is_refused(self):
+        document = {"blocks": [{"t": "Para", "c": [
+            {"t": "Link", "c": [["", [], []], [{"t": "Str", "c": "Example"}], ["%20//example.invalid", ""]]},
+        ]}], "meta": {}, "pandoc-api-version": [1, 23]}
+        result = subprocess.run([sys.executable, str(FILTER)], input=json.dumps(document),
+                                capture_output=True, text=True, timeout=5)
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn("network-relative", result.stderr)
+
+
 class CheckAstAcceptance(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

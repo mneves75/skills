@@ -194,6 +194,10 @@ class GhError(Exception):
         self.transient = transient
 
 
+class RollupHeadMismatch(Exception):
+    """GitHub supplied checks for a different PR head."""
+
+
 def log(message: str) -> None:
     print(f"pr-wait: {message}", file=sys.stderr, flush=True)
 
@@ -379,12 +383,13 @@ class Watcher:
         self.printed: set[str] = set()
         self.events = 0
         self.required: set[str] | None = None
+        self.required_base: tuple[str, str | None] | None = None
         # Required checks bound to GitHub Apps: only a result from one of those apps counts.
         self.bound: dict[str, set[int]] = {}
         self.app_ids: dict[str, int | None] = {}
         self.jobs: dict[int, bool] = {}
         self.incomplete_reads = 0
-        self.prev_snapshot: list[tuple[str, str]] | None = None
+        self.prev_snapshot: tuple[str, str, str | None, list[tuple[str, str]]] | None = None
         self.pr_files: dict[str, set[str]] = {}
 
     def load(self) -> Json | None:
@@ -464,8 +469,10 @@ class Watcher:
                 if cursor:
                     args += ["-f", f"after={cursor}"]
                 commits = json.loads(gh(args).stdout)["data"]["repository"]["pullRequest"]["commits"]["nodes"]
-                if not commits or commits[0]["commit"]["oid"] != head:
-                    raise ValueError("GitHub's last commit is not the head")
+                if not commits:
+                    raise ValueError("GitHub returned no commits in the check rollup")
+                if commits[0]["commit"]["oid"] != head:
+                    raise RollupHeadMismatch("GitHub's last commit is not the head")
                 contexts = (commits[0]["commit"].get("statusCheckRollup") or {}).get("contexts") or {}
                 page_nodes = contexts.get("nodes") or []
                 if not all(isinstance(node, dict) for node in page_nodes):
@@ -604,10 +611,12 @@ class Watcher:
             self.finish(1, [f"closed without merging: {pr['url']}"])
 
         base = pr["baseRefName"]
-        if self.required is None:
+        base_oid = ((pr.get("baseRef") or {}).get("target") or {}).get("oid")
+        if self.required_base != (base, base_oid):
             required = required_checks(self.repo, base)
             self.required = set(required)
             self.bound = {name: apps for name, apps in required.items() if apps}
+            self.required_base = (base, base_oid)
             gate = ", ".join(
                 f"{name} (app {', '.join(map(str, sorted(required[name])))})" if required[name] else name
                 for name in sorted(required)
@@ -625,7 +634,15 @@ class Watcher:
         all_threads = isinstance(thread_page, dict) and thread_page.get("hasPreviousPage") is False
         self.events = 0
 
-        read = self.rollup(head)
+        try:
+            read = self.rollup(head)
+        except RollupHeadMismatch as error:
+            log(f"discarding checks for {short} ({error})")
+            self.prev_snapshot = None
+            self.incomplete_reads += 1
+            if self.incomplete_reads >= MAX_FAILED_POLLS:
+                self.finish(1, [f"pr-wait stopped: could not match the check results to the PR head after {self.incomplete_reads} polls"])
+            return
         billing, rerunning, owners, running, published = read or (set(), set(), {}, set(), {})
         # A required check bound to an app counts only that app's results; `gh pr checks`
         # merges every publisher of a name, so a status anyone can post would pass it.
@@ -682,9 +699,9 @@ class Watcher:
         watched = {name: c for name, c in checks.items() if bot_checks.get(name) not in ADVISORY_BOTS}
         gate_done = bool(gate) and all(bucket(n) != "pending" for n in gate)
         all_done = gate_done and all(c["bucket"] != "pending" for c in watched.values())
-        # Checks appear a few seconds after a push. Two identical polls in a row
-        # guard against calling a half-registered set of checks finished.
-        snapshot = sorted((name, c["bucket"]) for name, c in watched.items())
+        # Check registration can lag a push. Count matching observations only
+        # for the same head and base.
+        snapshot = (head, base, base_oid, sorted((name, c["bucket"]) for name, c in watched.items()))
         stable = snapshot == self.prev_snapshot
         self.prev_snapshot = snapshot
         green = gate_done and stable and not fail_lines
@@ -761,7 +778,6 @@ class Watcher:
                         self.emit(f"summary:{s['id']}:{new}", f"{bot} summary changed on {short}: {text} {s['url']}")
 
         # Base branch and merge state.
-        base_oid = ((pr.get("baseRef") or {}).get("target") or {}).get("oid")
         old_base = self.state["base_oid"]
         if base_oid and old_base and base_oid != old_base and not self.baseline:
             touched = self.base_overlap(head, old_base, base_oid)

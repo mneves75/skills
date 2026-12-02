@@ -67,6 +67,38 @@ def ffmpeg(*args: str) -> None:
     subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", *args], check=True, timeout=300)
 
 
+def check_capture_replacement(root: Path) -> None:
+    names = ("site-hero@2x.png", "site-full@2x.png", "site-mobile@2x.png")
+    out = root / "capture-replacement"
+    out.mkdir()
+    for name in names:
+        (out / name).write_text(f"previous {name}", encoding="utf-8")
+    chrome = root / "chrome-replacement"
+    chrome.write_text(
+        '#!/bin/sh\n'
+        'for arg in "$@"; do\n'
+        '  case "$arg" in --screenshot=*)\n'
+        '    shot=${arg#--screenshot=}\n'
+        '    if [ "${shot##*/}" = "site-full@2x.png" ] && [ -f "$0.fail" ]; then exit 1; fi\n'
+        '    printf "new %s" "${shot##*/}" > "$shot"\n'
+        '    printf "bytes written to file\\n" >&2\n'
+        '  esac\n'
+        'done\n',
+        encoding="utf-8",
+    )
+    chrome.chmod(0o755)
+    flag = chrome.with_suffix(".fail")
+    flag.touch()
+    command = PY + [str(SCRIPTS / "capture.py"), "https://example.test/", str(out), "--chrome", str(chrome)]
+    run("capture refuses an incomplete screenshot set", command, False)
+    if {p.name: p.read_text() for p in out.iterdir()} != {name: f"previous {name}" for name in names}:
+        failures.append("capture preserves the complete previous set after failure")
+    flag.unlink()
+    run("capture publishes a complete replacement", command, True)
+    if {p.name: p.read_text() for p in out.iterdir()} != {name: f"new {name}" for name in names}:
+        failures.append("capture replaces the complete screenshot set")
+
+
 def main() -> int:
     with tempfile.TemporaryDirectory(prefix="motion-film-test-") as tmp:
         root = Path(tmp)
@@ -231,6 +263,7 @@ def main() -> int:
         print(f"{'PASS' if ok else 'FAIL'} capture passes the URL after --: {passed[-2:]}")
         if not ok:
             failures.append("capture passes the URL after --")
+        check_capture_replacement(root)
 
         run("contrast", PY + [str(SCRIPTS / "check_contrast.py"), str(write_json(root / "theme.json", THEME))], True)
         low = json.loads(json.dumps(THEME))

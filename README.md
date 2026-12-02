@@ -1,11 +1,13 @@
 # Skills
 
-![Version](https://img.shields.io/badge/version-2.2.2-blue)
+![Version](https://img.shields.io/badge/version-2.2.3-blue)
 ![License](https://img.shields.io/badge/license-Apache--2.0%20%2B%20MIT-green)
 ![CI](https://github.com/mneves75/skills/actions/workflows/ci.yml/badge.svg)
 ![Claude Code](https://img.shields.io/badge/Claude%20Code-compatible-purple)
 
 Skills for AI coding agents. Each installs into any tool that reads `SKILL.md` folders.
+
+The [security policy](SECURITY.md) describes local data, provider access and migration requirements.
 
 **New here?** Read [HOWTO.md](HOWTO.md) ([web version](https://mneves75.github.io/skills/howto.html)); site: [mneves75.github.io/skills](https://mneves75.github.io/skills/): what each skill does, how to trigger it, and an example for every one (those recorded from real runs and those written as illustrations are each labelled as such).
 
@@ -62,8 +64,8 @@ Third-party skill packs vendored with their upstream names and licenses. They si
 |---|---|---|
 | [pstack](collections/pstack/) | 43 engineering workflow skills from Lauren Tan's pstack, via the pstack-claude port and pinned to the official upstream: `poteto-mode`, `architect`, `interrogate`, `swarm`, `reframe`, `how`, `why` and more | `npx skills@latest add https://github.com/mneves75/skills/tree/main/collections/pstack/skills` |
 
-Its README lists the deviations from upstream and the name collisions with Matt Pocock's
-skills (`tdd`, `teach`).
+The collection README lists upstream deviations, name collisions with Matt Pocock's skills
+(`tdd`, `teach`), and sibling dependencies for individual installs.
 
 ## Install
 

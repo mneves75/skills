@@ -249,28 +249,76 @@ function generateSessionNotes(
 	};
 }
 
-async function writeSessionNotes(note: SessionNote, outputDir: string): Promise<string> {
-	const notesDir = path.join(outputDir, ".readiness-notes");
-	if (!fs.existsSync(notesDir)) {
-		fs.mkdirSync(notesDir, { recursive: true });
-	}
+function fileError(error: unknown, code: string): boolean {
+	return error instanceof Error && "code" in error && error.code === code;
+}
 
+function requireNotesDirectory(directory: string): void {
+	const info = fs.lstatSync(directory);
+	if (!info.isDirectory() || info.uid !== process.geteuid?.() || (info.mode & 0o022) !== 0) {
+		throw new Error(`Session notes require an owned directory without shared write access: ${directory}`);
+	}
+}
+
+function readSessionNotes(filepath: string): unknown[] {
+	let fd: number;
+	try {
+		fd = fs.openSync(filepath, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+	} catch (error: unknown) {
+		if (fileError(error, "ENOENT")) return [];
+		if (fileError(error, "ELOOP")) {
+			throw new Error("Session notes target must be an owned regular file");
+		}
+		throw error;
+	}
+	try {
+		const info = fs.fstatSync(fd);
+		if (!info.isFile() || info.uid !== process.geteuid?.() || info.nlink !== 1 || (info.mode & 0o022) !== 0) {
+			throw new Error("Session notes target must be an owned regular file");
+		}
+		const existing: unknown = JSON.parse(fs.readFileSync(fd, "utf-8"));
+		if (!Array.isArray(existing)) throw new Error("Session notes must contain a JSON array");
+		return existing;
+	} finally {
+		fs.closeSync(fd);
+	}
+}
+
+function writeSessionNotes(note: SessionNote): string {
+	const notesDir = ".readiness-notes";
+	requireNotesDirectory(".");
+	try {
+		fs.mkdirSync(notesDir, { mode: 0o700 });
+	} catch (error: unknown) {
+		if (!fileError(error, "EEXIST")) throw error;
+	}
+	requireNotesDirectory(notesDir);
 	const filename = `${note.timestamp.split("T")[0]}-${note.repoName}.json`;
 	const filepath = path.join(notesDir, filename);
-
-	let existingNotes: SessionNote[] = [];
-	if (fs.existsSync(filepath)) {
-		try {
-			existingNotes = JSON.parse(fs.readFileSync(filepath, "utf-8"));
-		} catch {
-			existingNotes = [];
+	const lock = path.join(notesDir, ".write-lock");
+	try {
+		fs.mkdirSync(lock, { mode: 0o700 });
+	} catch (error: unknown) {
+		if (fileError(error, "EEXIST")) {
+			throw new Error(`Session notes are locked: ${lock}`);
 		}
+		throw error;
 	}
-
-	existingNotes.push(note);
-	await Bun.write(filepath, JSON.stringify(existingNotes, null, 2));
-
-	return filepath;
+	try {
+		const existingNotes = readSessionNotes(filepath);
+		existingNotes.push(note);
+		const staging = fs.mkdtempSync(path.join(notesDir, ".write-"));
+		try {
+			const stagedFile = path.join(staging, filename);
+			fs.writeFileSync(stagedFile, JSON.stringify(existingNotes, null, 2), { flag: "wx", mode: 0o600 });
+			fs.renameSync(stagedFile, filepath);
+		} finally {
+			fs.rmSync(staging, { recursive: true, force: true });
+		}
+	} finally {
+		fs.rmdirSync(lock);
+	}
+	return path.resolve(filepath);
 }
 
 // ============================================================================
@@ -342,12 +390,19 @@ function generateRadarChart(pillars: ReadinessReport["pillars"]): string {
 // Output Rendering
 // ============================================================================
 
+function escapeMarkdownText(value: string): string {
+	return escapeHtml(value
+		.replace(/[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]+/gu, " ")
+		.replace(/[\\`*_~[\]()!|:@#+]/g, "\\$&")
+		.replace(/\bwww\./g, "www\\."));
+}
+
 function renderMarkdown(report: ReadinessReport): string {
 	const lines: string[] = [];
 
 	lines.push("# Agent Readiness Report v2.0");
 	lines.push("");
-	lines.push(`**Repository:** ${report.repoName}`);
+	lines.push(`**Repository:** ${escapeMarkdownText(report.repoName)}`);
 	lines.push(`**Assessed:** ${report.date}`);
 	lines.push(`**Language:** ${report.language}`);
 	lines.push(`**Structure:** ${report.structure}${report.apps.length > 1 ? ` (${report.apps.length} apps)` : ""}`);
@@ -361,7 +416,7 @@ function renderMarkdown(report: ReadinessReport): string {
 		lines.push("## Applications");
 		lines.push("");
 		for (const app of report.apps) {
-			lines.push(`- **${app.app.name}** (${app.app.language}): L${app.level} - ${app.score}%`);
+			lines.push(`- **${escapeMarkdownText(app.app.name)}** (${app.app.language}): L${app.level} - ${app.score}%`);
 		}
 		lines.push("");
 	}
@@ -382,7 +437,7 @@ function renderMarkdown(report: ReadinessReport): string {
 		lines.push("## Top Recommendations");
 		lines.push("");
 		for (const rec of report.recommendations) {
-			lines.push(`- **[${rec.impact.toUpperCase()}]** ${rec.check.name} (${PILLAR_NAMES[rec.pillar]})`);
+			lines.push(`- **[${rec.impact.toUpperCase()}]** ${escapeMarkdownText(rec.check.name)} (${PILLAR_NAMES[rec.pillar]})`);
 		}
 	}
 
@@ -391,8 +446,8 @@ function renderMarkdown(report: ReadinessReport): string {
 		lines.push("## Blocking Gaps (Must Fix)");
 		lines.push("");
 		for (const gap of report.blockingGaps) {
-			const details = gap.details ? ` - ${gap.details}` : "";
-			lines.push(`- **${PILLAR_NAMES[gap.check.pillar]}**: ${gap.check.name}${details}`);
+			const details = gap.details ? ` - ${escapeMarkdownText(gap.details)}` : "";
+			lines.push(`- **${PILLAR_NAMES[gap.check.pillar]}**: ${escapeMarkdownText(gap.check.name)}${details}`);
 		}
 	}
 
@@ -401,8 +456,8 @@ function renderMarkdown(report: ReadinessReport): string {
 		lines.push("## Warnings");
 		lines.push("");
 		for (const warning of report.warnings) {
-			const details = warning.details ? ` - ${warning.details}` : "";
-			lines.push(`- ${PILLAR_NAMES[warning.check.pillar]}: ${warning.check.name}${details}`);
+			const details = warning.details ? ` - ${escapeMarkdownText(warning.details)}` : "";
+			lines.push(`- ${PILLAR_NAMES[warning.check.pillar]}: ${escapeMarkdownText(warning.check.name)}${details}`);
 		}
 	}
 
@@ -410,7 +465,7 @@ function renderMarkdown(report: ReadinessReport): string {
 		lines.push("");
 		lines.push(`## Not implemented for ${language}`);
 		lines.push("");
-		lines.push(checks.map((c) => c.name).join(", "));
+		lines.push(checks.map((c) => escapeMarkdownText(c.name)).join(", "));
 	}
 
 	lines.push("");
@@ -418,7 +473,7 @@ function renderMarkdown(report: ReadinessReport): string {
 	lines.push("");
 	const topPassing = report.passingChecks.slice(0, 8);
 	for (const check of topPassing) {
-		lines.push(`- ${check.check.name}`);
+		lines.push(`- ${escapeMarkdownText(check.check.name)}`);
 	}
 
 	lines.push("");
@@ -1563,7 +1618,7 @@ async function main(): Promise<number> {
 	if (generateNotes) {
 		const durationMs = Date.now() - startTime;
 		const note = generateSessionNotes(report, durationMs);
-		const notesPath = await writeSessionNotes(note, process.cwd());
+		const notesPath = writeSessionNotes(note);
 		log(`Session notes written to: ${notesPath}`);
 	}
 

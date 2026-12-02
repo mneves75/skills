@@ -94,7 +94,7 @@ operating-system updates.
   checks run the project's own build, lint, test and dependency tooling (for example `bunx`,
   Maven or Gradle resolution, `pip install -e .`), which can download packages from their
   registries and write build output, caches or the active Python environment. Each command
-  has a deadline and stops with the checker. Assess only repositories you trust, in an
+  has a deadline and combined output limit, and stops with the checker. Assess only repositories you trust, in an
   environment where those side effects are acceptable.
 - Autoreview sends the selected review inputs, after a credential scan, to the provider you
   configure; that provider's retention terms apply. Reports go only to output paths outside
@@ -103,14 +103,19 @@ operating-system updates.
   accepts it only as a command-line argument, which other local accounts can read in the
   process list while the review runs, so `--engine kimi` refuses to start without
   `--allow-kimi-argv-prompt`.
-- `mneves-teach-back-srs` keeps sessions and cards in `.ai-learn/srs.db` inside your project;
+- `mneves-teach-back-srs` keeps sessions and cards in an owner-private `.ai-learn/srs.db` inside your project;
+  it refuses linked state paths. On POSIX, close running SRS processes before migrating an existing
+  store. Confirm the paths are real and owned by you, then set `.ai-learn` to `0700` and the database
+  and any SQLite sidecars to `0600`.
   delete that file and any export to erase them. Its CSV export to a file (`export --output`, created owner-only `0600`; the examples write it
   inside the ignored `.ai-learn/`) keeps text as
   written, for Anki, except that a cell starting with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading `'`, and output printed to the terminal shows control characters as `\xNN`;
   check formulas before opening an export of untrusted text in a spreadsheet.
 - `codex-lane` (in `mneves-fable-orchestrator`) keeps each lane's state and full model
   transcripts in `$CODEX_LANE_DIR` (default `~/.codex/lanes`, mode 700) and never prunes
-  them. A lane owns `<lane>.json` and, per run, `<lane>.<UTC stamp>.<pid>.jsonl`, `.last.txt`
+  them. Readers use the same private directory boundary as writers. Resume and fork require valid
+  saved arguments, including an explicit empty list when no overrides were supplied.
+  A lane owns `<lane>.json` and, per run, `<lane>.<UTC stamp>.<pid>.jsonl`, `.last.txt`
   and `.stderr.log`. To erase it, `drop` the lane, then delete exactly those names; never a
   `<lane>.*` glob, which also matches dotted lanes such as `job.extra`. Each brief, and what
   Codex reads to answer it, leaves your machine for the provider your `codex` CLI is configured
@@ -134,7 +139,8 @@ operating-system updates.
 - `mneves-motion-film` keeps its work under the project's `film/` folder. Its review step sends
   the brief and the contact sheets to the reviewer CLI's provider (Codex or a Claude subagent, under
   your accounts); `capture.py` opens the URL you give in a local headless Chrome with a throwaway
-  profile; `facts.py` reads local page files. Nothing else leaves your machine.
+  profile and stages replacement screenshots before publishing them. `facts.py` reads local page
+  files. Nothing else leaves your machine.
 - Council members are authenticated CLIs started under a read-only or restricted configuration;
   within it they can read the repository and files you point them at, so what they read can reach
   their provider with the task.

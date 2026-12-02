@@ -48,7 +48,7 @@ def check_destination(destination, *, image=False):
     decoded = unquote(destination)
     check_text(decoded)
     parsed = urlsplit(decoded)
-    if decoded.startswith("//"):
+    if decoded.startswith("//") or (not parsed.scheme and parsed.netloc):
         raise ValueError("network-relative destinations are not supported")
     if image:
         if parsed.scheme:
