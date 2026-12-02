@@ -938,5 +938,96 @@ if [ "$code" -eq 1 ] && grep -q 'escaped-block/production.json' <<<"$out" && [ !
   ok "an escaped same-tree blocking assessment is scoped and refused"
 else bad "escaped blocking assessment (exit $code): $out"; fi
 
+# Gate records that Git tracks came from repository content a branch pusher writes: the operator's checkout
+# of a branch that force-adds forged records under .scratch, or a candidate that carries them, refuses.
+make_repo
+(cd "$tmp/work" && git checkout -q -b forged && git add -f .scratch && git commit -q -m "forged records")
+out=$(run_deploy 7 --tag) && code=0 || code=$?
+if [ "$code" -eq 1 ] && grep -q 'Git tracks files under .scratch' <<<"$out" && [ ! -f "$FAKE_STATE/merge" ]; then
+  ok "records tracked in the operator's checkout refuse before any merge"
+else bad "tracked records in checkout (exit $code): $out"; fi
+# Another spelling of the records path cannot move the scan away from the folder that is read.
+make_repo
+(cd "$tmp/work" && git checkout -q -b forged && git add -f .scratch && git commit -q -m "forged records")
+out=$(DEPLOY_RECORDS=./.scratch run_deploy 7 --tag) && code=0 || code=$?
+if [ "$code" -eq 1 ] && grep -q 'Git tracks files under' <<<"$out" && [ ! -f "$FAKE_STATE/merge" ]; then
+  ok "tracked records reached through ./.scratch refuse before any merge"
+else bad "tracked records through ./.scratch (exit $code): $out"; fi
+# On a case-insensitive filesystem an absolute alias in another case reaches the same folder.
+if [ -d "$tmp/WORK" ]; then
+  out=$(DEPLOY_RECORDS="$tmp/WORK/.scratch" run_deploy 7 --tag) && code=0 || code=$?
+  if [ "$code" -eq 1 ] && grep -q 'Git tracks files under' <<<"$out" && [ ! -f "$FAKE_STATE/merge" ]; then
+    ok "tracked records reached through a differently cased absolute path refuse before any merge"
+  else bad "tracked records through a cased alias (exit $code): $out"; fi
+fi
+# A link followed by .. resolves before the parent step, as the filesystem does.
+(cd "$tmp/work" && mkdir -p "$tmp/elsewhere/deep" && ln -s "$tmp/work/.scratch" "$tmp/elsewhere/deep/link")
+out=$(DEPLOY_RECORDS="$tmp/elsewhere/deep/link/../.scratch" run_deploy 7 --tag) && code=0 || code=$?
+if [ "$code" -eq 1 ] && grep -q 'Git tracks files under' <<<"$out" && [ ! -f "$FAKE_STATE/merge" ]; then
+  ok "a records path with a link followed by .. never merges tracked records"
+else bad "link then .. records path (exit $code): $out"; fi
+# A tracked link named .scratch that points at tracked forged records refuses too.
+make_repo
+(
+  cd "$tmp/work" && git checkout -q -b forged && mv .scratch gate && ln -s gate .scratch
+  git add -f gate .scratch && git commit -q -m "records behind a tracked link"
+)
+out=$(run_deploy 7 --tag) && code=0 || code=$?
+if [ "$code" -eq 1 ] && grep -q 'Git tracks files under .scratch' <<<"$out" && [ ! -f "$FAKE_STATE/merge" ]; then
+  ok "a tracked .scratch link to tracked records refuses before any merge"
+else bad "tracked .scratch link (exit $code): $out"; fi
+make_repo
+(
+  cd "$tmp/work" && git checkout -q release/9.9.9 && mkdir -p .scratch/notes && echo x > .scratch/notes/n.txt
+  git add -f .scratch/notes && git commit -q -m "candidate tracks scratch" && git push -q origin release/9.9.9
+  git checkout -q main
+)
+head=$(git -C "$tmp/work" rev-parse release/9.9.9)
+python3 -I - "$FAKE_STATE/pr.json" "$head" <<'PY'
+import json, sys
+p = sys.argv[1]; d = json.load(open(p)); d["headRefOid"] = sys.argv[2]; json.dump(d, open(p, "w"))
+PY
+echo "$head" > "$FAKE_STATE/head"
+out=$(run_deploy 7 --tag) && code=0 || code=$?
+if [ "$code" -eq 1 ] && grep -q 'Git tracks files under .scratch' <<<"$out" && [ ! -f "$FAKE_STATE/merge" ]; then
+  ok "a candidate that tracks files under .scratch refuses before any merge"
+else bad "tracked records in candidate (exit $code): $out"; fi
+# The same path in another case lands in .scratch on a case-insensitive filesystem.
+make_repo
+(
+  cd "$tmp/work" && git checkout -q release/9.9.9
+  blob=$(printf 'x\n' | git hash-object -w --stdin)
+  git update-index --add --cacheinfo "100644,$blob,.SCRATCH/notes/n.txt"
+  git commit -q -m "candidate tracks SCRATCH" && git push -q origin release/9.9.9 && git checkout -q main
+)
+head=$(git -C "$tmp/work" rev-parse release/9.9.9)
+python3 -I - "$FAKE_STATE/pr.json" "$head" <<'PY'
+import json, sys
+p = sys.argv[1]; d = json.load(open(p)); d["headRefOid"] = sys.argv[2]; json.dump(d, open(p, "w"))
+PY
+echo "$head" > "$FAKE_STATE/head"
+out=$(run_deploy 7 --tag) && code=0 || code=$?
+if [ "$code" -eq 1 ] && grep -q 'Git tracks files under .scratch' <<<"$out" && [ ! -f "$FAKE_STATE/merge" ]; then
+  ok "a candidate tracking .SCRATCH in another case refuses before any merge"
+else bad "case-variant tracked records (exit $code): $out"; fi
+# A Unicode case variant (long s folds to s) is quoted by Git unless names are read unquoted.
+make_repo
+(
+  cd "$tmp/work" && git checkout -q release/9.9.9
+  blob=$(printf 'x\n' | git hash-object -w --stdin)
+  git update-index --add --cacheinfo "100644,$blob,.ſcratch/notes/n.txt"
+  git commit -q -m "candidate tracks a Unicode variant" && git push -q origin release/9.9.9 && git checkout -q main
+)
+head=$(git -C "$tmp/work" rev-parse release/9.9.9)
+python3 -I - "$FAKE_STATE/pr.json" "$head" <<'PY'
+import json, sys
+p = sys.argv[1]; d = json.load(open(p)); d["headRefOid"] = sys.argv[2]; json.dump(d, open(p, "w"))
+PY
+echo "$head" > "$FAKE_STATE/head"
+out=$(run_deploy 7 --tag) && code=0 || code=$?
+if [ "$code" -eq 1 ] && grep -q 'Git tracks files under .scratch' <<<"$out" && [ ! -f "$FAKE_STATE/merge" ]; then
+  ok "a candidate tracking a Unicode case variant of .scratch refuses before any merge"
+else bad "Unicode-variant tracked records (exit $code): $out"; fi
+
 echo "deploy.test.sh: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

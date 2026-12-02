@@ -8,7 +8,9 @@
 # 1. Reads the pull request's head commit and tree and refuses unless the private gate records exist
 #    for that tree: `.scratch/security-gate/<sha>/production.json` (verdict pass or waived, independent
 #    acceptance pass) and `.scratch/readiness/<sha>/production.json` (verdict ready, no open blocker).
-#    A record for another commit with the same tree counts: the verdicts bind to the tree.
+#    A record for another commit with the same tree counts: the verdicts bind to the tree. A file under the
+#    records folder that Git tracks (in the checkout, HEAD or the candidate) refuses the release: records are
+#    the operator's untracked files, never repository content that a branch pusher could write.
 # 2. Checks VERSION against the top CHANGELOG entry and the README badge at that commit.
 # 3. Computes the tree the merge would produce (`git merge-tree --write-tree origin/main <head>`, Git 2.38+)
 #    and refuses unless it equals the gated tree: when main moved under the candidate, merge main into the
@@ -110,6 +112,54 @@ else
   tree=$(git rev-parse "$head^{tree}")
   say "candidate: PR #$pr ($head_ref) head $head tree $tree"
 fi
+
+# Gate records are the operator's own untracked files. A file under the records folder that Git tracks here,
+# in HEAD or in the candidate came from repository content, which anyone who can push a branch writes (a
+# checkout puts it in .scratch even though .scratch is ignored), so its presence refuses the release.
+# The scan covers the spelled path, the resolved path and the prefix Git itself reports for the folder
+# (`git -C <records> rev-parse --show-prefix`, which follows links and the filesystem's case rules), so
+# `./.scratch`, an absolute or differently cased alias, or a link cannot move it away from the folder read.
+# A records folder inside a nested repository (a submodule) under this checkout is repository content.
+# A tracked name equal to the folder or one of its parents (a symlink or a gitlink) is refused as well as
+# any tracked file below it. Names are read unquoted (-z) and compared case-, normalization- and
+# ignorable-character-insensitively, because APFS, HFS+ and NTFS map such variants onto .scratch on checkout.
+git_prefix=""
+if [ -d "$records" ] && records_top=$(git -C "$records" rev-parse --show-toplevel 2>/dev/null); then
+  root_real=$(cd "$root" && pwd -P); top_real=$(cd "$records_top" && pwd -P)
+  if [ "$top_real" = "$root_real" ]; then
+    git_prefix=$(git -C "$records" rev-parse --show-prefix)
+  else
+    case $top_real/ in
+      "$root_real"/*) fail "the records folder $records is inside a nested repository ($top_real); gate records must be untracked operator files" ;;
+    esac
+  fi
+fi
+tracked=$( { git ls-files -z; git ls-tree -r -z --name-only HEAD; git ls-tree -r -z --name-only "$head"; } \
+  | python3 -I -c '
+import os, sys, unicodedata
+root, records, git_prefix = os.path.realpath(sys.argv[1]), sys.argv[2], sys.argv[3]
+def fold(s):
+    s = unicodedata.normalize("NFD", s)
+    return "".join(c for c in s if unicodedata.category(c) != "Cf").casefold()
+joined = os.path.join(root, records)
+rels = [git_prefix.rstrip("/")] if git_prefix else []
+for path in (os.path.normpath(joined), os.path.realpath(joined)):
+    try:
+        rels.append(os.path.relpath(path, root))
+    except ValueError:  # another drive on Windows: outside this checkout
+        pass
+scopes = set()
+for rel in rels:
+    if rel and rel != "." and rel != os.pardir and not rel.startswith(os.pardir + os.sep):
+        parts = rel.replace(os.sep, "/").split("/")
+        scopes.add(tuple(fold("/".join(parts[: i + 1])) for i in range(len(parts))))
+for name in sys.stdin.buffer.read().split(b"\0"):
+    text = name.decode("utf-8", "surrogateescape")
+    folded = fold(text)
+    if name and any(folded in scope or folded.startswith(scope[-1] + "/") for scope in scopes):
+        print(text.encode("unicode_escape").decode("ascii"))
+' "$root" "$records" "$git_prefix")
+[ -z "$tracked" ] || fail "Git tracks files under $records; gate records must be untracked operator files: $(printf '%s\n' "$tracked" | sort -u | head -n 3 | tr '\n' ' ')"
 
 # A record binds to a tree. Security records state `tree`; readiness records state only `commit`, so the
 # tree is the commit's tree when that commit is in this repository. For each kind, the NEWEST production

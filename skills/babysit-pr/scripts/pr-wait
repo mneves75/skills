@@ -82,9 +82,11 @@ import re
 import subprocess
 import sys
 import time
+import unicodedata
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, NoReturn
+from urllib.parse import quote
 
 GATING_BOTS = ("greptile", "macroscope")
 ADVISORY_BOTS = ("coderabbit",)
@@ -132,7 +134,8 @@ query($owner: String!, $name: String!, $number: Int!) {
   viewer { login }
   repository(owner: $owner, name: $name) {
     pullRequest(number: $number) {
-      url state headRefOid baseRefName mergeStateStatus
+      url state headRefOid baseRefName mergeStateStatus isInMergeQueue
+      autoMergeRequest { enabledAt }
       author { login }
       baseRef { target { oid } }
       comments(last: 100) { nodes { id url body author { login __typename } } }
@@ -258,8 +261,9 @@ def plain(body: str) -> str:
         start = len(body) if close_at < 0 else close_at + 3
     kept.append(body[start:])
     # [^<>] stops each attempt at the next "<", so an unclosed run stays linear.
-    text = html.unescape(re.sub(r"<[^<>]*>", " ", " ".join(kept)))
-    return CONTROL.sub("", text)
+    text = CONTROL.sub("", html.unescape(re.sub(r"<[^<>]*>", " ", " ".join(kept))))
+    # Format characters (bidi overrides, zero-width) make displayed text differ from what it says.
+    return "".join(ch for ch in text if unicodedata.category(ch) != "Cf")
 
 
 def snippet(body: str, limit: int = 100) -> str:
@@ -335,14 +339,17 @@ def required_checks(repo: str, base: str) -> dict[str, set[int]]:
     protection, each with the ids of the GitHub Apps it is bound to (empty: any
     publisher). Knowing them up front means a required check that has not started
     yet counts as pending, instead of green by omission."""
+    # The base name is someone else's text and one path segment: encode all of it, "/" included, so "#", "%",
+    # "{branch}" or a slash cannot change the resource (gh encodes the branch segment the same way).
+    branch = quote(base, safe="")
     sources = (
         (
-            f"repos/{repo}/rules/branches/{base}",
+            f"repos/{repo}/rules/branches/{branch}",
             '.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[]'
             " | [.context, .integration_id] | @json",
         ),
         (
-            f"repos/{repo}/branches/{base}/protection/required_status_checks",
+            f"repos/{repo}/branches/{branch}/protection/required_status_checks",
             "(.contexts[]? | [., null]), (.checks[]? | [.context, .app_id]) | @json",
         ),
     )
@@ -353,7 +360,7 @@ def required_checks(repo: str, base: str) -> dict[str, set[int]]:
         except GhError as error:
             if "HTTP 404" not in str(error):  # 404 means no protection, which is normal
                 # An unread source may require more checks, so a partial answer is no answer.
-                raise GhError(f"could not read required checks from {path}: {error}", error.transient) from error
+                raise GhError(f"could not read required checks for base branch {snippet(base, 200)}: {error}", error.transient) from error
             continue
         for line in lines:
             try:
@@ -601,7 +608,7 @@ class Watcher:
             count = gh(["api", f"repos/{self.repo}/compare/{base_oid}...{head}", "--jq", ".behind_by"]).stdout.strip()
         except GhError:
             return ""
-        return f"; {count} commit{'' if count == '1' else 's'} behind {base}"
+        return f"; {count} commit{'' if count == '1' else 's'} behind base branch {snippet(base, 200)}"
 
     def poll(self) -> None:
         pr = self.fetch_pr()
@@ -785,18 +792,23 @@ class Watcher:
                 more = f" and {len(touched) - 5} more" if len(touched) > 5 else ""
                 self.emit(
                     f"base:{base_oid}",
-                    f"{base} moved to {base_oid[:7]} and touches files in this PR: {', '.join(snippet(t, 200) for t in touched[:5])}{more}",
+                    f"base branch {snippet(base, 200)} moved to {base_oid[:7]} and touches files in this PR: {', '.join(snippet(t, 200) for t in touched[:5])}{more}",
                 )
         if base_oid:
             self.state["base_oid"] = base_oid
         merge_state = pr["mergeStateStatus"]
-        dirty_line = f"merge state is DIRTY: the branch conflicts with {base}, rebase it"
-        behind_line = f"merge state is BEHIND: update the branch from {base} before merging"
+        dirty_line = f"merge state is DIRTY: the branch conflicts with base branch {snippet(base, 200)}, rebase it"
+        behind_line = f"merge state is BEHIND: update the branch from base branch {snippet(base, 200)} before merging"
         if merge_state != "UNKNOWN":
             if merge_state in ("BEHIND", "DIRTY") and self.state["merge_state"] != merge_state:
                 line = dirty_line if merge_state == "DIRTY" else behind_line
                 self.emit(f"merge:{merge_state}:{head}:{base_oid}", line)
             self.state["merge_state"] = merge_state
+        # A push to the head of a PR with auto-merge on, or in a merge queue, can merge it: say so on every
+        # first sight (baseline included), because the agent decides whether to push from this output.
+        for on, name in ((pr.get("autoMergeRequest"), "auto-merge"), (pr.get("isInMergeQueue"), "merge queue")):
+            if on:
+                self.say(f"{name} is on: a push to the head can merge this PR")
 
         # One summary line per head once all checks finish.
         counts: dict[str, int] = {}
