@@ -104,6 +104,33 @@ case "$out" in *hello*) ;; *) fail "start did not print the last message: $out" 
 FAKE_MODE=ok FAKE_MESSAGE='round two' run "$LANE" next job 'continue'
 [ "$rc" -eq 0 ] || fail "next exited $rc: $err"
 case "$out" in *'round two'*) ;; *) fail "next did not print the new message: $out" ;; esac
+
+cat > "$TMP/bin/mkfifo" <<'FAKE'
+#!/bin/bash
+printf 'owned by someone else\n' > "$1"
+printf '%s\n' "$1" > "$FAKE_COLLISION"
+exit 1
+FAKE
+chmod +x "$TMP/bin/mkfifo"
+before=$(wc -l < "$FAKE_ARGV")
+FAKE_COLLISION="$TMP/collision" run "$LANE" next job 'must not run'
+[ "$rc" -eq 2 ] && grep -q 'cannot create stderr pipe' <<<"$err" || fail "FIFO conflict: $rc $err"
+grep -qx 'owned by someone else' "$(< "$TMP/collision")" || fail "FIFO conflict deleted someone else's path"
+[ "$(wc -l < "$FAKE_ARGV")" = "$before" ] || fail "Codex ran despite the FIFO conflict"
+rm "$TMP/bin/mkfifo"
+
+mkfifo "$CODEX_LANE_DIR/occupied.json"
+python3 -I - "$LANE" <<'PY' || fail "lane reservation blocked or changed an existing FIFO"
+import os, signal, stat, subprocess, sys
+with subprocess.Popen([sys.argv[1], 'adopt', 'occupied', 't-123'], stderr=subprocess.PIPE, start_new_session=True) as proc:
+    try:
+        _, err = proc.communicate(timeout=2)
+    except subprocess.TimeoutExpired:
+        os.killpg(proc.pid, signal.SIGKILL)
+        raise
+assert proc.returncode == 2 and b'already exists' in err, (proc.returncode, err)
+assert stat.S_ISFIFO(os.lstat(os.path.join(os.environ['CODEX_LANE_DIR'], 'occupied.json')).st_mode)
+PY
 [ "$("$LANE" last job)" = "round two" ] || fail "last did not update after next"
 tail -n 1 "$FAKE_ARGV" | grep -q -- '-s workspace-write resume t-123 -' \
   || fail "stored args were not replayed before resume: $(tail -n 1 "$FAKE_ARGV")"
@@ -187,9 +214,9 @@ mkdir -p "$TMP/lanes2"
 mkfifo "$TMP/lanes2/planted.fifo"
 ln -s /dev/null "$TMP/lanes2/planted.link"
 probe() {
-  # Load only the function under test from the real script; `die` is stubbed.
+  # Load the artifact creation functions from the real script; `die` is stubbed.
   bash -c 'set -euo pipefail; die(){ printf "codex-lane: %s\n" "$1" >&2; exit 2; }
-    eval "$(sed -n "/^create_exclusive()/,/^}/p" "$0")"; create_exclusive "$@"' "$LANE" "$@"
+    eval "$(sed -n -e "/^try_create_exclusive()/,/^}/p" -e "/^create_exclusive()/,/^}/p" "$0")"; create_exclusive "$@"' "$LANE" "$@"
 }
 set +e
 probe "$TMP/lanes2/planted.fifo" 2>"$TMP/stderr"; rc=$?; set -e

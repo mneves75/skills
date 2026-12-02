@@ -47,7 +47,7 @@ Establish and report these seven findings in one short paragraph before any muta
    | `wrangler.toml` / `wrangler.jsonc` | `cloudflare-deploy` or documented Cloudflare command; read [references/cloudflare.md](references/cloudflare.md) first |
    | `eas.json` + Expo app | `eas-app-stores` or documented store workflow (staging = TestFlight / internal track) |
    | `docker-compose.yml`, deploy script, VPS host | repo's deploy script (`vps-setup` only when authorized); read [references/vps.md](references/vps.md) first |
-5. **Staging (and optional dev) environment** — staging is required for both modes; if none exists, ask whether `ship-staging` should run beta-tag-only (never skip or invent a URL). Use dev first only when documented.
+5. **Staging (and optional dev) environment** — both modes require verified staging. If staging is absent, report it as a blocker, or follow a separately authorized repository-specific release contract. Use dev first only when documented.
 6. **Release contract** — if `scripts/release.sh` and `scripts/verify-live.sh` exist, start with `scripts/release.sh <target> --check`. Run `python3 <skill folder>/scripts/release-contract-check.py <repo>` when Python 3.11+ is available and report each `FAIL`. Read [references/release-contract.md](references/release-contract.md) if missing or failing.
 7. **Readiness ledger** — inspect `docs/readiness/ledger.md` (or repo's documented path): stage, baseline age, and last assessed commit per target.
 
@@ -55,8 +55,8 @@ Establish and report these seven findings in one short paragraph before any muta
 
 Read [references/phases.md](references/phases.md) for the exact step checklists, tag formats, live-proof assertions, and staging teardown rules. Summary of the mandatory order:
 
-1. **Phase 1 — Review gates:** `autoreview` (bounded: 1 review + 1 rerun) → `improve` deep pass on feature/structural releases → provisional `mneves-production-readiness` → green build/typecheck/lint/tests → **final `mneves-security` deploy gate** bound by exact tree hash after all code/doc/version changes land.
-2. **Phase 2 & 3 — Version, changelog, docs, commit & push:** bump single version, update `CHANGELOG.md` and user-visible docs, inspect merge/push deploy triggers first (use a non-deploying branch if pushing/merging triggers production), commit atomically with explicit paths, and satisfy the latest-head PR merge gate without bypass flags.
+1. **Phase 1 — Review gates:** `autoreview` (bounded: 1 review + 1 rerun) → `improve` deep pass on feature/structural releases → provisional `mneves-production-readiness` → green build/typecheck/lint/tests.
+2. **Phase 2 & 3 — Version, changelog, docs, commit & push:** update release files and commit atomically with explicit paths. Inspect deploy triggers and use a non-deploying branch. Run the final `mneves-security` gate on that exact tree before any action that deploys, and satisfy the latest-head PR merge gate without bypass flags.
 3. **Dev stop (when documented):** bind `dev` readiness → deploy → prove live → tag `vX.Y.Z-alpha<N>`.
 4. **Phase 4 — Staging (`vX.Y.Z-beta<N>`):** bind `staging` readiness (`.scratch/readiness/<commit>/staging.json`) → deploy pushed commit → prove live (served commit/artifact identity, health fields, positive + negative request after confirming preview/staging writable bindings, independent browser/device driver on changed flows, clean logs; active observation windows stay pending, not failed) → tag `vX.Y.Z-beta<N>` with security verdict. Verify zero staging cron schedules.
    - **`ship-staging` stops here:** report changes, tags, staging evidence, and anything unverified; do not ask a trailing production question.

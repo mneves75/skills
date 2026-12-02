@@ -133,8 +133,7 @@ cleanup() {
 trap cleanup EXIT
 
 reserve_lane() {
-  # reserve_lane <state-file> — fails if it already exists (noclobber is atomic).
-  ( set -o noclobber; : > "$1" ) 2>/dev/null || return 1
+  try_create_exclusive "$1" 2>/dev/null || return 1
   RESERVED_FILE="$1"
 }
 
@@ -293,13 +292,13 @@ artifact_paths() {
   STDERR="$LANE_DIR/$1.$stamp.stderr.log"
 }
 
-create_exclusive() {
-  # create_exclusive <file>... — create each artifact with a real
+try_create_exclusive() {
+  # Create each file with a real
   # O_CREAT|O_EXCL|O_NOFOLLOW open at mode 0600, so anything already at that
   # path (a leftover file, a planted symlink, a FIFO that would block a plain
   # redirect) is refused instead of being followed, truncated, or waited on.
   # bash's `noclobber` only rejects existing REGULAR files, so it is not enough.
-  python3 -I - "$@" <<'PY' || die "refusing to create an artifact that already exists (see message above)"
+  python3 -I - "$@" <<'PY'
 import os, sys
 flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
 for path in sys.argv[1:]:
@@ -309,6 +308,10 @@ for path in sys.argv[1:]:
         print(f"codex-lane: {path}: {exc.strerror}", file=sys.stderr)
         sys.exit(1)
 PY
+}
+
+create_exclusive() {
+  try_create_exclusive "$@" || die "refusing to create an artifact that already exists (see message above)"
 }
 
 init_lane_dir() {
@@ -413,8 +416,9 @@ cmd_next() {
   # observable) AND is kept in $STDERR: codex writes into a FIFO, `tee` copies
   # it both ways, and `wait` guarantees the log is complete before it is read.
   # mkfifo refuses an existing path, so a planted symlink cannot hijack it.
-  STDERR_PIPE="$STDERR.pipe"
-  mkfifo "$STDERR_PIPE" || die "cannot create stderr pipe: $STDERR_PIPE"
+  local pipe="$STDERR.pipe"
+  mkfifo "$pipe" || die "cannot create stderr pipe: $pipe"
+  STDERR_PIPE="$pipe"
   tee -a "$STDERR" < "$STDERR_PIPE" >&2 &
   TEE_PID=$!
 

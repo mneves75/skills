@@ -80,7 +80,7 @@ make_repo() {
     git checkout -q -b release/9.9.9
     echo "9.9.9" > VERSION
     printf '# Changelog\n\n## [9.9.9] - 2026-11-04\n\nShips the thing.\nAnd proves it.\n\n### Changed\n- new\n\n## [9.9.8] - 2026-01-01\n\n- old\n' > CHANGELOG.md
-    printf '![Version](https://img.shields.io/badge/version-9.9.9-blue)\n' > README.md
+    printf '![Version](https://img.shields.io/badge/version-%s-blue)\n' "${1:-9.9.9}" > README.md
     echo "<h1>new</h1>" > site/index.html
     git add . && git commit -q -m "9.9.9" && git push -q -u origin release/9.9.9
     git checkout -q main
@@ -263,6 +263,12 @@ out=$(run_deploy 7) && code=0 || code=$?
 if [ "$code" -eq 1 ] && grep -q -E 'no production security-gate record|top CHANGELOG entry' <<<"$out" && ! grep -q 'gh pr merge' "$FAKE_STATE/calls"; then
   ok "a candidate without its own gate record or with a stale changelog never merges"
 else bad "stale changelog (exit $code): $out"; fi
+
+make_repo 9x9x9
+out=$(run_deploy 7 --tag) && code=0 || code=$?
+if [ "$code" -eq 1 ] && grep -q 'README badge is not 9.9.9' <<<"$out" && [ ! -f "$FAKE_STATE/merge" ]; then
+  ok "version badge separators must be literal periods"
+else bad "malformed version badge (exit $code): $out"; fi
 
 # 6. CI failure after the merge: stops before Pages, serving and the tag.
 make_repo; echo '1001 completed failure' > "$FAKE_STATE/ci"
@@ -571,6 +577,44 @@ if [ "$code" -eq 0 ] && ! grep -q 'pr merge' "$FAKE_STATE/calls" && grep -q "res
    && [ -f "$tmp/work/.scratch/readiness/$merged/production.json" ]; then
   ok "a merged pull request resumes at the CI wait without merging again and ends with the tag"
 else bad "resume (exit $code): $out"; fi
+
+# A tag rejected by the remote can be retried without recreating it or merging again.
+make_repo
+printf '#!/usr/bin/env bash\nwhile read -r old new ref; do\n  [[ "$ref" != refs/tags/v9.9.9 ]] || exit 1\ndone\n' > "$tmp/bare/hooks/pre-receive"
+chmod +x "$tmp/bare/hooks/pre-receive"
+out=$(run_deploy 7 --tag) && code=0 || code=$?
+local_tag=$(git -C "$tmp/work" rev-parse --verify refs/tags/v9.9.9)
+if [ "$code" -ne 0 ] && grep -q 'pre-receive hook declined' <<<"$out" \
+   && [ -z "$(git -C "$tmp/bare" tag -l v9.9.9)" ]; then
+  ok "a rejected push leaves the checked annotation available locally"
+else bad "rejected push (exit $code): $out"; fi
+chmod -x "$tmp/bare/hooks/pre-receive"
+python3 -I - "$FAKE_STATE/pr.json" <<'PY'
+import json, sys
+p = sys.argv[1]; d = json.load(open(p)); d["state"] = "MERGED"; json.dump(d, open(p, "w"))
+PY
+: > "$FAKE_STATE/calls"
+out=$(run_deploy 7 --tag) && code=0 || code=$?
+if [ "$code" -eq 0 ] && ! grep -q 'pr merge' "$FAKE_STATE/calls" \
+   && [ "$(git -C "$tmp/bare" rev-parse --verify refs/tags/v9.9.9 2>/dev/null)" = "$local_tag" ]; then
+  ok "tag push retry publishes the original tag object without a second merge"
+else bad "tag push retry (exit $code): $out"; fi
+
+make_repo
+out=$(run_deploy 7) && code=0 || code=$?
+merged=$(cat "$FAKE_STATE/merge")
+git -C "$tmp/work" tag -a v9.9.9 "$merged" -m 'Different annotation'
+local_tag=$(git -C "$tmp/work" rev-parse --verify refs/tags/v9.9.9)
+python3 -I - "$FAKE_STATE/pr.json" <<'PY'
+import json, sys
+p = sys.argv[1]; d = json.load(open(p)); d["state"] = "MERGED"; json.dump(d, open(p, "w"))
+PY
+out=$(run_deploy 7 --tag) && code=0 || code=$?
+if [ "$code" -eq 1 ] && grep -q 'local tag v9.9.9 does not match' <<<"$out" \
+   && [ "$(git -C "$tmp/work" rev-parse --verify refs/tags/v9.9.9)" = "$local_tag" ] \
+   && [ -z "$(git -C "$tmp/bare" tag -l v9.9.9)" ]; then
+  ok "a conflicting annotation is preserved locally and never pushed"
+else bad "conflicting local tag (exit $code): $out"; fi
 
 # 31. A newest same-tree record that blocks AND has a repeated key still blocks: an older approval never substitutes.
 make_repo; python3 -I - "$tmp/work/.scratch/readiness" "$(cat "$FAKE_STATE/head")" "$soon" <<'PY'

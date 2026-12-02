@@ -74,11 +74,16 @@ def plan_install(
     profile_name: str,
     target: Path | None = None,
     extra_excludes: set[str] | None = None,
+    replace_symlinks: bool = False,
 ) -> dict:
     root = root.resolve()
     excludes = set(extra_excludes or set())
     raw_dirs = resolve_profile_entries(root, spec, profile_name)
-    candidate_names = {d.name for d in raw_dirs} | _usable_installed_names(target)
+    candidate_names = _usable_installed_names(target)
+    for source in raw_dirs:
+        dest = target / source.name if target is not None else None
+        if dest is None or (replace_symlinks if dest.is_symlink() else not dest.exists()):
+            candidate_names.add(source.name)
     rules = spec.get("exclude_when_present", {})
 
     selected: list[dict] = []
@@ -132,7 +137,11 @@ def apply_plan(plan: dict, target: Path, replace_symlinks: bool = False) -> tupl
         dest = target / item["name"]
         src = Path(item["abs_source"])
         if dest.is_symlink():
-            if dest.resolve() == src.resolve():
+            try:
+                resolved = dest.resolve(strict=True)
+            except (OSError, RuntimeError):
+                resolved = None
+            if resolved == src:
                 unchanged.append(item["name"])
                 continue
             if replace_symlinks:
@@ -141,7 +150,7 @@ def apply_plan(plan: dict, target: Path, replace_symlinks: bool = False) -> tupl
                 linked.append(item["name"])
             else:
                 conflicts.append(
-                    f"{dest}: existing symlink points to {dest.resolve()} (use --replace-symlinks to retarget)"
+                    f"{dest}: existing symlink points to {dest.readlink()} (use --replace-symlinks to retarget)"
                 )
         elif dest.exists():
             conflicts.append(f"{dest}: existing non-symlink file/directory refused (local edits protected)")
@@ -195,7 +204,10 @@ def main() -> int:
     if not args.profile:
         parser.error("provide --list-profiles or --profile NAME")
 
-    plan = plan_install(args.root, spec, args.profile, target=args.target, extra_excludes=set(args.exclude))
+    plan = plan_install(
+        args.root, spec, args.profile, target=args.target,
+        extra_excludes=set(args.exclude), replace_symlinks=args.replace_symlinks,
+    )
     if args.apply:
         if args.target is None:
             parser.error("--apply requires --target DIR")

@@ -21,6 +21,7 @@
      a fixed Git target.
    - Fallback: a fresh read-only reviewer on the diff.
    - On risky work with no independent reviewer, mark the gate `BLOCKED`.
-6. **Verify.** `mneves-verify` in a fresh context, run again after each fix until it passes.
+6. **Verify.** Use `mneves-verify` in a fresh context. Allow one correction and one full recheck;
+   report its final `FAIL` or `BLOCKED` without restarting the loop.
    Fallback: run the full checks yourself and say that independent verification did not run. On
    risky work the gate stays `BLOCKED`.

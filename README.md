@@ -1,6 +1,6 @@
 # Skills
 
-![Version](https://img.shields.io/badge/version-2.2.2-blue)
+![Version](https://img.shields.io/badge/version-2.2.3-blue)
 ![License](https://img.shields.io/badge/license-Apache--2.0%20%2B%20MIT-green)
 ![CI](https://github.com/mneves75/skills/actions/workflows/ci.yml/badge.svg)
 ![Claude Code](https://img.shields.io/badge/Claude%20Code-compatible-purple)
@@ -62,8 +62,8 @@ Third-party skill packs vendored with their upstream names and licenses. They si
 |---|---|---|
 | [pstack](collections/pstack/) | 43 engineering workflow skills from Lauren Tan's pstack, via the pstack-claude port and pinned to the official upstream: `poteto-mode`, `architect`, `interrogate`, `swarm`, `reframe`, `how`, `why` and more | `npx skills@latest add https://github.com/mneves75/skills/tree/main/collections/pstack/skills` |
 
-Its README lists the deviations from upstream and the name collisions with Matt Pocock's
-skills (`tdd`, `teach`).
+The collection README lists upstream deviations, name collisions with Matt Pocock's skills
+(`tdd`, `teach`), and sibling dependencies for individual installs.
 
 ## Install
 

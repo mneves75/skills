@@ -579,12 +579,19 @@ say "Tag $tag"
 message="$target release $tag ($short); $(gate_verdict "$commit" "$target")"
 echo "message: $message"
 tag_failed=0
-if git -C "$root" tag -a "$tag" "$commit" -m "$message" && git -C "$root" push --quiet origin "refs/tags/$tag"; then
-  echo "pushed $tag"
-else
-  echo "release: $tag is live and passed its checks, but the tag was not pushed. Finish by hand:" >&2
-  echo "  git tag -a $tag $commit -m '$message'; git push origin refs/tags/$tag" >&2
+tag_ref="refs/tags/$tag"
+if ! git -C "$root" tag -a "$tag" "$commit" -m "$message"; then
+  echo "release: $tag is live, but creating its annotation failed and no tag was pushed. Inspect the local tag before continuing." >&2
   tag_failed=1
+elif ! tag_object=$(git -C "$root" rev-parse --verify "$tag_ref^{tag}"); then
+  echo "release: $tag is live, but the local annotation could not be verified and no tag was pushed." >&2
+  tag_failed=1
+elif ! git -C "$root" push --quiet origin "$tag_object:$tag_ref"; then
+  echo "release: $tag is live and the local tag was kept. Retry the push of that annotation:" >&2
+  echo "  git push origin $tag_object:$tag_ref" >&2
+  tag_failed=1
+else
+  echo "pushed $tag"
 fi
 
 # ---- Evidence ----

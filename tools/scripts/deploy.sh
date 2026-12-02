@@ -29,7 +29,7 @@
 # 5. Writes the reuse records for the merge commit, preserving the original audit's `reused_from`
 #    (or source commit on first transfer). Same-commit rewrites keep the field's existing form.
 #    Prints the annotated tag message in the house format. With --tag it creates and pushes
-#    `vX.Y.Z` on the merge commit.
+#    `vX.Y.Z` on the merge commit, reusing a matching local annotation after a failed push.
 # --dry-run stops after step 2 and prints the plan and the tag message it would write; it changes nothing.
 #
 # Exit 1 names the first failed check; nothing after it runs. Exit 2 is a usage error.
@@ -374,7 +374,7 @@ security=$(select_record security-gate) || fail "$security (run the mneves-secur
 readiness=$(select_record readiness) || fail "$readiness"
 sec_verdict=$(jget "$security" verdict); sec_accept=$(jget "$security" independent_acceptance)
 ready_verdict=$(jget "$readiness" verdict); ready_open=$(jget "$readiness" open_blockers)
-gated_commit=$(jget "$security" commit)
+gated_commit=$head
 sec_waivers=$(jget "$security" waivers); ready_waivers=$(jget "$readiness" waivers)
 # The Readiness line names only the waivers the readiness gate adds; the security ids it imports are on the Security line.
 # Computed in Python so that an id is never word-split or glob-expanded by the shell.
@@ -414,9 +414,13 @@ version=$(tr -d '[:space:]' < "$scratch/VERSION")
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "VERSION at $version_commit is '$version'"
 top_entry=$(grep -m1 -E '^## \[[0-9]+\.[0-9]+\.[0-9]+\]' "$scratch/CHANGELOG.md" || true)
 [[ $top_entry == "## [$version]"* ]] || fail "top CHANGELOG entry '$top_entry' is not $version"
-grep -q "badge/version-$version-" "$scratch/README.md" || fail "README badge is not $version"
-tags=$(git ls-remote --tags origin "refs/tags/v$version")
+grep -Fq "badge/version-$version-" "$scratch/README.md" || fail "README badge is not $version"
+tag_ref="refs/tags/v$version"
+tags=$(git ls-remote --tags origin "$tag_ref")
 [ -z "$tags" ] || fail "tag v$version already exists on origin"
+if [ "$resume" -eq 0 ] && [ "$make_tag" -eq 1 ] && git show-ref --verify --quiet "$tag_ref"; then
+  fail "local tag v$version already exists; resolve it before merging PR #$pr"
+fi
 summary=$(awk -v h="$top_entry" '$0==h{f=1; next} f && /^## /{exit} f && NF{print} f && !NF && n{exit} f && NF{n=1}' "$scratch/CHANGELOG.md")
 # The tag message's verdict lines are the only lines of their shape: a summary line that looks like one
 # would read as a verdict to a rollback reader, so it is refused rather than copied.
@@ -526,8 +530,16 @@ say "records: $records/security-gate/$merge and $records/readiness/$merge"
 message_file="$scratch/tag-message.txt"
 tag_message "$merge" "$ci_run" "$pages_run" > "$message_file"
 if [ "$make_tag" -eq 1 ]; then
-  git tag -a "v$version" "$merge" -F "$message_file"
-  git push -q origin "refs/tags/v$version"
+  if git show-ref --verify --quiet "$tag_ref"; then
+    existing=$(git for-each-ref --format='%(objectname)%0a%(*objectname)%0a%(contents:subject)%0a%0a%(contents:body)' "$tag_ref")
+    expected=$(printf '%s\n' "$merge"; cat "$message_file")
+    [ "${existing#*$'\n'}" = "$expected" ] || fail "local tag v$version does not match the checked commit and annotation; it was kept"
+    tag_object=${existing%%$'\n'*}
+  else
+    git tag -a --cleanup=verbatim "v$version" "$merge" -F "$message_file"
+    tag_object=$(git rev-parse --verify "$tag_ref^{tag}")
+  fi
+  git push -q origin "$tag_object:$tag_ref" || fail "tag v$version was kept locally; rerun with --tag to retry the push"
   say "tagged: v$version on $merge (pushed)"
 else
   cp "$message_file" "$records/security-gate/$merge/tag-message.txt"

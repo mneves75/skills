@@ -50,6 +50,14 @@ python3 skills/tools/scripts/install-skills.py --profile full-deduped --target ~
 The manual install table in the [root README](../../README.md#manual-git-clone) lists the
 skills directory for each agent.
 
+For an individual install, check the skill's links to sibling folders and install those skills
+alongside it. For example, `arena` reads platform mappings from `poteto-mode`. The full collection
+and the clone-based profiles keep those sibling paths available.
+
+The profile installer preserves local directories and reports conflicts. If it cannot install
+`babysit-pr` and the local copy has no `SKILL.md`, `full-deduped` keeps `babysit` available. Pass
+`--replace-symlinks` to repair or retarget existing symlinks.
+
 ## Support by agent
 
 These are the skills alone. The pstack-claude plugin also ships plugin agents

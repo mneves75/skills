@@ -93,6 +93,10 @@ own gate. Close a release without a second one:
    and `Deployed:`. A rollback to a tag skips
    a new audit only when the tag message records the verdict.
 
+   If Git rejects the tag push after the script creates its local annotation, rerun with `--tag`.
+   It reuses the local object if its target and annotation match the current checks. A conflicting
+   local tag is preserved for inspection.
+
    Reuse records keep the original audit commit in `reused_from`: on a transfer to another
    identical-tree commit, an existing nonempty origin survives; otherwise the source record's
    commit establishes it. Repeated MERGED/tag resumes preserve that root, even when the selected

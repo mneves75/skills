@@ -125,6 +125,35 @@ class InstallSkillsTest(unittest.TestCase):
             self.assertIn("CONFLICT", p_conflict.stdout)
             self.assertEqual((target / "babysit-pr" / "local.txt").read_text(encoding="utf-8"), "keep me")
 
+    def test_unusable_local_replacement_keeps_pstack_fallback(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp)
+            local = target / "babysit-pr"
+            local.mkdir()
+            (local / "notes.txt").write_text("keep me", encoding="utf-8")
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), "--profile", "full-deduped", "--target", tmp, "--apply", "--json"],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn("babysit", json.loads(result.stdout)["applied"]["linked"])
+            self.assertTrue((target / "babysit" / "SKILL.md").is_file())
+            self.assertEqual((local / "notes.txt").read_text(encoding="utf-8"), "keep me")
+
+    def test_looping_symlink_conflicts_until_replacement_is_requested(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp) / "babysit-pr"
+            dest.symlink_to(dest.name)
+            cmd = [sys.executable, str(SCRIPT), "--profile", "pr-ops", "--target", tmp, "--apply", "--json"]
+            result = subprocess.run(cmd, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertTrue(json.loads(result.stdout)["applied"]["conflicts"])
+            self.assertEqual(dest.readlink(), Path(dest.name))
+
+            result = subprocess.run([*cmd, "--replace-symlinks"], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(dest.resolve(), ROOT / "skills/babysit-pr")
+
 
 if __name__ == "__main__":
     unittest.main()
