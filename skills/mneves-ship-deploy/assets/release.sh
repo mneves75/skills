@@ -171,9 +171,11 @@ print(" ".join(ids))
 # is stated, never refused: the gate is a release rule, not a guard of this script.
 gate_verdict() {
   local unit_root="$root" record fields verdict="" ids="" blockers="" cur part
+  local -a unit_parts=()
   [ "$UNIT" = "." ] || unit_root="$root/$UNIT"
+  IFS=/ read -r -a unit_parts <<< "$UNIT"
   cur="$root"
-  for part in ${UNIT//\// } .scratch security-gate "$1" "$2.json"; do
+  for part in "${unit_parts[@]}" .scratch security-gate "$1" "$2.json"; do
     [ "$part" = "." ] && continue
     [ -n "$part" ] || continue
     cur="$cur/$part"

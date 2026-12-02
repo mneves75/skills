@@ -53,11 +53,14 @@ paths and proof commands. Preserve the user's chosen mode and already-granted au
 ## Clipboard
 
 Write the prompt to a private temporary file, then copy from it; never pass prompt text through
-inline shell quoting, since it may contain backticks, `$`, or quotes:
+inline shell quoting, since it may contain backticks, `$`, or quotes. If your file tool and shell
+run in separate calls, remove `"$f"` in the copy step (and immediately if you abort before copying);
+if you can write and copy in one shell process, register `trap 'rm -f "$f"' EXIT` right after
+`mktemp`:
 
 ```sh
-f="$(mktemp)"                              # step 1: create private temp file; write prompt into "$f" with your file tool
-trap 'rm -f "$f"' EXIT; pbcopy < "$f"      # step 2: macOS; elsewhere wl-copy, xclip -selection clipboard, or clip.exe
+f="$(mktemp)"                              # create private temp file; write prompt into "$f" with your file tool
+trap 'rm -f "$f"' EXIT; pbcopy < "$f"      # macOS; elsewhere wl-copy, xclip -selection clipboard, or clip.exe
 ```
 
 Without a clipboard tool, print the prompt and say the copy was unavailable.
