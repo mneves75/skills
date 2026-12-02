@@ -463,7 +463,7 @@ THINKING_LEVELS_BY_ENGINE = {
     "amp": set(AMP_THINKING_VALUES),
     "codex": {"none", "minimal", "low", "medium", "high", "xhigh", "max"},
     "claude": {"low", "medium", "high", "xhigh", "max"},
-    "pi": {"off", "minimal", "low", "medium", "high", "xhigh"},
+    "pi": {"off", "minimal", "low", "medium", "high", "xhigh", "max"},
     "kimi": {"off", "on"},
     "agy": {"low", "medium", "high", "xhigh", "max"},
 }
@@ -599,11 +599,12 @@ def run(
             ))
             for _ in range(2)
         ] if capture_dir is not None else []
+        stdin_arg = stdin if stdin is not None else (subprocess.DEVNULL if input_text is None else None)
         result = subprocess.run(
             args,
             cwd=cwd,
             input=input_text,
-            stdin=stdin,
+            stdin=stdin_arg,
             text=True,
             encoding=SUBPROCESS_TEXT_ENCODING,
             errors=text_errors,
@@ -1702,7 +1703,7 @@ def run_with_heartbeat(
         proc = subprocess.Popen(
             args,
             cwd=cwd,
-            stdin=subprocess.PIPE if input_text is not None else None,
+            stdin=subprocess.PIPE if input_text is not None else subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
@@ -1761,7 +1762,7 @@ def run_with_stream(
         proc = subprocess.Popen(
             args,
             cwd=cwd,
-            stdin=subprocess.PIPE if input_text is not None else None,
+            stdin=subprocess.PIPE if input_text is not None else subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
@@ -3287,6 +3288,8 @@ def source_tree_snapshot(
             rel,
             source_tree_snapshot(repo / rel, progress, trust_root=trust_root)
             if index_modes.get(rel) == "160000"
+            and not (repo / rel).is_symlink()
+            and (repo / rel).is_dir()
             and (repo / rel / ".git").exists()
             else source_file_fingerprint(repo / rel, progress),
         ))
@@ -4825,7 +4828,9 @@ def claude_review_isolation_flags() -> list[str]:
 
 def claude_cli_model_selector(model: str) -> str:
     """Translate a canonical review model into Claude's portable selector."""
-    return "fable" if model == "claude-fable-5" else model
+    if claude_model_base(model) == "claude-fable-5":
+        return re.sub(r"^claude-fable-5", "fable", model.strip(), count=1, flags=re.IGNORECASE)
+    return model
 
 
 def claude_model_base(model: str) -> str:
@@ -8055,7 +8060,7 @@ def dry_run_preflight(
         print("inputs: OK", flush=True)
     except (SystemExit, Exception) as exc:
         ok = inputs_ok = False
-        print(f"inputs: FAILED ({exc})", flush=True)
+        print(f"inputs: FAILED ({display_escape(exc, 4000, multiline=True)})", flush=True)
 
     captured = CapturedBundle("", set())
     bundle_ok = True
@@ -8067,7 +8072,7 @@ def dry_run_preflight(
         print("bundle: constructible", flush=True)
     except (SystemExit, Exception) as exc:
         ok = bundle_ok = False
-        print(f"bundle: FAILED ({exc})", flush=True)
+        print(f"bundle: FAILED ({display_escape(exc, 4000, multiline=True)})", flush=True)
 
     # Use the real prompt builder: individually valid inputs may exceed a
     # pass's capacity once combined with intact instructions/source context.
@@ -8092,10 +8097,10 @@ def dry_run_preflight(
             print("prompt: OK", flush=True)
         except SystemExit as exc:
             ok = False
-            print(f"prompt: FAILED ({exc.code})")
+            print(f"prompt: FAILED ({display_escape(exc.code, 4000, multiline=True)})")
         except Exception as exc:
             ok = False
-            print(f"prompt: FAILED ({exc})")
+            print(f"prompt: FAILED ({display_escape(exc, 4000, multiline=True)})")
     else:
         print("prompt: SKIPPED (bundle or inputs failed above)")
 
@@ -8376,7 +8381,7 @@ def main_impl() -> int:
         target, target_ref = choose_target(repo, args.mode, args.base)
         branch = current_branch(repo)
     print(f"autoreview target: {target}", flush=True)
-    print(f"branch: {branch}", flush=True)
+    print(f"branch: {display_escape(branch, 500)}", flush=True)
     reviewer = reviewers[0]
     print(f"engine: {reviewer.engine}", flush=True)
     if reviewer.model:
@@ -8396,7 +8401,7 @@ def main_impl() -> int:
     print(f"web_search: {'on' if args.web_search else 'off'}", flush=True)
     display_ref = args.commit if target == "commit" else target_ref
     if display_ref:
-        print(f"ref: {display_ref}", flush=True)
+        print(f"ref: {display_escape(display_ref, 500)}", flush=True)
     if args.dry_run:
         return dry_run_preflight(args, reviewers, repo, target, target_ref)
 

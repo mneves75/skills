@@ -190,7 +190,7 @@ claims NOT TESTED. A fallback never replaces a security audit.
 ## Importing a `mneves-security` report
 
 When the security gate recorded a verdict for the same commit and target
-(`.scratch/security-gate/<commit>/<target>.json`, written by the separately installed
+(`<unit>/.scratch/security-gate/<commit>/<target>.json`, written by the separately installed
 `mneves-security` skill), import that record first. Its launch-control IDs are these rows,
 one to one, and each row takes the status its report gives. A security `block` keeps this
 gate's verdict `not-ready` for that target: each listed security blocker counts as an open

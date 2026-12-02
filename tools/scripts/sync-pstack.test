@@ -158,6 +158,8 @@ skill "$official/pstack/skills" alpha "" "upstream alpha changed"
 off2=$(commit_all "$official" "upstream change")
 d=$(case_dest drift); sources "$port1" "$off2" > "$d/sources.json"
 check "a port pin behind the official commit is refused" 'refuses drift "$port" "$official" "$d" "is behind official"'
+d=$(case_dest drift-literal); sources "$port1" "$off2" > "$d/sources.json"
+check "upstream drift is still caught with GIT_LITERAL_PATHSPECS=1" 'GIT_LITERAL_PATHSPECS=1 refuses drift-literal "$port" "$official" "$d" "is behind official"'
 # ...but a change only inside a component's own exclusions is not drift.
 skill "$official/kit/skills" dropped "" "changed, and the port leaves it out"
 skill "$official/pstack/skills" alpha "" "upstream alpha"
@@ -165,6 +167,24 @@ off3=$(commit_all "$official" "change only excluded paths")
 d=$(case_dest excluded-drift); sources "$port1" "$off3" > "$d/sources.json"
 bash "$sync" "$port" "$official" "$d" >/dev/null
 check "a change only in a component's exclusions is not drift" 'grep -qx "official-commit: $off3" "$d/UPSTREAM"'
+
+# Provenance: an empty or wildcard exclude entry must never mask upstream drift.
+p=$(case_port empty-exclude); python3 -c '
+import json, pathlib, sys
+f = pathlib.Path(sys.argv[1])
+d = json.loads(f.read_text())
+d["components"]["kit"]["exclude"] = [""]
+f.write_text(json.dumps(d))
+' "$p/tools/upstream.json"; d=$(with_port empty-exclude "$p")
+check "an empty exclude pathspec in a port pin is refused" 'refuses empty-exclude "$p" "$official" "$d" "forbidden pathspec"'
+p=$(case_port glob-exclude); python3 -c '
+import json, pathlib, sys
+f = pathlib.Path(sys.argv[1])
+d = json.loads(f.read_text())
+d["components"]["kit"]["exclude"] = ["*"]
+f.write_text(json.dumps(d))
+' "$p/tools/upstream.json"; d=$(with_port glob-exclude "$p")
+check "a wildcard exclude pathspec in a port pin is refused" 'refuses glob-exclude "$p" "$official" "$d" "forbidden pathspec"'
 
 # A credential in the port's own pin file is not echoed either.
 p=$(case_port creds-pin); sed -i.bak 's#"https://github.com/example/plugins.git"#"https://user:s3cret@github.com/example/plugins.git"#' "$p/tools/upstream.json" && rm "$p/tools/upstream.json.bak"; d=$(with_port creds-pin "$p")

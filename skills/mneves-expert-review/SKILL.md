@@ -45,7 +45,7 @@ Read the draft — or the request, if no draft exists yet — fully before start
    when absent, use an equivalent fresh read-only verifier. Report missing required capability
    as blocked. Fold verified findings back into the solution.
 
-   For code, challenge the weakest assumption adversarially and use installed `cccc` on
+   For drafts that touch or propose code, challenge the weakest assumption adversarially and use installed `cccc` on
    supported changed source as a comprehension signal. The separately installed `autoreview`
    skill owns detailed complexity guidance. Without it, preserve target config, run
    `cccc --no-cache --min 0` on focused source, record version/status/diagnostics, and reconcile

@@ -7,6 +7,59 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.2.3] - 2026-12-02
+
+### Security
+- **mneves-ship-deploy (`assets/release.sh`):** `check_pin()` now parses `package.json` with
+  `python3 -I` and allowlists `packageManager` to `npm`, `pnpm`, `yarn`, or `bun` with a valid
+  semver pin before invoking `--version`, preventing arbitrary executable invocation during
+  `--check`.
+- **babysit-pr (`scripts/pr-wait`):** `required_checks()` now percent-encodes the PR base branch
+  with `urllib.parse.quote(base, safe="")` so slash- or hash-named protected branches no longer
+  hit HTTP 404 and silently drop required checks; `Watcher.say()`, `fail()`, and `log()` strip
+  C0/DEL/C1 control characters centrally at every stdout/stderr boundary.
+- **Collection sync (`tools/scripts/sync-pstack.py`):** `check_provenance()` validates
+  `upstreamPath` and every `exclude` entry as strict relative paths without wildcards or pathspec
+  magic, checks that `upstreamPath` exists at `official["commit"]`, and uses `:(literal)` /
+  `:(exclude,literal)` pathspecs so an empty or wildcard exclude cannot mask upstream drift.
+- **mneves-ship-deploy (`scripts/release-contract-check.py`):** `probe()` and `Repo._read()` use
+  `os.lstat()`, repository-root containment checks, and `O_NOFOLLOW` + `fstat()` so symlinks
+  pointing outside the repository are refused as non-regular files.
+- **mneves-render (`scripts/check_ast.py`):** `check_destination()` rejects leading/trailing
+  whitespace (raw or percent-decoded), `\\` prefixes, and scheme-less destinations with a netloc,
+  closing the leading-space / `%20//` network-relative URL bypass.
+- **mneves-fable-orchestrator (`tools/codex-lane`):** sanitizes C0/DEL/C1 terminal control
+  sequences before printing `$LAST` on `start`, `next`, `fork`, and `last`, and confines
+  `cmd_last` to regular non-symlink files inside `LANE_DIR`.
+- **autoreview (`scripts/autoreview`):** wraps printed `branch`, `ref`, and `dry_run_preflight`
+  failure messages with `display_escape()`, and guards `source_tree_snapshot()` against following
+  symlinks at `160000` gitlink paths.
+
+### Fixed
+- **autoreview:** isolated subprocesses (`run`, `run_with_heartbeat`, `run_with_stream`) now bind
+  `stdin=subprocess.DEVNULL` when `input_text is None` instead of inheriting caller stdin (fixes
+  hangs on `--engine kimi`), `THINKING_LEVELS_BY_ENGINE["pi"]` accepts `"max"`,
+  `claude_cli_model_selector()` preserves context suffixes such as `claude-fable-5[1m]`,
+  `test-review-harness.{py,ps1}` includes `agy`, and `references/engine-selection.md` removes
+  hardcoded CLI/model pins outside the Defaults block.
+- **mneves-ship-deploy:** `gate_verdict()` scopes `.scratch/security-gate/` to `$UNIT`, refuses
+  symlinks, and requires empty waivers for `PASS`; `version_at()` parses `package.json` via JSON
+  and validates `X.Y.Z` on staging; `release.json` escapes every string field; `key_line()` fixes
+  single-line JSONC `env` lookups.
+- **mneves-motion-film:** `check_sync.py` uses exact `fractions.Fraction` modulo for beat-grid
+  checks and validates cue kinds even without `--sfx`; `contact.py` adds `--count` and `build.py`
+  uses `--count 15` (and documents `thumbs-01.png`); `check_facts.py` rejects empty/non-string
+  copy text; `capture.py` is executable (`0755`).
+- **mneves-teach-back-srs:** `add_card()` checks `--session-id` before insert and raises a clean
+  `SrsError` instead of an unhandled `sqlite3.IntegrityError` traceback; `README.md` quotes
+  `"$SCRIPT"`.
+- **Skill docs & HOWTO:** fixed `mneves-fable-orchestrator/references/codex-dispatch.md`
+  (`--no-checkout` / `--dataset` / `--prompt-file` guidance and `-c core.fsmonitor=false`) and
+  `README.md` (`economy executor`), `babysit-pr` `DIRTY` wording, `mneves-handoff` fallback and
+  temp-file `trap`, `mneves-expert-review` wording, `mneves-production-readiness` (`<unit>/` path
+  and waiver note placement), `mneves-security/references/sources.md`, and `HOWTO.md` `Procedure`
+  links.
+
 ## [2.2.2] - 2026-11-28
 
 ### Fixed

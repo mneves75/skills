@@ -173,14 +173,33 @@ class Unreadable(Exception):
     """An input a check depends on that exists but cannot be read; the message names the path and why."""
 
 
-def probe(path: Path) -> tuple[str, str]:
-    """('missing' | 'file' | 'dir' | 'other' | 'error', detail), without raising and without opening anything."""
+def probe(path: Path, root: Path | None = None) -> tuple[str, str]:
+    """('missing' | 'file' | 'dir' | 'other' | 'error', detail), without raising, opening, or following symlinks."""
+    if root is not None:
+        try:
+            rel = path.relative_to(root)
+        except ValueError:
+            rel = None
+        if rel is not None:
+            cur = root
+            for part in rel.parts[:-1]:
+                cur = cur / part
+                try:
+                    pmode = os.lstat(cur).st_mode
+                except (FileNotFoundError, NotADirectoryError):
+                    return "missing", ""
+                except OSError as error:
+                    return "error", error.strerror or type(error).__name__
+                if stat.S_ISLNK(pmode):
+                    return "other", "symlink"
     try:
-        mode = os.stat(path).st_mode
+        mode = os.lstat(path).st_mode
     except (FileNotFoundError, NotADirectoryError):
         return "missing", ""
     except OSError as error:
         return "error", error.strerror or type(error).__name__
+    if stat.S_ISLNK(mode):
+        return "other", "symlink"
     if stat.S_ISREG(mode):
         return "file", ""
     if stat.S_ISDIR(mode):
@@ -191,6 +210,7 @@ def probe(path: Path) -> tuple[str, str]:
 class Repo:
     def __init__(self, root: Path) -> None:
         self.root = root
+        self._real_root = root.resolve()
         self._text: dict[Path, str | None] = {}
         self._why: dict[Path, str] = {}
         self._walk: list[Path] | None = None
@@ -210,20 +230,33 @@ class Repo:
         return self._text[path]
 
     def _read(self, path: Path) -> str | None:
-        kind, detail = probe(path)
+        kind, detail = probe(path, self.root)
         if kind == "missing":
             return None
         if kind == "error":
             self._why[path] = f"cannot read ({detail})"
             return None
         if kind != "file":
-            self._why[path] = "not a regular file"  # a FIFO, socket or device is never opened
+            self._why[path] = "not a regular file"  # symlinks, FIFOs, sockets and devices are never opened
             return None
         try:
-            if os.stat(path).st_size > MAX_FILE_BYTES:
-                self._why[path] = "too large to read"
+            if not path.parent.resolve().is_relative_to(self._real_root):
+                self._why[path] = "not a regular file"
                 return None
-            with open(path, encoding="utf-8-sig", errors="replace") as handle:
+            flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+            fd = os.open(path, flags)
+            try:
+                st = os.fstat(fd)
+                if not stat.S_ISREG(st.st_mode):
+                    self._why[path] = "not a regular file"
+                    return None
+                if st.st_size > MAX_FILE_BYTES:
+                    self._why[path] = "too large to read"
+                    return None
+            except BaseException:
+                os.close(fd)
+                raise
+            with os.fdopen(fd, encoding="utf-8-sig", errors="replace") as handle:
                 return handle.read()
         except OSError as error:
             self._why[path] = f"cannot read ({error.strerror or type(error).__name__})"
@@ -918,8 +951,8 @@ def key_line(config: WranglerConfig, key: str, env: str | None = None) -> int | 
         return line_of(text, rf'"{re.escape(key)}"\s*:', 0, (env_start - 1) if env_start else None)
     if env_start is None:
         return None
-    own = line_of(text, rf'"{re.escape(env)}"\s*:', env_start)
-    return line_of(text, rf'"{re.escape(key)}"\s*:', own) if own else None
+    own = line_of(text, rf'"{re.escape(env)}"\s*:', env_start - 1)
+    return line_of(text, rf'"{re.escape(key)}"\s*:', own - 1) if own else None
 
 
 def env_line(config: WranglerConfig, name: str | None = None) -> int | None:
@@ -1132,7 +1165,7 @@ def workers_dev_origin(repo: Repo, unit: Path) -> Result:
 def guardrail_local(repo: Repo) -> Result:
     problems = []
     for rel in (".githooks/pre-commit", ".husky/pre-commit"):
-        kind, detail = probe(repo.root / rel)
+        kind, detail = probe(repo.root / rel, repo.root)
         if kind == "file":
             return Result("guardrail.local", PASS, f"{rel} exists")
         if kind == "other":
@@ -1146,10 +1179,12 @@ def guardrail_local(repo: Repo) -> Result:
 
 def guardrail_ci(repo: Repo) -> Result:
     workflows = repo.root / ".github" / "workflows"
-    kind, detail = probe(workflows)
+    kind, detail = probe(workflows, repo.root)
     problem = ""
     if kind == "error":
         problem = f".github/workflows: cannot read ({detail})"
+    elif kind == "other":
+        problem = ".github/workflows: not a regular file"
     elif kind == "dir":
         try:
             found = sorted(n for n in os.listdir(workflows) if re.fullmatch(r".+\.ya?ml", n))
@@ -1159,7 +1194,7 @@ def guardrail_ci(repo: Repo) -> Result:
         if found:
             return Result("guardrail.ci", WARN, f".github/workflows/{found[0]} present ({len(found)} workflow file(s)), not proven to run")
     for rel in (".gitlab-ci.yml", ".circleci/config.yml"):
-        kind, detail = probe(repo.root / rel)
+        kind, detail = probe(repo.root / rel, repo.root)
         if kind == "file":
             return Result("guardrail.ci", WARN, f"{rel} present, not proven to run")
         if kind == "error" and not problem:

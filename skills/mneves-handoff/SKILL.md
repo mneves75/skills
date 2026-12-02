@@ -40,7 +40,9 @@ paths and proof commands. Preserve the user's chosen mode and already-granted au
 - Tell the agent to re-check live repository, issue, and CI state where it matters.
 - Tell the agent that claims of done, tested or fixed in the handoff are leads to check, not
   proof. When the receiver is to finish the work rather than discuss it, the sibling `takeover`
-  skill (when installed) owns that side, including the original contributors' credit.
+  skill (when installed) owns that side, including the original contributors' credit; if absent,
+  explicitly instruct the receiver to verify every claim against live repository and CI state and
+  preserve original attribution.
 - Tell the agent not to push, merge, close or label issues and PRs, or post public comments
   unless the handoff explicitly asks for it.
 - No invented facts; state as checked only what you checked. No brain dump: enough to orient.
@@ -51,12 +53,14 @@ paths and proof commands. Preserve the user's chosen mode and already-granted au
 ## Clipboard
 
 Write the prompt to a private temporary file, then copy from it; never pass prompt text through
-inline shell quoting, since it may contain backticks, `$`, or quotes:
+inline shell quoting, since it may contain backticks, `$`, or quotes. If your file tool and shell
+run in separate calls, remove `"$f"` in the copy step (and immediately if you abort before copying);
+if you can write and copy in one shell process, register `trap 'rm -f "$f"' EXIT` right after
+`mktemp`:
 
 ```sh
-f="$(mktemp)"   # write the prompt into "$f" with your file tool, then:
-pbcopy < "$f"   # macOS; elsewhere wl-copy, xclip -selection clipboard, or clip.exe
-rm -f "$f"
+f="$(mktemp)"                              # create private temp file; write prompt into "$f" with your file tool
+trap 'rm -f "$f"' EXIT; pbcopy < "$f"      # macOS; elsewhere wl-copy, xclip -selection clipboard, or clip.exe
 ```
 
 Without a clipboard tool, print the prompt and say the copy was unavailable.

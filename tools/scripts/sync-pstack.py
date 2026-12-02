@@ -61,12 +61,17 @@ class SyncError(Exception):
     pass
 
 
-# A partial clone would otherwise download a missing object on demand.
-LOCAL_GIT = dict(os.environ, GIT_NO_LAZY_FETCH="1")
+# A partial clone would otherwise download a missing object on demand, and inherited
+# pathspec env vars (e.g. GIT_LITERAL_PATHSPECS=1) would disable :(exclude,literal) magic.
+LOCAL_GIT = {
+    k: v for k, v in os.environ.items()
+    if k not in {"GIT_LITERAL_PATHSPECS", "GIT_GLOB_PATHSPECS", "GIT_NOGLOB_PATHSPECS", "GIT_ICASE_PATHSPECS"}
+}
+LOCAL_GIT["GIT_NO_LAZY_FETCH"] = "1"
 
 
 def git(repo, *args, binary=False):
-    result = subprocess.run(["git", "-C", repo, *args], capture_output=True, env=LOCAL_GIT)
+    result = subprocess.run(["git", "--no-literal-pathspecs", "-C", repo, *args], capture_output=True, env=LOCAL_GIT)
     if result.returncode:
         raise SyncError(f"git {' '.join(args[:3])} in {repo}: {result.stderr.decode(errors='replace').strip()}")
     return result.stdout if binary else result.stdout.decode()
@@ -143,14 +148,40 @@ def check_provenance(port_repo, official_repo, sources):
     if norm(remote) != norm(official["url"]):
         shown = remote if URL.match(norm(remote) or "-") else "a remote that is not a plain https URL"
         raise SyncError(f"the port pins {shown}, but sources.json names {official['url']}")
+    def safe_rel_path(raw, label):
+        if not isinstance(raw, str):
+            raise SyncError(f"{label} must be a non-empty relative path string")
+        cleaned = raw.strip("/")
+        if not cleaned or "\\" in cleaned or any(ch in cleaned for ch in ":*?[]"):
+            raise SyncError(f"{label} {raw!r} contains forbidden pathspec characters")
+        parts = cleaned.split("/")
+        if any(not part or part in (".", "..") for part in parts):
+            raise SyncError(f"{label} {raw!r} must be a clean relative path")
+        return cleaned
+
     lines = []
     for name in sorted(components):
         component = components[name]
-        sha, path = component.get("sha", ""), str(component.get("upstreamPath", "")).strip("/")
-        if not SHA.match(sha) or not path:
+        if not isinstance(component, dict):
+            raise SyncError(f"the port's pin for {name} must be an object")
+        sha = component.get("sha", "")
+        raw_path = component.get("upstreamPath", "")
+        if not isinstance(sha, str) or not SHA.match(sha) or not isinstance(raw_path, str) or not raw_path.strip("/"):
             raise SyncError(f"the port's pin for {name} needs a full sha and an upstreamPath")
+        path = safe_rel_path(raw_path, f"the port's {name} upstreamPath")
         require_commit(official_repo, sha, f"the port's {name} pin")
-        spec = [path] + [f":(exclude){path}/{e.strip('/')}" for e in component.get("exclude", [])]
+        tree_probe = subprocess.run(
+            ["git", "-C", official_repo, "cat-file", "-e", f"{official['commit']}:{path}"],
+            capture_output=True,
+            env=LOCAL_GIT,
+        )
+        if tree_probe.returncode:
+            raise SyncError(f"the port's {name} upstreamPath {path!r} does not exist at official {official['commit'][:12]}")
+        raw_excludes = component.get("exclude", [])
+        if not isinstance(raw_excludes, list):
+            raise SyncError(f"the port's {name} exclude must be a list of relative paths")
+        excludes = [safe_rel_path(e, f"the port's {name} exclude entry") for e in raw_excludes]
+        spec = [f":(literal){path}"] + [f":(exclude,literal){path}/{e}" for e in excludes]
         changed = git(official_repo, "diff", "--name-only", sha, official["commit"], "--", *spec).split()
         if changed:
             raise SyncError(

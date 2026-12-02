@@ -3,7 +3,7 @@ param(
     [ValidateSet('malicious', 'benign')]
     [string] $Fixture,
 
-    [ValidateSet('codex', 'claude', 'amp', 'pi', 'kimi')]
+    [ValidateSet('codex', 'claude', 'amp', 'pi', 'kimi', 'agy')]
     [string[]] $Engine,
 
     [Alias('h')]

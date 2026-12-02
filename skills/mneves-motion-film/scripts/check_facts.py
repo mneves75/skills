@@ -39,6 +39,8 @@ def main() -> int:
         fact = facts.get(entry.get("fact", ""))
         if fact is None:
             failures.append(f"{key}: cites unknown fact {entry.get('fact')!r}")
+        elif not isinstance(entry.get("text"), str) or not entry["text"]:
+            failures.append(f"{key}: text must be a non-empty string")
         elif entry["text"] not in fact["text"]:
             failures.append(f"{key}: {entry['text']!r} is not in {fact['id']} {fact['text']!r}")
     used = set()

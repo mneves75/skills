@@ -774,6 +774,40 @@ class PrWaitTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
         self.assertIn("missing PR number", proc.stdout)
 
+    def test_slash_and_hash_base_branch_is_url_encoded_for_required_checks(self) -> None:
+        import importlib.machinery
+        import importlib.util
+        loader = importlib.machinery.SourceFileLoader("pr_wait_mod", str(SCRIPT))
+        spec = importlib.util.spec_from_loader(loader.name, loader)
+        assert spec is not None
+        mod = importlib.util.module_from_spec(spec)
+        loader.exec_module(mod)
+        seen_paths: list[str] = []
+
+        def fake_gh_lines(args: list[str]) -> list[str]:
+            seen_paths.append(args[1])
+            if args[1] == "repos/o/r/rules/branches/release%2Fv2":
+                return ['["ci/build", null]']
+            if args[1] == "repos/o/r/rules/branches/release%231":
+                return ['["ci/hash", 42]']
+            raise mod.GhError("HTTP 404", False)
+
+        mod.gh_lines = fake_gh_lines
+        self.assertEqual(mod.required_checks("o/r", "release/v2"), {"ci/build": set()})
+        self.assertEqual(mod.required_checks("o/r", "release#1"), {"ci/hash": {42}})
+        self.assertIn("repos/o/r/branches/release%2Fv2/protection/required_status_checks", seen_paths)
+
+    def test_control_chars_in_base_branch_are_stripped_from_stdout(self) -> None:
+        self.write([check("build", "pending")], checks_exit=8)
+        scenario = json.loads(self.scenario.read_text())
+        scenario["pr"]["baseRefName"] = "main\x9b31mPWN"
+        scenario["pr"]["mergeStateStatus"] = "DIRTY"
+        self.scenario.write_text(json.dumps(scenario))
+        self.seed_state()
+        proc = self.run_wait("7", "--repo", "o/r", "--until", "any-change", "--interval", "5")
+        self.assertNotIn("\x9b", proc.stdout)
+        self.assertIn("merge main31mPWN or get clearance to rebase", proc.stdout)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

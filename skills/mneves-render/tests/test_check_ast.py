@@ -155,6 +155,8 @@ lang: pt-BR
 
     def test_image_destinations_are_local_before_the_writer_can_fetch(self):
         for destination in ("https://example.invalid/image.png", "//example.invalid/image.png",
+                            " //example.invalid/image.png", "%20//example.invalid/image.png",
+                            "\\\\example.invalid/image.png",
                             "file:///private/image.png", "data:image/svg+xml,<svg/>"):
             with self.subTest(destination=destination):
                 document = self.ast("![image](image.png)")

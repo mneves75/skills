@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tile frames of a video into contact sheets.
 
-usage: contact.py <video.mp4> <out-prefix> [--every 0.2] [--per-sheet 20] [--width 384]
+usage: contact.py <video.mp4> <out-prefix> [--every 0.2 | --count N] [--per-sheet 20] [--width 384]
 
 Pulls one frame every --every seconds (frame-accurate, first frame at 0 s) and
 tiles them --per-sheet to a sheet, 5 columns wide, each tile stamped with its
@@ -30,11 +30,19 @@ def main() -> int:
     parser.add_argument("video")
     parser.add_argument("prefix")
     parser.add_argument("--every", type=float, default=0.2)
+    parser.add_argument("--count", type=int, default=None, help="exact number of frames across the video (overrides --every)")
     parser.add_argument("--per-sheet", type=int, default=20)
     parser.add_argument("--width", type=int, default=384)
     options = parser.parse_args()
     total = duration(options.video)
-    count = int(math.floor(total / options.every + 1e-6))
+    if options.count is not None:
+        if options.count < 1:
+            parser.error("--count must be at least 1")
+        count = options.count
+        every = total / count
+    else:
+        every = options.every
+        count = int(math.floor(total / every + 1e-6))
     columns = 5
     sheets = math.ceil(count / options.per_sheet)
     rows = math.ceil(options.per_sheet / columns)
@@ -43,13 +51,13 @@ def main() -> int:
         "drawtext=text='%{pts\\:hms}':x=8:y=8:fontsize=20:fontcolor=white:box=1:boxcolor=black@0.7:boxborderw=4"
     )
     for sheet in range(sheets):
-        start = sheet * options.per_sheet * options.every
+        start = sheet * options.per_sheet * every
         frames = min(options.per_sheet, count - sheet * options.per_sheet)
         out = f"{options.prefix}-{sheet + 1:02d}.png"
         subprocess.run(
             [
                 "ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-ss", f"{start:.3f}", "-i", options.video,
-                "-vf", f"fps=1/{options.every}:round=up,setpts=PTS+{start}/TB,{stamp},scale={options.width}:-2,tile={columns}x{rows}",
+                "-vf", f"fps=1/{every:.9f}:round=up,setpts=PTS+{start}/TB,{stamp},scale={options.width}:-2,tile={columns}x{rows}:nb_frames={frames}",
                 "-frames:v", "1", "-update", "1", out,
             ],
             check=True, timeout=300,
