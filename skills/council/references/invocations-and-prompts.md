@@ -89,7 +89,8 @@ Give exactly one plain-Markdown reply under 400 words:
 4. For each finding, explain the affected caller or observable consequence. Flag unnecessary
    code, tests or guards, naming the fix (delete, trim or fold). A path the change does not
    affect, a rare case, small perf or extra compatibility is a nit, but a regression the change
-   causes in a caller it affects keeps its grade, however rarely that caller runs. Ask for a
+   causes in a caller it affects keeps its grade, however rarely that caller runs, and a
+   security flaw an attacker can reach is graded by its impact, never as a rare case. Ask for a
    new test only when you name the realistic regression and why existing checks miss it; do
    not deduct points for missing permanent tests on narrow fixes the lead's proof covers. Skip
    style unless it hides a bug.
