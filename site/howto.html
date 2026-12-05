@@ -655,9 +655,18 @@ other&#39;s replies; after round one each is shown only the lead&#39;s changes a
 reply, which is what keeps the answers from converging on the first opinion. You get the final
 plan plus a faithful account of the objections, failures and skipped members.</p>
 <p>Ask it to review a change instead and it runs <strong>review mode</strong>: each member reviews the current
-implementation independently and scores it out of 10, the lead fixes what it agrees with between
-rounds, and the run stops when every member answers SHIP IT or the round cap (default three)
-ends. The score table goes into the PR description. Reaching the cap is not approval.</p>
+implementation independently and scores it out of 10, the lead fixes the blockers and shoulds it
+agrees with between rounds, and the run stops when every member answers SHIP IT, a round returns
+only nits, or the round cap (default three) ends. The score table goes into the PR description.
+Reaching the cap is not approval.</p>
+<p>Review rounds tend to grow a change one cheap fix at a time, so the lead grades every finding
+itself: a code path the change does not affect, a rare case or a bare request for more tests is
+a nit, declined and listed as a follow-up, never fixed to raise a score; a regression in a caller
+the change affects keeps its grade, and a flaw an attacker can reach is graded by its impact.
+It records the diff&#39;s size before round one,
+and when review fixes more than double it, or touch a new file for anything but a blocker,
+the loop ends and you get the growth, the ledger of findings and the open ones, instead of
+another round.</p>
 <p>Council is advice, not evidence. Agreement between members is not correctness, a test suite, an
 independent verifier, or a deploy gate.</p>
 <p><strong>Triggers.</strong> &quot;council&quot;, &quot;convene the council&quot;, &quot;two rounds of deliberation on this plan&quot;, &quot;get

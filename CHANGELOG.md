@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-05
+
+### Changed
+- **council review mode** grades each finding itself. A code path the change does not affect, a
+  rare or hypothetical case, a small cost, extra compatibility or a bare request for more tests is
+  a nit, whatever label it came with; a regression the change causes in a caller it affects keeps
+  its grade, however rarely that caller runs, and a security flaw an attacker can reach is graded
+  by its impact, never as a rare case. The lead fixes only agreed blockers and shoulds and declines nits as follow-ups.
+  It never adds tests, guards or helpers to satisfy a nit or raise a score. `ledger.md` records
+  each finding's outcome across rounds.
+- **council review mode** stops sooner. A round that returns only nits, by the lead's grading,
+  ends the loop; any fix for a blocker or should, in code or docs, still gets a fresh round
+  unless the round cap or the scope stop ends the loop first, and then the answer reports that
+  fix as unreviewed.
+  A measured scope stop compares the diff with `scope-baseline.txt`, saved before the first
+  round. When review fixes more than double its changed lines, or touch a new file for anything
+  but a blocker, the loop ends and the user gets the growth, the ledger and the open findings
+  instead of another round.
+- **council review prompt** shows members the diff's size before round 1 and now. Members name
+  the fix for unnecessary code or tests (delete, trim or fold) and treat paths the change does not
+  affect, rare cases, small perf and extra compatibility as nits, but keep the grade of a regression
+  in a caller the change affects and grade an attacker-reachable flaw by its impact. They ask for a new test only with a named realistic
+  regression, and do not deduct points for missing permanent tests on narrow fixes the lead's
+  proof covers (from tstack `1a1d7b07`).
+- Orchestrator Defaults re-verified against the vendor model lists on 2026-12-05; no id changed.
+- The readiness ledger records the 2.2.2 and 2.2.3 production bindings.
+
 ## [2.2.3] - 2026-12-02
 
 ### Security
