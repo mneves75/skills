@@ -535,9 +535,17 @@ reply, which is what keeps the answers from converging on the first opinion. You
 plan plus a faithful account of the objections, failures and skipped members.
 
 Ask it to review a change instead and it runs **review mode**: each member reviews the current
-implementation independently and scores it out of 10, the lead fixes what it agrees with between
-rounds, and the run stops when every member answers SHIP IT or the round cap (default three)
-ends. The score table goes into the PR description. Reaching the cap is not approval.
+implementation independently and scores it out of 10, the lead fixes the blockers and shoulds it
+agrees with between rounds, and the run stops when every member answers SHIP IT, a round leaves
+only nits, or the round cap (default three) ends. The score table goes into the PR description.
+Reaching the cap is not approval.
+
+Review rounds tend to grow a change one cheap fix at a time, so the lead grades every finding
+itself: another code path, a rare case or a bare request for more tests is a nit, declined and
+listed as a follow-up, never fixed to raise a score. It records the diff's size before round one,
+and when review fixes more than double it, or touch a new file for anything but a blocker,
+the loop ends and you get the growth, the ledger of findings and the open ones, instead of
+another round.
 
 Council is advice, not evidence. Agreement between members is not correctness, a test suite, an
 independent verifier, or a deploy gate.
