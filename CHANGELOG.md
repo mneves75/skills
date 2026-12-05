@@ -31,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   regression, and do not deduct points for missing permanent tests on narrow fixes the lead's
   proof covers (from tstack `1a1d7b07`).
 - Orchestrator Defaults re-verified against the vendor model lists on 2026-12-05; no id changed.
+- The readiness ledger records the 2.2.2 and 2.2.3 production bindings.
 
 ## [2.2.3] - 2026-12-02
 
