@@ -15,8 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it came with. The lead fixes only agreed blockers and shoulds and declines nits as follow-ups.
   It never adds tests, guards or helpers to satisfy a nit or raise a score. `ledger.md` records
   each finding's outcome across rounds.
-- **council review mode** stops sooner. A round that leaves no open blocker or should ends the
-  loop. A measured scope stop compares the diff with `scope-baseline.txt`, saved before the first
+- **council review mode** stops sooner. A round that returns only nits, by the lead's grading,
+  ends the loop; a code fix for a blocker or should still gets a fresh round. A measured scope stop compares the diff with `scope-baseline.txt`, saved before the first
   round. When review fixes more than double its changed lines, or touch a new file for anything
   but a blocker, the loop ends and the user gets the growth, the ledger and the open findings
   instead of another round.

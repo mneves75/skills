@@ -536,7 +536,7 @@ plan plus a faithful account of the objections, failures and skipped members.
 
 Ask it to review a change instead and it runs **review mode**: each member reviews the current
 implementation independently and scores it out of 10, the lead fixes the blockers and shoulds it
-agrees with between rounds, and the run stops when every member answers SHIP IT, a round leaves
+agrees with between rounds, and the run stops when every member answers SHIP IT, a round returns
 only nits, or the round cap (default three) ends. The score table goes into the PR description.
 Reaching the cap is not approval.
 
