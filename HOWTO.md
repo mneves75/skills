@@ -541,8 +541,8 @@ only nits, or the round cap (default three) ends. The score table goes into the 
 Reaching the cap is not approval.
 
 Review rounds tend to grow a change one cheap fix at a time, so the lead grades every finding
-itself: another code path, a rare case or a bare request for more tests is a nit, declined and
-listed as a follow-up, never fixed to raise a score. It records the diff's size before round one,
+itself: a code path the change does not affect, a rare case or a bare request for more tests is
+a nit, declined and listed as a follow-up, never fixed to raise a score. It records the diff's size before round one,
 and when review fixes more than double it, or touch a new file for anything but a blocker,
 the loop ends and you get the growth, the ledger of findings and the open ones, instead of
 another round.

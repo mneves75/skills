@@ -10,19 +10,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [2.3.0] - 2026-12-05
 
 ### Changed
-- **council review mode** grades each finding itself. Another code path, a rare or hypothetical
-  case, a small cost, extra compatibility or a bare request for more tests is a nit, whatever label
-  it came with. The lead fixes only agreed blockers and shoulds and declines nits as follow-ups.
+- **council review mode** grades each finding itself. A code path the change does not affect, a
+  rare or hypothetical case, a small cost, extra compatibility or a bare request for more tests is
+  a nit, whatever label it came with. The lead fixes only agreed blockers and shoulds and declines nits as follow-ups.
   It never adds tests, guards or helpers to satisfy a nit or raise a score. `ledger.md` records
   each finding's outcome across rounds.
 - **council review mode** stops sooner. A round that returns only nits, by the lead's grading,
-  ends the loop; a code fix for a blocker or should still gets a fresh round. A measured scope stop compares the diff with `scope-baseline.txt`, saved before the first
+  ends the loop; a code fix for a blocker or should still gets a fresh round unless the round
+  cap or the scope stop ends the loop first, and then the answer reports that fix as unreviewed.
+  A measured scope stop compares the diff with `scope-baseline.txt`, saved before the first
   round. When review fixes more than double its changed lines, or touch a new file for anything
   but a blocker, the loop ends and the user gets the growth, the ledger and the open findings
   instead of another round.
 - **council review prompt** shows members the diff's size before round 1 and now. Members name
-  the fix for unnecessary code or tests (delete, trim or fold) and treat other paths, rare cases,
-  small perf and extra compatibility as nits. They ask for a new test only with a named realistic
+  the fix for unnecessary code or tests (delete, trim or fold) and treat paths the change does not
+  affect, rare cases, small perf and extra compatibility as nits. They ask for a new test only with a named realistic
   regression, and do not deduct points for missing permanent tests on narrow fixes the lead's
   proof covers (from tstack `1a1d7b07`).
 - Orchestrator Defaults re-verified against the vendor model lists on 2026-12-05; no id changed.
