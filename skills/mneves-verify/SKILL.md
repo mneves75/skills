@@ -67,7 +67,7 @@ Prefer the named tool when it is available; fall back only on capability.
 | Artifact | Preferred | Capability-based fallback |
 |----------|-----------|---------------------------|
 | Code | focused tests (the ones that would fail if it broke) + `autoreview` | fresh independent code review in place of `autoreview` when it is unavailable; the tests are never replaced |
-| UI | An independent browser/rendering capability driving real renders and interaction — never the builder's screenshot claim | any equivalent tool (agent-browser, Playwright, Argent, …); the requirement is a real render you drove, not which tool drove it |
+| UI | An independent browser/rendering capability driving real renders and interaction at desktop and mobile viewports — judged by an orthogonal VLM/model family distinct from the builder against a frozen rubric (captures + accessibility tree + error/empty states), never the builder's screenshot claim | any equivalent tool (agent-browser, Playwright, Argent, arc-cua, …); the requirement is a real render driven independently and graded out-of-loop by a distinct model family when UI/CUA behavior changes |
 | CLI / API / data | run the real binary / endpoint / query + a **positive control** (a known-good input that must succeed), inside the sandbox | none |
 | Research | authoritative primary sources + direct citation checks (open every linked source, confirm it actually supports the claim, and cut any unconfirmed citation) | none |
 | Security | A dedicated independent security review plus relevant dynamic proof (for a dev, staging or production release, the `mneves-security` deploy-gate verdict for the exact commit is required; otherwise `mneves-security` when installed) | none |
