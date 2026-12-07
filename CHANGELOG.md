@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`mneves-verify`** elevates UI/CUA checks to require desktop + mobile renders graded out-of-loop by an orthogonal VLM/model family distinct from the builder against a frozen rubric (captures + accessibility tree + error/empty states), never builder self-grading.
 - **`mneves-security`** (`references/audit.md`) adds four OWASP Agentic 2026 / self-evolving workflow audit controls under *Conditional AI, agentic and mobile surfaces*: persistent-memory trust isolation (`ASI06`), skill/tool supply-chain inspection (`ASI04`), evaluator orthogonality & control-plane immutability (`ASI10`), and trajectory rollback governance.
 - **`reflect`** (`collections/pstack/skills/reflect/SKILL.md` + `collections/pstack/adaptations/18-reflect-canary-first-graduation.patch`) enforces strict canary-first, deterministic-guard-second, prose-last graduation order when converting session failures into workflow updates.
+- Orchestrator Defaults re-verified against vendor model lists on 2026-12-07; no model id changed.
 
 ## [2.3.0] - 2026-12-05
 
