@@ -176,13 +176,21 @@ relevant. A zero count or unavailable advisory database does not prove no vulner
 
 ## Conditional AI, agentic and mobile surfaces
 
-For AI/RAG/agents apply every category of current LLM/agentic guidance. Trace untrusted
-prompts/retrieved content/tool output, output encoding/execution, sensitive or hidden
-context exposure, data/model poisoning, supplier/model integrity, vector retrieval tenant
-isolation, unsupported output, tool privileges and unbounded consumption. Prompts are
-not a security boundary. Authorize tool actions server-side, constrain agency/egress,
-isolate memory/context and require the product's human approval for consequential work.
-Probe with synthetic adversarial content and bounded tool/cost budgets.
+For AI/RAG/agents apply every category of current LLM/agentic guidance (including OWASP
+Agentic ASI01/ASI04/ASI06/ASI10). Trace untrusted prompts/retrieved content/tool output,
+output encoding/execution, sensitive or hidden context exposure, data/model poisoning,
+supplier/model integrity, vector retrieval tenant isolation, unsupported output, tool
+privileges and unbounded consumption. Prompts are not a security boundary. Authorize tool
+actions server-side, constrain agency/egress, isolate memory/context and require the
+product's human approval for consequential work. For self-evolving or workflow-rewriting
+agents, additionally verify: (1) persistent-memory trust isolation (`owner` vs `agent`/
+`untrusted` provenance; untrusted inputs cannot graduate into future instructions or weaken
+gates), (2) skill/tool supply-chain integrity (frontmatter hooks, sibling scripts, and
+executable bits audited alongside prose), (3) evaluator orthogonality and control-plane
+immutability (the agent under test cannot grade its own outputs or silently edit its own
+policy, hooks, or evals), and (4) trajectory governance with an auditable change ledger and
+reversible rollback path. Probe with synthetic adversarial content and bounded tool/cost
+budgets.
 
 For mobile clients use current MASVS/MASTG guidance: local sensitive storage/backups,
 transport/platform trust, exported components/deep links, permissions, privacy/telemetry,
