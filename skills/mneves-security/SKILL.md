@@ -20,8 +20,10 @@ exposure over checklist volume. A clean scan does not prove a secure app.
   non-destructive checks, preserving unrelated edits and public contracts unless the
   agreed security fix requires a change.
 - **Deploy gate:** before any dev-stop, staging or production deploy (push, merge, tag,
-  CI, TestFlight, OTA or store upload), audit the exact candidate tree in full and return
-  a `PASS`, `BLOCK` or `WAIVED` verdict. Read-only unless the release task authorizes fixes.
+  CI, TestFlight, OTA or store upload), audit the exact candidate tree in full—or run the
+  fail-closed **Delta Deploy Gate** defined in [Deploy gate and reproduction](references/deploy-gate.md)
+  when an eligible recent full-audit ancestor exists—and return a `PASS`, `BLOCK` or `WAIVED`
+  verdict. Read-only unless the release task authorizes fixes.
 - **Delivery:** commits, pushes, PRs, tags, merges and deploys follow the task's exact
   authorization and host rules; invoking an audit grants none of those actions.
 
@@ -37,19 +39,16 @@ scanner rules in [Deploy gate and reproduction](references/deploy-gate.md).
 
 ## References and sibling boundaries
 
-Read these shipped references at the relevant stage (complete portable procedure; no
+Read only the shipped references each mode/surface needs (complete portable procedure; no
 external scanner or sibling skill required):
 
-- [Audit coverage](references/audit.md): twelve audit areas + conditional AI/mobile controls.
-- [Attack classes](references/attack-classes.md): compact core/domain hunting prompts and
-  coverage critic for standalone runs.
-- [Launch controls](references/launch-controls.md): 32 security/privacy/compliance controls
-  (`SEC-01`–`SEC-23`, `CMP-01`–`CMP-09`) for launch reviews and deploy gates.
-- [Primary sources](references/sources.md): official OWASP/ASVS/WSTG/MASVS lookup baseline.
-- [Report contract](references/report.md): six-element finding contract, dispositions,
-  severity anchors, gate JSON schema, and eight-section report template.
-- [Deploy gate and reproduction](references/deploy-gate.md): full deploy-gate steps,
-  tree-hash binding, reuse/rollback/urgent-fix rules, sandboxing, and scanner hygiene.
+- **In deploy-gate mode, load first:** [Deploy gate and reproduction](references/deploy-gate.md)
+  and [Report contract](references/report.md).
+- **Load selectively by scope:** [Launch controls](references/launch-controls.md) (applicable,
+  triggered, or expired `SEC-01`–`SEC-23`, `CMP-01`–`CMP-09` rows), [Audit coverage](references/audit.md)
+  (only the twelve areas in scope for the candidate or delta), [Attack classes](references/attack-classes.md)
+  (reachable hunting classes + coverage critic), and [Primary sources](references/sources.md) (refresh
+  live OWASP web pages only when the local baseline date is stale or a new framework enters scope).
 
 **Sibling boundaries (all optional; never run duplicate full audits):**
 - Deep read-only six-phase source audit with Cloudflare-style `coverage-ledger.json` and
@@ -132,11 +131,13 @@ secrets or real user data. Never auto-merge or auto-deploy because an audit comp
 ## Deploy gate
 
 In **deploy-gate mode**, follow [Deploy gate and reproduction](references/deploy-gate.md)
-in full: freeze the exact candidate tree hash, audit all twelve areas + applicable launch
-controls, require independent acceptance for production, and write the private verdict
+in full: freeze the exact candidate tree hash once (after version/doc bumps land), run either the
+twelve-area + launch-control audit or the fail-closed **Delta Deploy Gate** when eligible, require
+independent acceptance for production (combinable in one fresh distinct-model session with
+production readiness when returning separate verdicts), and write the private verdict
 record (`<unit>/.scratch/security-gate/<commit>/<target>.json` + `.md`) outside the
 tracked tree. **Blocking rules:** any open confirmed Critical/High finding or uninspected
-source blocks every target; any non-`Yes` applicable launch control or unpassed
+source in scope blocks every target; any non-`Yes` applicable launch control or unpassed
 independent acceptance also blocks production. Only a fix, disproving evidence, or an
 owner's named waiver (`owner`, `reason`, `expires`) clears a block (`WAIVED`). Record the
 verdict in the release tag message and keep private gate records permanently for reuse and

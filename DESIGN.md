@@ -45,7 +45,7 @@ typography:
     letterSpacing: "-.015em"
   body:
     fontFamily: 'Bricolage,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif'
-    fontSize: "17px"
+    fontSize: "1.0625rem"
     fontWeight: 400
     lineHeight: 1.55
   label:
@@ -223,12 +223,12 @@ remain unboxed; the new procedure and historical sample use filled surfaces.
 The implemented responsive thresholds are maximum widths:
 
 - **Compact** (64rem): the opening ratio becomes (1.4fr / 1fr), the category column narrows (10rem), and install commands stack.
-- **Stacked** (48rem): the body baseline becomes (16px); the opening, category groups, steps, resources and assessor section become single-column. Category navigation keeps two columns, and the procedure list still has two.
+- **Stacked** (48rem): the body baseline becomes (1rem); the opening, category groups, steps, resources and assessor section become single-column. Category navigation keeps two columns, and the procedure list still has two.
 - **Narrow** (36rem): procedures become one column. The main heading uses a narrower fluid setting (`clamp(2.9rem,10.4vw,3.6rem)`), command text and copy buttons stay at the 13px floor (.8125rem), and release columns tighten (5.9rem / 1fr).
 
 The rem thresholds correspond to (1024px), (768px) and (576px) at a (16px) root;
 the CSS keeps rem units. Header links wrap without a separate menu. Responsive
-composition follows document order and keeps the installation commands reachable.
+composition follows document order and keeps the installation commands reachable. Below-the-fold sections use `content-visibility: auto` with `contain-intrinsic-size: auto 600px`, the root reserves `scrollbar-gutter: stable`, and cross-document navigation (`index.html` <-> `howto.html`) enables `@view-transition { navigation: auto }` only when `prefers-reduced-motion: no-preference`.
 
 **The Aligned Category Rule.** Use a shared category column and thin separators to organize the catalog; retain vertical padding around each group.
 
@@ -266,14 +266,14 @@ and focuses the command. The live status is polite; the command remains selectab
 
 ### Navigation
 
-Site navigation uses regular reading text, horizontal gaps and an underline on hover.
+Site navigation uses regular reading text, horizontal gaps, a `44px` minimum target height, and an underline on hover.
 The category links are softly filled rectangles with a small downward SVG arrow.
-Their hover reverses to ink/paper; the arrow moves slightly only when reduced motion
-is not requested. Both use the shared visible-focus treatment.
+Their hover reverses to ink/paper; under `@media (hover: hover)` and reduced motion not
+requested, the arrow shifts smoothly, while `touch-action: manipulation` removes tap delay on links and controls. Both use the shared visible-focus treatment.
 
 ### Cards / Containers
 
-A standard procedure is an unboxed title, summary, example and nearby guide link.
+A standard procedure is an unboxed title, summary, example and nearby `44px`-tall guide link.
 The guide follows its content with the normal group gap; it does not stretch to
 align to the bottom of a taller neighbor. The new procedure uses Fresh Lime, dark
 green content and the `inset` token. The sample aside uses Soft Blue Paper with its

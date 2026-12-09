@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { chmod, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { scoreToLevel } from "./lib/scoring.js";
 
 for (const signal of ["SIGTERM", "SIGINT"] as const) {
@@ -152,10 +152,12 @@ for (const [language, files] of [
 		try {
 			for (const [file, content] of Object.entries(files)) await Bun.write(join(directory, file), content);
 			const run = async (format: string) => {
+				// No runner for the language: a PATH with Bun and the base system tools only, so a host
+				// toolchain (a slow cargo wrapper, a Maven install) cannot run or time out the case.
 				const checker = Bun.spawn([
 					process.execPath, new URL("./readiness-check.ts", import.meta.url).pathname,
 					`--language=${language}`, "--skip-tests", "--skip-build", `--format=${format}`,
-				], { cwd: directory, stdout: "pipe", stderr: "ignore" });
+				], { cwd: directory, stdout: "pipe", stderr: "ignore", env: { ...process.env, PATH: `${dirname(process.execPath)}:/usr/bin:/bin` } });
 				const stdout = await new Response(checker.stdout).text();
 				expect(await checker.exited).toBe(0);
 				return stdout;

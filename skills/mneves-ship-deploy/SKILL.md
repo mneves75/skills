@@ -19,7 +19,8 @@ Prefer the installed review and deployment skills named below. They are optional
 ## Approval policy
 
 - **Dev and staging are authorized:** run authorized reviews, apply verified in-scope fixes, complete required gates, and deploy to established dev/staging targets without redundant confirmation. `ship-staging` still stops before production.
-- **Production always waits for explicit OK:** before any production tag, deploying merge/push, or promotion, present the exact repository, commit, version, production target, staging evidence, material risks, persistent-state rollback limits, and rollback plan. Wait for explicit approval of that exact candidate and target (`ship-prod` alone does not grant it; do not re-ask if already approved for the exact candidate and target).
+- **Production always waits for explicit OK:** before any production tag, deploying merge/push, or promotion, present the exact repository, commit, version, production target, staging evidence (or, under **Ask early**, the staging proof still to come), material risks, persistent-state rollback limits, and rollback plan. Wait for explicit approval of that exact candidate and target (`ship-prod` alone does not grant it; do not re-ask if already approved for the exact candidate and target).
+- **Ask early:** on `ship-prod`, send the production packet as soon as the candidate is frozen and its production security verdict exists, naming what is still to come (staging proof, production readiness record), so the owner's answer overlaps staging. The owner may approve that exact candidate and target *conditional on staging proof*, or wait for the evidence. A conditional approval binds to the packet exactly as sent: at production time, any difference from it other than the passed staging proof it awaited (commit, target, a verdict, a waiver or its terms, a risk, the rollback plan or its limits), or any failed or incomplete staging proof, voids it, and the full packet goes again.
 - **`autoreview`** is a review gate, not human approval: follow its disclosure/secret-scanning/isolation controls without redundant prompts once authorized.
 - Staging authorization never waives required gates or authorizes destructive operations, credential access (reading, printing, copying, or reusing any secret, including credentials in configured deploy bindings), separate publication (npm/store/GitHub Release), or an unspecified target.
 - **One decision packet:** turn any failing or unrunnable gate into one request sent as soon as known (candidate identity, target, each failing gate as a named waiver with reason, security gate verdict, and rollback plan) while continuing all other gates. Approval covers only the waivers it lists.
@@ -55,13 +56,29 @@ Establish and report these seven findings in one short paragraph before any muta
 
 Read [references/phases.md](references/phases.md) for the exact step checklists, tag formats, live-proof assertions, and staging teardown rules. Summary of the mandatory order:
 
-1. **Phase 1 — Review gates:** `autoreview` (bounded: 1 review + 1 rerun) → `improve` deep pass on feature/structural releases → provisional `mneves-production-readiness` → green build/typecheck/lint/tests → **final `mneves-security` deploy gate** bound by exact tree hash after all code/doc/version changes land.
-2. **Phase 2 & 3 — Version, changelog, docs, commit & push:** bump single version, update `CHANGELOG.md` and user-visible docs, inspect merge/push deploy triggers first (use a non-deploying branch if pushing/merging triggers production), commit atomically with explicit paths, and satisfy the latest-head PR merge gate without bypass flags.
+1. **Phase 1 — Prep & parallel quality gates (pre-freeze):** update `VERSION`, `CHANGELOG.md`, and
+   user-visible docs *first* so the candidate freezes once, then run build/typecheck/lint/tests
+   in parallel with one bounded adversarial diff review (`autoreview`, max 1 pass + 1 fix rerun;
+   do not repeat identical diff reviews). Skip `improve` unless explicitly requested. Commit
+   atomically on a non-deploying branch, then run the **final `mneves-security` deploy gate**
+   (using its fail-closed Delta Deploy Gate when eligible, or full audit) bound by exact tree hash.
+2. **Phase 2 & 3 — Push & PR merge gate:** inspect merge/push deploy triggers first (never push
+   a branch that auto-deploys production before approval), push, and satisfy the latest-head PR
+   merge gate without bypass flags.
 3. **Dev stop (when documented):** bind `dev` readiness → deploy → prove live → tag `vX.Y.Z-alpha<N>`.
-4. **Phase 4 — Staging (`vX.Y.Z-beta<N>`):** bind `staging` readiness (`.scratch/readiness/<commit>/staging.json`) → deploy pushed commit → prove live (served commit/artifact identity, health fields, positive + negative request after confirming preview/staging writable bindings, independent browser/device driver on changed flows, clean logs; active observation windows stay pending, not failed) → tag `vX.Y.Z-beta<N>` with security verdict. Verify zero staging cron schedules.
+4. **Phase 4 — Staging (`vX.Y.Z-beta<N>`):** bind `staging` readiness (`.scratch/readiness/<commit>/staging.json`)
+   → deploy pushed
+   commit → prove live (served commit/artifact identity, health fields, positive + negative request
+   after confirming preview/staging writable bindings, independent browser/device driver on changed
+   flows, clean logs; active observation windows stay pending, not failed) → tag `vX.Y.Z-beta<N>`
+   with security verdict. Verify zero staging cron schedules.
    - **`ship-staging` stops here:** report changes, tags, staging evidence, and anything unverified; do not ask a trailing production question.
-   - **`ship-prod` continues preparation:** bind `production` readiness (`.scratch/readiness/<commit>/production.json` with `independent_acceptance: "pass"`), verify persistent-state rollback limits (DB/KV/R2/DO migrations vs code rollback), and present the production candidate for explicit OK.
-5. **Phase 5 — Production (`vX.Y.Z`):** enter only after explicit OK for the exact candidate and target (any mismatch invalidates approval). Immediately before promoting, re-confirm the exact commit staging serves, verify staging is still healthy (reusing an unchanged healthy staging deploy), and confirm valid production security/readiness verdicts. Deploy that exact commit to production, prove live (completing any required observation window before tagging), tag `vX.Y.Z`, confirm tag matches served bytes, **turn staging off** cleanly as a separate reversible step (zero scheduled runs, zero writes; export staging DB before authorized delete; see [references/cloudflare.md](references/cloudflare.md#staging-off-after-production) on Cloudflare), open next `Unreleased` heading, restore expected branch, and deliver a concise narrative recap. Separate publication (GitHub Release, npm, stores) requires its own explicit request.
+   - **`ship-prod` continues preparation:** finalize `production` readiness (`.scratch/readiness/<commit>/production.json`
+     with `independent_acceptance: "pass"` — combinable in one fresh distinct-model verifier
+     session with `mneves-security` returning separate verdicts), verify persistent-state rollback
+     limits (DB/KV/R2/DO migrations vs code rollback), and present the production candidate for
+     explicit OK.
+5. **Phase 5 — Production (`vX.Y.Z`):** enter only after explicit OK for the exact candidate and target (any mismatch invalidates approval; a conditional OK counts only under **Ask early**'s rule). Immediately before promoting, re-confirm the exact commit staging serves, verify staging is still healthy (reusing an unchanged healthy staging deploy), and confirm valid production security/readiness verdicts. Deploy that exact commit to production, prove live (completing any required observation window before tagging), tag `vX.Y.Z`, confirm tag matches served bytes, **turn staging off** cleanly as a separate reversible step (run independent schedule/queue/workflow/D1 checks concurrently; zero writes; export staging DB before authorized delete; see [references/cloudflare.md](references/cloudflare.md#staging-off-after-production) on Cloudflare), open next `Unreleased` heading, restore expected branch, and deliver a concise narrative recap. Separate publication (GitHub Release, npm, stores) requires its own explicit request.
 
 ## Hard rules
 

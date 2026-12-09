@@ -1,0 +1,68 @@
+{
+  "updated": "2026-12-09",
+  "scope": "deploy-performance v2.4.0",
+  "base_commit": "831f565ee39d4acd31e5a36957e93d8ca9e05767",
+  "status": "blocked_on_owner: pre-existing High in deploy.sh merge step needs a fix or the owner's waiver before merge",
+  "benchmarks": "struck: the inherited micro-benchmarks compared different inputs (358 vs 118 SHAs) or an exit-1 run",
+  "checks": [
+    {
+      "name": "session profile",
+      "command": "python3 docs/specs/deploy-performance/tools/profile-session.py <transcript>",
+      "result": "pass",
+      "observed": "5 deploy windows: deploy CLI 0.1-5.8 min, tests 10-204 runs, owner waits up to 334.8 min, 116k-2.97M output tokens",
+      "evidence_scope": "private transcripts, metadata only"
+    },
+    {
+      "name": "full gate suite, pre-review tree",
+      "command": "scratchpad gates.sh (every AGENTS.md command)",
+      "result": "pass_with_preexisting",
+      "observed": "37 PASS; tools-test FAIL before the hermetic PATH fix; autoreview 2/360 FAIL, identical on base 831f565 (local codex rejects projects.* key)",
+      "evidence_scope": "tree a4b4078/ae197a7"
+    },
+    {
+      "name": "tools bun test after hermetic fix",
+      "command": "cd tools && bun test",
+      "result": "pass",
+      "observed": "107/107 in 16-18 s (was 106/107, 76 s)"
+    },
+    {
+      "name": "independent review, round 1",
+      "command": "reviewer agent (Opus, fresh context) on 831f565..ae197a7",
+      "result": "fail_then_fixed",
+      "observed": "1 blocker, 6 should-fix, 4 nits; fixed in round 1 (scripts later reverted in round 2)",
+      "evidence_scope": "same-model reviewer; cross-model acceptance runs at the security gate"
+    },
+    {
+      "name": "motion-film suite x5 after recorder fix",
+      "command": "python3 skills/mneves-motion-film/tests/test_pipeline.py",
+      "result": "pass",
+      "observed": "0 failures in 5 runs (was 2 of 4)"
+    },
+    {
+      "name": "release guards under /bin/bash 3.2",
+      "command": "/bin/bash skills/mneves-ship-deploy/assets/release-guards.test.sh",
+      "result": "pass",
+      "observed": "release guard tests passed, exit 0"
+    },
+    {
+      "name": "cross-model acceptance, round 2",
+      "command": "codex exec -s read-only -m gpt-6.2-sol (reasoning high), fresh context, on 2ffe9c9",
+      "result": "fail_then_fixed",
+      "observed": "security FAIL (C2 full audit needed for script changes; 2 introduced High, 1 pre-existing High, 10 Medium, 2 Low), readiness PASS; scripts and unmeasured texts reverted, closed rules for Ask early and once-per-tree",
+      "evidence_scope": "private gate evidence for 2ffe9c9"
+    },
+    {
+      "name": "full gate suite after round-2 fixes",
+      "command": "scratchpad gates.sh gates-4 (every AGENTS.md command except autoreview and pr-wait, whose skills are unchanged from 831f565)",
+      "result": "pass",
+      "observed": "37/37 PASS; release guards under /bin/bash 3.2 also pass"
+    },
+    {
+      "name": "cross-model acceptance, round 3",
+      "command": "codex exec -s read-only -m gpt-6.2-sol (reasoning high), fresh context, on 48f322a",
+      "result": "fail",
+      "observed": "security FAIL: pre-existing High deploy.sh merge race confirmed (C9) plus text findings (fixed after the round, not re-accepted); readiness PASS; C2 delta eligibility PASS",
+      "evidence_scope": "private gate evidence for 48f322a"
+    }
+  ]
+}

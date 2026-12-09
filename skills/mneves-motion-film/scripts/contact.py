@@ -14,6 +14,7 @@ import argparse
 import math
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 
@@ -50,7 +51,7 @@ def main() -> int:
     stamp = (
         "drawtext=text='%{pts\\:hms}':x=8:y=8:fontsize=20:fontcolor=white:box=1:boxcolor=black@0.7:boxborderw=4"
     )
-    for sheet in range(sheets):
+    def render_sheet(sheet: int) -> str:
         start = sheet * options.per_sheet * every
         frames = min(options.per_sheet, count - sheet * options.per_sheet)
         out = f"{options.prefix}-{sheet + 1:02d}.png"
@@ -62,7 +63,14 @@ def main() -> int:
             ],
             check=True, timeout=300,
         )
-        print(f"{out} ({frames} frames from {start:.1f} s)")
+        return f"{out} ({frames} frames from {start:.1f} s)"
+
+    if sheets > 1:
+        with ThreadPoolExecutor(max_workers=min(4, sheets)) as pool:
+            for msg in pool.map(render_sheet, range(sheets)):
+                print(msg)
+    elif sheets == 1:
+        print(render_sheet(0))
     return 0
 
 

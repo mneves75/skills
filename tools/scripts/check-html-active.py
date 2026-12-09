@@ -41,7 +41,7 @@ ACCEPTED_ELEMENTS = frozenset({
 # What marked and build-site.sh put on them.
 ACCEPTED_ATTRIBUTES = frozenset({
     "href", "src", "alt", "title", "class", "id", "tabindex", "start", "align", "type",
-    "checked", "disabled",
+    "checked", "disabled", "role", "aria-label",
 })
 ACTIVE_SCHEMES = ("javascript:", "vbscript:", "data:")
 TAG_NAME = re.compile(r"[a-z][a-z0-9-]*")

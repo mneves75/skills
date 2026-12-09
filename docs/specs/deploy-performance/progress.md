@@ -1,0 +1,159 @@
+# Deploy performance (2.4.0)
+
+Goal: deploying an app with these skills had become too slow. Find where the time goes, cut
+the repeated work and keep every gate.
+
+## Where the time goes (measured 2026-12-09)
+
+Raw material: five local Claude Code transcripts of real `ship-staging`/`ship-prod` sessions
+(projects: htmlgate, flightwaittimes, llmdeepdive, capturevault, relembra-hq). Only
+metadata was read: timestamps, tool names, a coarse class for each shell command, and token
+usage, with [`tools/profile-session.py`](tools/profile-session.py). The window starts at the first deploy event (a ship-deploy skill load or read, a
+`release.sh`, `wrangler deploy` or `deploy.sh` command) and ends at the last tag push. "Owner
+answers" is the time an `AskUserQuestion` call stayed open; approvals given in ordinary chat
+messages fall into idle or model time. "Test runs" counts shell commands classified as tests.
+
+| Session | Window | Deploy CLI | Test runs | Live probes | Owner answers | Sleep/poll | Output tokens |
+|---|---|---|---|---|---|---|---|
+| capturevault | 70 min | 0.1 min | 2.2 min (10) | 2.5 min | – | 0.5 min | 116k |
+| llmdeepdive | 278 min | 1.4 min | 13.9 min (31) | – | 122.9 min | – | 853k |
+| flightwaittimes | 362 min | 5.8 min | 19.5 min (110) | 5.4 min | 1.3 min | 1.4 min | 807k |
+| relembra-hq | 643 min | 1.3 min | 11.1 min (24) | – | – | 10.8 min | 671k |
+| htmlgate | 2,398 min (1,076 idle) | ≤1.7 min | 66.4 min (204) | – | 334.8 min (4 asks) | 3.7 min | 2,966k |
+
+Facts:
+- The deploy commands take 0.1 to 6 minutes per deploy. Script latency is not the bottleneck,
+  so faster scripts cannot noticeably shorten a deploy.
+- Tool time is a minority of the window. The profiler attributes the rest to model time (window
+  minus tool time, an upper bound that also holds short waits) and records 116k to 2.97M output
+  tokens per deploy; it does not split that time by activity.
+- Test commands run 10 to 204 times inside one deploy window. The profiler does not record the
+  tree each run saw, so how many of those re-ran an unchanged tree is inferred from the session
+  flow, not measured.
+- Waits on owner answers reach 2 to 5.6 hours (`AskUserQuestion` time). That production approval
+  was requested only after staging is read from the release order the skill prescribed, not
+  from the profiler.
+- Release memory shows repeated independent-acceptance failures: PASS on try 7 (1.51.5) and
+  try 3 (1.51.3), and two failures each in 1.52.1 and 1.52.2. Each failure came from
+  record-note accuracy, not from the code.
+
+Limits: the window still contains fix work done between deploy steps. Subagent and
+background-task time is not attributed. The "model" share is the window minus tool time, an
+upper bound.
+
+## What changed in response
+
+| Cost | Change | Where |
+|---|---|---|
+| Owner wait at the end | Production packet sent as soon as the candidate is frozen; conditional OK on staging proof | `mneves-ship-deploy` SKILL "Ask early", phases Phase 5 |
+| Repeated full suites | Each full check once per tree; fixes run only the touched tests | `phases.md` Phase 1 |
+| Full audit of unchanged code | Fail-closed Delta Deploy Gate from a full-audit base only | `mneves-security` `deploy-gate.md`, ADR 0001 |
+| Acceptance retries | Mechanical self-check plus "list every defect in one pass" | `deploy-gate.md` step 3, readiness step 5 |
+| Reference loading | Load only the catalogs and references in scope | security and readiness SKILL |
+| Duplicate reviews | No duplicate `autoreview` inside verification on the same frozen commit | `mneves-verify` |
+
+Deploy scripts are unchanged from 831f565: script latency is not the bottleneck, and the
+refactors drew review findings without a measured gain (see the acceptance rounds below).
+
+## Inherited work reviewed
+
+An earlier session left an uncommitted 2.4.0 candidate. Reviewed and changed here:
+- Reverted the `pr-wait` threading. It hung the read-error path test
+  (`test_ready_stops_when_the_checks_cannot_be_read`) for 10+ minutes to save about one second
+  per poll.
+- Reverted the `autoreview` per-run caching of isolation checks and the parallel
+  fingerprints: about 1.3 s gained on a multi-minute review in a security-sensitive tool.
+- Reverted the `council` review cap of 2 and the delta patches. A third round verifies the
+  second round's fixes, and the early stop already covers the fast path.
+- Reverted the `mneves-motion-film` text that handed builder measurements to the independent
+  reviewer.
+- The inherited script refactors (`release.sh`, `verify-live.sh`, `deploy.sh`, `codex-lane`,
+  `srs_db.py`) were fixed in round one, then reverted to 831f565 after round two: their gain is
+  unmeasured and each refactor of a gate path drew new findings.
+- Fixed the Delta Gate so that deltas could not chain: the base must state `audit_mode: full`.
+- Reverted the readiness staging-to-production carry-forward: both reviews found it could
+  substitute staging evidence for production-specific rows.
+- Struck the inherited micro-benchmarks, which compared different inputs (358 vs 118 SHAs)
+  or an exit-1 run.
+
+## Review rounds
+
+**Round 1: Opus reviewer, fresh context, on ae197a7: FAIL.**
+- Blocker: the motion-film suite failed 2 of 4 runs because the fake Chrome wrote every
+  concurrent capture to one file. The recorder now writes one file per process, and the test
+  requires all three captures to end with `-- <url>`: 0 failures in 5 runs.
+- Should-fix items were fixed: production delta base, verifier-confirmed eligibility, the ADR
+  wording, Ask early, the follow-up re-gate, five sessions (not six), the `improve` disclosure
+  and the README motion-film line. Script nits were fixed, then the scripts were reverted in
+  round 2.
+
+**Round 2: gpt-6.2-sol (reasoning high), read-only cross-model acceptance on 2ffe9c9: security
+FAIL, readiness PASS.** Log: the security gate's evidence folder for 2ffe9c9 (private
+`.scratch`). Dispositions:
+- C2: the verifier required a full audit because the delta changed gate admission and live
+  proof in `release.sh`, `deploy.sh` and `verify-live.sh`. Those files are reverted, so they no
+  longer differ from the base audit at 4fe7ae4.
+- High (introduced) `deploy-gate.md` same-tree reuse: a later target now reuses a delta only when
+  that delta meets the later target's rule (production base, passed acceptance).
+- High (introduced) readiness carry-forward: reverted; the production record comes from its own
+  run.
+- Medium Ask early: replaced the list of lapse conditions with a closed rule. The conditional OK
+  binds to the packet as sent, and any difference other than the awaited staging proof voids it.
+  The merge gate and Phase 5 point to that rule.
+- Medium once-per-tree: a pass is reused only when the committed tree and every other input
+  the check reads are unchanged; uncommitted-tree results are never reused.
+- Medium `release.sh` ordering and retry budgets, `deploy.sh` download budget, `codex-lane` NUL
+  decoding, Low `srs_db.py` WAL: the files are reverted to 831f565.
+- Medium `full-stop` reuse, `mneves-mode` single review, `HOWTO.md` carry wording: reverted.
+- Low profiler claims: progress now says what the profiler measures and what is inferred.
+- High (pre-existing) `deploy.sh:487`, where main can move between the merge-tree check and the
+  merge: disposition in the round 3 record. Medium (pre-existing) `deploy.sh:527`, a failed site
+  enumeration verifying zero files: filed for a later release, because Medium findings do not
+  block.
+
+**Round 3: gpt-6.2-sol (reasoning high), fresh read-only session, on 48f322a: security FAIL,
+readiness PASS.** C1–C4 and C7 pass; the delta is eligible (C2 PASS). Every round-2 finding is
+resolved except those below. Text findings fixed after round 3: `phases.md` same-tree reuse now
+points to the gate's reuse rule, HOWTO states the input-aware reuse key, `mneves-verify` reuses an
+`autoreview` only with the same scope, base and settings, the early-packet comparison allows the
+awaited staging proof, tables lose `role="region"` (it overrode table semantics), and the
+profiler and ADR claims say what is measured. These follow-ups have not had their own acceptance
+round.
+
+Open, needs the owner:
+- **High, pre-existing, `tools/scripts/deploy.sh` merge step (C9, confirmed):** `main` can
+  move between the `git merge-tree` prediction and `gh pr merge`, which pins only the PR head.
+  A concurrent push would then publish and make installable a combined tree nobody gated; the
+  post-merge check and Pages rollback detect it but cannot prevent it. Earlier releases shipped
+  with the same window. Options: (a) branch protection "require branches to be up to date"
+  (a GitHub setting, outside this repository); (b) merge locally and publish with a plain
+  `git push origin <merge>:main`, which GitHub rejects unless `main` is still the checked
+  tip (a `deploy.sh` change for a later release); (c) the owner's named waiver.
+- **Medium, pre-existing, `deploy.sh` site enumeration:** a failed listing can leave zero
+  files to compare and still allow tagging. Medium findings do not block.
+- C8 note: the 16 renewed readiness waivers' approval cites release 2.3.0. The owner's standing
+  decision (2026-11-18) keeps them until revoked; a 2.4.0 binding record must cite it for 2.4.0.
+
+## Complexity evidence
+
+`cccc 1.8.0 --no-cache --min 0`, no config, over the 11 added or modified source files of
+831f565..HEAD: 10 Python/TypeScript files parsed with 0 parse errors; `build-site.sh` (Bash) is
+unsupported.
+File cognitive totals moved by at most +4 (`check_media.py` 38 -> 42, `contact.py` 6 -> 9);
+`capture.py`'s worst function fell from 12 to 8. The new research profiler's `main` scores 91;
+it is a one-off metadata reader under `docs/specs`, not shipped in a skill, and has no test.
+Scores are a reading aid; the tests and the review above carry the evidence.
+
+## Environment notes
+
+- `autoreview` suite: 2 of 360 tests fail (`test_shared_scratch_is_denied_but_workspace_remains_read_only`,
+  both roots) because the locally installed `codex` rejects the `projects.*` config key. The same
+  two fail on the base 831f565, and this release does not change `skills/autoreview/`.
+
+- `tools` `bun test`: the "no rust runner" case timed out at 60 s on this host. The case
+  inherited the host `PATH`, so `cargo clippy` ran through a slow cargo wrapper; `--skip-build`
+  keeps lint checks by design. The case now spawns with a `PATH` of Bun and the base system
+  tools only, which matches its premise. The suite passes 107/107 in 18 s (it was 106/107 in
+  76 s).
+- Not applicable to this repository: the mobile polish passes (`/break-ui` and the rest) and
+  `ui-sdk`. The site has no mobile app and no component library.

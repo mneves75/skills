@@ -21,24 +21,13 @@ import sys
 from fractions import Fraction
 
 
-def probe(path: str) -> dict:
-    out = subprocess.run(
-        ["ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", path],
-        capture_output=True, text=True, timeout=60, check=True,
-    )
+def probe_all(path: str, with_frames: bool) -> dict:
+    args = ["ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json"]
+    if with_frames:
+        args += ["-show_packets", "-show_entries", "stream=index,codec_type,codec_name,pix_fmt,width,height,r_frame_rate,time_base,sample_rate:format=duration:packet=codec_type,pts"]
+    args.append(path)
+    out = subprocess.run(args, capture_output=True, text=True, timeout=120, check=True)
     return json.loads(out.stdout)
-
-
-def frame_times(path: str) -> tuple[Fraction, list[int]]:
-    """The video stream's time base and every frame's presentation timestamp, in display order."""
-    out = subprocess.run(
-        ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=time_base:packet=pts",
-         "-of", "json", path],
-        capture_output=True, text=True, timeout=120, check=True,
-    )
-    info = json.loads(out.stdout)
-    base = Fraction(info["streams"][0]["time_base"])
-    return base, sorted(int(p["pts"]) for p in info.get("packets", []) if p.get("pts") is not None)
 
 
 def faststart(path: str) -> bool:
@@ -83,7 +72,7 @@ def main() -> int:
     parser.add_argument("--seconds", type=float, required=True)
     parser.add_argument("--audio", action="store_true")
     options = parser.parse_args()
-    info = probe(options.video)
+    info = probe_all(options.video, with_frames=True)
     video = [s for s in info["streams"] if s["codec_type"] == "video"]
     audio = [s for s in info["streams"] if s["codec_type"] == "audio"]
     checks = []
@@ -95,7 +84,8 @@ def main() -> int:
         checks.append(("size", (v["width"], v["height"]) == (options.width, options.height), f"{v['width']}x{v['height']}"))
         rate = Fraction(v["r_frame_rate"])
         checks.append(("frame rate", rate == options.fps, str(rate)))
-        base, stamps = frame_times(options.video)
+        base = Fraction(v["time_base"])
+        stamps = sorted(int(p["pts"]) for p in info.get("packets", []) if p.get("codec_type", "video") == "video" and p.get("pts") is not None)
         expected = round(options.fps * options.seconds)
         checks.append(("frame count", len(stamps) == expected, f"{len(stamps)} (expected {expected})"))
         steps = {(b - a) * base for a, b in zip(stamps, stamps[1:])}

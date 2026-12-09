@@ -13,11 +13,11 @@
 :root{color-scheme:light dark;--paper:#fff;--ink:#132236;--muted:#43556c;--rule:#d5dce5;--accent:#164bd6;--soft:#f0f5ff;--lime:#def59b;--on-lime:#203615;--code:#edf1f7;--focus:#164bd6;--display:Bricolage,Arial,sans-serif;--body:Bricolage,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 @media(prefers-color-scheme:dark){:root{--paper:#111b2b;--ink:#f1f5fc;--muted:#b6c4d8;--rule:#36465d;--accent:#abc4ff;--soft:#1b2d49;--code:#21324a;--focus:#d8ee9c}}
 *{box-sizing:border-box}
-html{scroll-padding-top:1.5rem}
-body{margin:0;background:var(--paper);color:var(--ink);font:400 17px/1.6 var(--body);-webkit-font-smoothing:antialiased}
+html{scroll-padding-top:1.5rem;scrollbar-gutter:stable}
+body{margin:0;background:var(--paper);color:var(--ink);font:400 1.0625rem/1.6 var(--body);-webkit-font-smoothing:antialiased}
 ::selection{background:var(--lime);color:var(--on-lime)}
 :focus-visible{outline:3px solid var(--focus);outline-offset:5px}
-a{color:var(--accent);text-decoration-thickness:1px;text-underline-offset:.22em}
+a{color:var(--accent);text-decoration-thickness:1px;text-underline-offset:.22em}a,button,summary{touch-action:manipulation}
 a:hover{text-decoration-thickness:2px}
 code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 code{font-size:.88em;background:var(--code);padding:.12em .3em;border-radius:3px;overflow-wrap:anywhere}
@@ -42,15 +42,15 @@ h1,h2,h3,h4{font-family:var(--display);font-weight:650;line-height:1.15;letter-s
 main h1{margin:0 0 1.25rem;font-size:clamp(2.4rem,4.6vw,3.6rem);letter-spacing:-.025em;line-height:1.1}
 main h2{margin:3rem 0 1rem;padding-top:1.5rem;border-top:1px solid var(--rule);font-size:clamp(1.6rem,2.4vw,2rem);overflow-wrap:anywhere}
 main h3{margin:2rem 0 .6rem;font-size:1.2rem}main h4{margin:1.5rem 0 .5rem;font-size:1rem}
-main p,main li,main blockquote{max-width:34em}
+main p,main li,main blockquote{max-width:34em}main p,main li{text-wrap:pretty}
 main p,main ul,main ol{margin:0 0 1rem}main li+li{margin-top:.3rem}
-pre{margin:0 0 1.25rem;padding:1rem 1.2rem;background:var(--code);border-radius:4px;font-size:.82rem;line-height:1.7;white-space:pre;overflow-x:auto;scrollbar-color:var(--muted) var(--code)}pre code{background:none;padding:0;font-size:inherit;overflow-wrap:normal}
-table{display:block;max-width:100%;overflow-x:auto;border-collapse:collapse;margin:0 0 1.25rem;font-size:.92rem}th,td{text-align:left;padding:.55rem .8rem .55rem 0;border-bottom:1px solid var(--rule);vertical-align:top}th{color:var(--muted);font-weight:600}td code,th code{white-space:nowrap;overflow-wrap:normal}
+pre{margin:0 0 1.25rem;padding:1rem 1.2rem;background:var(--code);border-radius:4px;font-size:.82rem;line-height:1.7;white-space:pre;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-color:var(--muted) var(--code)}pre code{background:none;padding:0;font-size:inherit;overflow-wrap:normal}
+table{display:block;max-width:100%;overflow-x:auto;overscroll-behavior-x:contain;border-collapse:collapse;margin:0 0 1.25rem;font-size:.92rem}th,td{text-align:left;padding:.55rem .8rem .55rem 0;border-bottom:1px solid var(--rule);vertical-align:top}th{color:var(--muted);font-weight:600}td code,th code{white-space:nowrap;overflow-wrap:normal}
 blockquote{margin:0 0 1rem;padding:.25rem 1rem;border-left:3px solid var(--rule)}hr{border:0;border-top:1px solid var(--rule);margin:2rem 0}
-.footer{display:flex;gap:1.25rem;flex-wrap:wrap;padding-block:1.5rem 2rem;border-top:1px solid var(--rule);font-size:.85rem;color:var(--muted)}
-@media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
+.footer{display:flex;gap:1.25rem;flex-wrap:wrap;padding-block:1.5rem 2rem;border-top:1px solid var(--rule);font-size:.85rem;color:var(--muted)}.footer a{display:inline-flex;align-items:center;min-height:44px}
+@media(prefers-reduced-motion:no-preference){@view-transition{navigation:auto}html{scroll-behavior:smooth}}
 @media(max-width:64rem){.guide{grid-template-columns:minmax(0,1fr);gap:0}.toc-side{display:none}.toc-inline{display:block;max-width:48rem;width:100%;margin-inline:auto;padding-top:1.5rem}.guide>main{padding-top:2rem;margin-inline:auto;width:100%}}
-@media(max-width:48rem){body{font-size:16px}.masthead{gap:1rem;flex-wrap:wrap;padding-block:1.15rem}.nav{gap:1.15rem}}
+@media(max-width:48rem){body{font-size:1rem}.masthead{gap:1rem;flex-wrap:wrap;padding-block:1.15rem}.nav{gap:1.15rem}}
 @media(max-width:36rem){.brand{font-size:1rem}.nav{gap:1rem;font-size:.88rem}}
 @media(forced-colors:active){.toc-inline details{border:1px solid ButtonText}}
 </style>
@@ -126,7 +126,7 @@ procedure an agent follows, open <code>skills/&lt;name&gt;/SKILL.md</code>. Serv
 incident reviews are not skills: use the <a href="https://github.com/mneves75/skills/blob/main/docs/sre-guides/README.md">SRE guides</a> and
 <a href="https://github.com/mneves75/skills/blob/main/docs/sre-prompts.md">prompts</a> on request.</p>
 <h2 id="install-once">Install once</h2>
-<pre tabindex="0"><code class="language-bash">npx skills@latest add mneves75/skills --all -g -y
+<pre tabindex="0" role="region" aria-label="Code example"><code class="language-bash">npx skills@latest add mneves75/skills --all -g -y
 </code></pre>
 <p>That links every skill into the agents found on your machine (Claude Code, Codex, Cursor,
 OpenCode, pi and others). Check what got installed with <code>npx skills@latest list</code>. If you
@@ -292,7 +292,7 @@ sibling skill is required by the procedure. Independent review and acceptance us
 mechanism; when unavailable, the agent discloses that, performs a focused self-check and
 marks those required gates BLOCKED.</p>
 <p><strong>Example</strong> (illustrative; not an observed run).</p>
-<pre tabindex="0"><code class="language-text">Use untangle-codebase to refactor duplicated price/tax logic in src/checkout/.
+<pre tabindex="0" role="region" aria-label="Code example"><code class="language-text">Use untangle-codebase to refactor duplicated price/tax logic in src/checkout/.
 Preserve both public entrypoints, integer per-line rounding and the empty-order result.
 No comment or test cleanup.
 </code></pre>
@@ -336,9 +336,9 @@ or AI application, or safe implementation of its confirmed remediation items. Au
 and plan requests remain read-only; a fix request authorizes its in-scope local patches.</p>
 <p><strong>Deploy gate.</strong> Every dev-stop, staging or production deploy runs it first, whatever starts
 the deploy (<code>ship-staging</code>, <code>ship-prod</code>, a release script, CI, TestFlight, an over-the-air
-update or a store upload). It
-audits the exact candidate in full: the twelve areas plus 32 launch controls (<code>SEC-01</code> to
-<code>SEC-23</code>, <code>CMP-01</code> to <code>CMP-09</code>). It returns a fix plan and a PASS, BLOCK or WAIVED verdict
+update or a store upload). It audits the exact candidate across the twelve areas plus 32 launch controls (<code>SEC-01</code> to
+<code>SEC-23</code>, <code>CMP-01</code> to <code>CMP-09</code>), or runs a fail-closed five-condition <strong>Delta Deploy Gate</strong>
+when an ancestor under 90 days old holds a full-audit gate record and the diff stays clear of broad trust-boundary changes. It returns a fix plan and a PASS, BLOCK or WAIVED verdict
 for that commit and target. A confirmed Critical or High finding blocks every target until
 it is fixed, disproved or waived by you by name; for production, every unmet applicable
 launch control and a missing independent acceptance also need your named waiver. One audit
@@ -347,7 +347,7 @@ fix ships under your waiver with its audit right after. Without the skill, a rel
 blocked until it is installed or you waive the gate. The report stays private; public PRs
 and changelogs cite only the verdict and finding IDs.</p>
 <p><strong>Illustrative request (Codex):</strong></p>
-<pre tabindex="0"><code class="language-text">Use $mneves-security on this repository. Review the entire first-party source,
+<pre tabindex="0" role="region" aria-label="Code example"><code class="language-text">Use $mneves-security on this repository. Review the entire first-party source,
 create a detailed remediation plan and fix confirmed local code/config gaps.
 Preserve existing product behavior where safe. Run the documented gates and
 independent verification. Do not merge, change provider settings or deploy.
@@ -391,7 +391,7 @@ and an OS-enforced sandbox for any target-controlled build, test, browser or fuz
 inspection stays read-only; artifacts go to a fresh directory outside the target by default, and
 writing inside the target needs your approval plus a directory version control ignores.</p>
 <p><strong>Example</strong> (illustrative). You point it at a service and set a spend ceiling:</p>
-<pre tabindex="0"><code>full security audit of this repo, standard profile, budget 40 agents
+<pre tabindex="0" role="region" aria-label="Code example"><code>full security audit of this repo, standard profile, budget 40 agents
 </code></pre>
 <ol>
 <li>It reads prior runs, writes <code>run-metadata.json</code>, and seeds <code>coverage-ledger.json</code> with stable
@@ -430,20 +430,21 @@ plus 32 security and compliance rows that it takes from <code>mneves-security</c
 result with its evidence in a ledger, gives a verdict per target, and writes a fix plan with
 files, steps, owner, acceptance check and rollback for every gap.</p>
 <p><strong>When to use it.</strong> Before an app first serves paying customers, and before each later deploy.
-<code>mneves-ship-deploy</code> runs it for you: an assessment during review, then a binding run on the
-exact commit before the dev stop (when the project has one), the staging deploy and again
-before production. Staging blocks only on irreversible migrations and on a staging that can
+<code>mneves-ship-deploy</code> runs it for you: a binding run on the exact commit before the dev stop
+(when the project has one), the staging deploy and again before production, plus an assessment
+during review only when the candidate does not freeze at once. Staging blocks only on irreversible migrations and on a staging that can
 touch real data or customers; security blocks come from the imported <code>mneves-security</code>
 verdict. A standalone request is read-only.</p>
 <p><strong>Illustrative request (Claude Code):</strong></p>
-<pre tabindex="0"><code class="language-text">Use the mneves-production-readiness skill on this repository. Run a baseline,
+<pre tabindex="0" role="region" aria-label="Code example"><code class="language-text">Use the mneves-production-readiness skill on this repository. Run a baseline,
 tell me what blocks a production launch, and give me the detailed fix plan.
 Do not change project files.
 </code></pre>
 <p><strong>How it stays cheap.</strong> A full baseline runs on the first launch and every 90 days. Each
-deploy reassesses only the domains its diff touches, plus a small always-on set: secrets,
-new dependencies, rollback path, certificate expiry and the age of restore evidence. A
-CSS-only change does not re-check billing. Controls that do not apply (a static site has no
+deploy selectively loads only the catalog files (<code>controls-*.md</code>) whose domains its diff
+touches, plus the always-on set (secrets, new dependencies, rollback path, certificate expiry,
+and restore-evidence age), and can share one distinct-model verifier session with <code>mneves-security</code>
+for separate explicit verdicts. A CSS-only change does not re-check billing. Controls that do not apply (a static site has no
 migrations) are marked NOT APPLICABLE with the evidence.</p>
 <p><strong>Evidence.</strong> A control passes only with evidence at its minimum scope: reading the source
 never proves a tested restore, an on-call rotation or a live certificate. Organizational items
@@ -518,7 +519,7 @@ challenge the weakest plausible assumption. Metrics identify code to inspect; te
 independent standards/spec review still decide whether the change is correct.</p>
 <p>The autoreview skill includes a portable checksum-verified installer. Obtain approval for
 the destination when required, ensure its directory exists, then run:</p>
-<pre tabindex="0"><code class="language-sh">python3 /path/to/autoreview/scripts/install-cccc.py /approved/bin/cccc
+<pre tabindex="0" role="region" aria-label="Code example"><code class="language-sh">python3 /path/to/autoreview/scripts/install-cccc.py /approved/bin/cccc
 python3 /path/to/autoreview/scripts/check-cccc.py /approved/bin/cccc
 </code></pre>
 <p>It refuses replacement and does not edit PATH. The pin is maintained only in
@@ -537,7 +538,7 @@ automatic model fallback on account-access failures. Optional engines include Cl
 Kimi (<code>--allow-kimi-argv-prompt</code>), and Antigravity CLI (<code>--engine agy</code>,
 default <code>gemini-4-neon-xhigh</code> over stdin <code>stream-json</code> in strict sandboxed mode).</p>
 <p><strong>Example</strong> (illustrative; replace the installed path).</p>
-<pre tabindex="0"><code class="language-sh">python3 /path/to/autoreview/scripts/autoreview --mode local --max-priority P3
+<pre tabindex="0" role="region" aria-label="Code example"><code class="language-sh">python3 /path/to/autoreview/scripts/autoreview --mode local --max-priority P3
 </code></pre>
 <p>Run from the repository being reviewed. Python 3.11+, Git, TruffleHog, and an authenticated
 supported engine are required. No upstream checkout is required. For committed changes, use
@@ -679,7 +680,7 @@ missing flag, or an untrusted workspace is a skip, not a reason to add a bypass 
 member survives the check, the skill says so and returns your solo plan marked <strong>un-counciled</strong>
 rather than inventing replies.</p>
 <p><strong>Example</strong> (illustrative). You are about to migrate a billing table:</p>
-<pre tabindex="0"><code>convene the council on this migration plan — two rounds
+<pre tabindex="0" role="region" aria-label="Code example"><code>convene the council on this migration plan — two rounds
 </code></pre>
 <ol>
 <li>It parses the request, fixes the round count at two, and leaves the host you are talking to out
@@ -722,7 +723,7 @@ and grants nothing.</p>
 The sibling skills <code>autoreview</code>, <code>babysit-pr</code> and <code>leaving-pr-comments</code> sharpen the review,
 watching and comment steps when installed; each has a written fallback.</p>
 <p><strong>Example</strong> (illustrative).</p>
-<pre tabindex="0"><code>/full-stop fix the flaky date parsing in the invoice export
+<pre tabindex="0" role="region" aria-label="Code example"><code>/full-stop fix the flaky date parsing in the invoice export
 </code></pre>
 <ol>
 <li>It branches off the default branch, reproduces the failure, makes the smallest fix and watches
@@ -753,7 +754,7 @@ description credits them and links the original, and a squash keeps human co-aut
 <p><strong>Prerequisites.</strong> Git and <code>gh</code>. <code>modernize</code>, <code>babysit-pr</code> and <code>leaving-pr-comments</code> are
 optional siblings with written fallbacks.</p>
 <p><strong>Example</strong> (illustrative).</p>
-<pre tabindex="0"><code>take over PR 412; the original author left
+<pre tabindex="0" role="region" aria-label="Code example"><code>take over PR 412; the original author left
 </code></pre>
 <ol>
 <li>It reads the PR, its reviews and later corrections, resolves them to the actual head, and
@@ -774,7 +775,7 @@ would keep the wrong shape) or <strong>CLOSE</strong> (superseded or no longer w
 <p><strong>Prerequisites.</strong> Git and <code>gh</code>. It updates the branch only with <code>--force-with-lease</code> against the
 head it observed, and never merges, closes or changes the base without your permission.</p>
 <p><strong>Example</strong> (illustrative).</p>
-<pre tabindex="0"><code>modernize PR 288
+<pre tabindex="0" role="region" aria-label="Code example"><code>modernize PR 288
 </code></pre>
 <ol>
 <li>It records the PR&#39;s intent, head, base and merge base, then reads every base commit since.</li>
@@ -793,7 +794,7 @@ merged, 1 when it needs you, and 2 on bad input.</p>
 <p><strong>Prerequisites.</strong> An authenticated <code>gh</code>; <code>pr-wait</code> needs Python 3.11+ (standard library only).
 <code>tests/test_pr_wait.py</code> exercises it against a fake <code>gh</code>, with no network.</p>
 <p><strong>Example</strong> (illustrative).</p>
-<pre tabindex="0"><code>babysit PR 77
+<pre tabindex="0" role="region" aria-label="Code example"><code>babysit PR 77
 </code></pre>
 <ol>
 <li>It handles the existing checks and comments first, then starts <code>pr-wait 77 --until ready</code>.</li>
@@ -824,7 +825,7 @@ conclusion, cites the code or check, and separates verified facts from judgment.
 <p><strong>Triggers.</strong> Automatic whenever an agent leaves a GitHub comment for you.</p>
 <p><strong>Prerequisites.</strong> None beyond the GitHub access the posting skill already has.</p>
 <p><strong>Example</strong> (illustrative). A reply to a review bot:</p>
-<pre tabindex="0"><code class="language-md">&gt; [!NOTE]
+<pre tabindex="0" role="region" aria-label="Code example"><code class="language-md">&gt; [!NOTE]
 &gt; 🤖 **&lt;model&gt; responding on behalf of &lt;user&gt;**
 
 Declined: the null check is unreachable, because `parseInvoice` returns early on empty input
@@ -845,7 +846,7 @@ real browser render, never the builder&#39;s screenshot claim. CLI/API/data: run
 with a positive control (a known-good input that must succeed). Research: the primary source,
 checked for saying what the claim says. Security: an independent audit.</p>
 <p><strong>Example output</strong> (illustrative; a real run needs a second model and an artifact to check).</p>
-<pre tabindex="0"><code>Verdict: FAIL
+<pre tabindex="0" role="region" aria-label="Code example"><code>Verdict: FAIL
 Builder: &lt;builder model id&gt; / Edit, Bash / session 3f2a
 Verifier: &lt;verifier model id&gt; / &lt;reasoning tier&gt; / read-only sandbox / fresh context
 Different model required: yes (touches billing)
@@ -897,7 +898,7 @@ follow-ups reuse the executor&#39;s reasoning instead of restarting from a fresh
 any non-trivial task where the agent has to decide who executes.</p>
 <p><strong>Prerequisites.</strong> The <a href="https://github.com/openai/codex">Codex CLI</a> logged in, <code>python3</code> on
 <code>PATH</code> (lane state is JSON), and <code>codex-lane</code> on your <code>PATH</code>:</p>
-<pre tabindex="0"><code class="language-bash">ln -s ~/.agents/skills/mneves-fable-orchestrator/tools/codex-lane ~/bin/codex-lane
+<pre tabindex="0" role="region" aria-label="Code example"><code class="language-bash">ln -s ~/.agents/skills/mneves-fable-orchestrator/tools/codex-lane ~/bin/codex-lane
 </code></pre>
 <p>(Adjust the source path to wherever the skill was installed. A lane stores launch arguments,
 not environment, so pass <code>CODEX_HOME</code> on every <code>start</code>, <code>next</code>, <code>adopt</code> and <code>fork</code> when you
@@ -906,11 +907,11 @@ use more than one Codex home.)</p>
 <ol>
 <li>The main session writes a private spec file (<code>spec=$(mktemp)</code>): goal, acceptance criteria, exact files, the files it
 must not touch (the frontend, which the frontend subagent owns), the test command that must pass.</li>
-<li>It starts a lane:<pre tabindex="0"><code class="language-bash">codex-lane start api-rls &quot;$spec&quot; -- -s workspace-write
+<li>It starts a lane:<pre tabindex="0" role="region" aria-label="Code example"><code class="language-bash">codex-lane start api-rls &quot;$spec&quot; -- -s workspace-write
 </code></pre>
 </li>
 <li>Codex returns; the main session reads the diff and runs the tests itself. One gate fails.</li>
-<li>Instead of a new spec, the failure goes to the same thread:<pre tabindex="0"><code class="language-bash">codex-lane next api-rls - &lt; gate3-failure.log
+<li>Instead of a new spec, the failure goes to the same thread:<pre tabindex="0" role="region" aria-label="Code example"><code class="language-bash">codex-lane next api-rls - &lt; gate3-failure.log
 </code></pre>
 </li>
 <li>Green. The main session reviews the final diff like a contributor PR, then closes out.</li>
@@ -944,7 +945,7 @@ you trust.</p>
 <p><strong>Triggers.</strong> &quot;agent readiness&quot;, &quot;why isn&#39;t the agent working well here&quot;, onboarding a repo,
 planning infrastructure work.</p>
 <p><strong>Running the tool.</strong> It assesses the current directory.</p>
-<pre tabindex="0"><code class="language-bash">git clone https://github.com/mneves75/skills.git ~/src/skills
+<pre tabindex="0" role="region" aria-label="Code example"><code class="language-bash">git clone https://github.com/mneves75/skills.git ~/src/skills
 cd ~/src/skills/tools &amp;&amp; bun install
 
 cd /path/to/your-project
@@ -1037,7 +1038,7 @@ Session recorded. First review due in one day.</li>
 reschedules: a 5 pushes the card out, anything under 3 resets it.</p>
 <p><strong>Behind the scenes</strong> the agent runs <code>scripts/srs_db.py</code> from the skill&#39;s folder, with your
 project as the working directory. Recorded 2026-08-26 in an empty directory:</p>
-<pre tabindex="0"><code>$ python3 scripts/srs_db.py init
+<pre tabindex="0" role="region" aria-label="Code example"><code>$ python3 scripts/srs_db.py init
 Initialized SRS database at /tmp/demo/.ai-learn/srs.db
 
 $ python3 scripts/srs_db.py add-card --question &quot;Why does the intent gate run before pattern matching?&quot; \
@@ -1080,6 +1081,12 @@ includes production tags and pushes.</p>
 the authorized reviews and staging verification, presents the candidate, evidence, risks,
 and rollback plan, and waits for your OK before production. &quot;ship-staging&quot; stops after
 verified staging; plain &quot;ship&quot; does not select an environment or authorize deployment.
+To avoid an idle wait at the end, the agent sends the production packet as soon as the
+candidate is frozen: you can approve that exact candidate conditional on staging proof, or
+wait for the evidence. A conditional OK binds to the packet as sent: a failed staging proof, or
+any change from that packet other than the staging proof it awaited, voids it. Each full check runs once per committed tree and is reused only while every other
+input it reads (lockfiles, toolchain, environment) is unchanged; fixes re-run only the touched
+tests, then the full wave once.
 When the project documents a dev environment, both modes deploy, prove and tag the same
 commit there first (<code>vX.Y.Z-alpha&lt;N&gt;</code>), then staging.</p>
 <p>Review and deployment integrations are optional. If a named skill is unavailable, the agent
@@ -1093,14 +1100,15 @@ gate as a named waiver, and the rollback plan.</p>
 <p><strong>Release contract (optional tooling).</strong> The skill prefers two entry points when a repository
 has them: <code>scripts/release.sh &lt;staging|production&gt;</code> and <code>scripts/verify-live.sh &lt;staging|production&gt;</code>. Check a repository, or every deployable repository in a folder, without
 running any of its code (Python 3.11+):</p>
-<pre tabindex="0"><code class="language-bash">python3 skills/mneves-ship-deploy/scripts/release-contract-check.py path/to/repo
+<pre tabindex="0" role="region" aria-label="Code example"><code class="language-bash">python3 skills/mneves-ship-deploy/scripts/release-contract-check.py path/to/repo
 python3 skills/mneves-ship-deploy/scripts/release-contract-check.py --fleet path/to/projects
 </code></pre>
 <p><code>skills/mneves-ship-deploy/assets/</code> holds a reference <code>release.sh</code> and <code>verify-live.sh</code> for a
 single-Worker project. Copy them into <code>scripts/</code>, fill the placeholders, and adapt.</p>
-<p><strong>Readiness gate.</strong> Review runs a production-readiness assessment (<code>mneves-production-readiness</code>
-when installed). Before the staging deploy, and again before production, the agent runs the
-readiness gate on the exact commit. A reference <code>release.sh</code> declares <code># release-contract: 2</code>
+<p><strong>Readiness gate.</strong> <code>mneves-ship-deploy</code> updates version and docs before freezing the candidate
+once, then runs local build, lint and tests alongside a single <code>autoreview</code>. Before the staging
+deploy, and again before production, the agent runs the readiness gate on the exact commit; the
+production record comes from its own run. A reference <code>release.sh</code> declares <code># release-contract: 2</code>
 and refuses to deploy without a valid readiness record for that commit and target. Open blockers
 reach you in the same decision packet as failing gates, each as a named waiver with an expiry.</p>
 <hr>
@@ -1110,10 +1118,10 @@ local gaps using current OpenAI documentation. Search access, training preferenc
 crawler traffic, answer citations and reader referrals stay separate. It preserves privacy,
 authorship and deliberate indexing exclusions; no placement is guaranteed.</p>
 <p><strong>Install only this skill:</strong></p>
-<pre tabindex="0"><code class="language-bash">npx skills@latest add mneves75/skills --skill mneves-chatgpt-search -g -y
+<pre tabindex="0" role="region" aria-label="Code example"><code class="language-bash">npx skills@latest add mneves75/skills --skill mneves-chatgpt-search -g -y
 </code></pre>
 <p><strong>Illustrative request (Codex):</strong></p>
-<pre tabindex="0"><code class="language-text">Use $mneves-chatgpt-search on https://example.com in this repository.
+<pre tabindex="0" role="region" aria-label="Code example"><code class="language-text">Use $mneves-chatgpt-search on https://example.com in this repository.
 Audit the deployed site, fix verified local gaps and run its documented gates.
 Preserve existing training and privacy preferences. Do not deploy.
 </code></pre>
@@ -1150,13 +1158,13 @@ skills, and every skill stays directly discoverable without it.</p>
 instead of pasting the same list of skills and gates every time. It never auto-triggers on an
 ordinary request, and it grants no merge, deploy or destructive permission.</p>
 <p><strong>Illustrative request:</strong></p>
-<pre tabindex="0"><code class="language-text">/mneves-mode add rate limiting to POST /api/login, review the diff adversarially, and verify it before opening a PR.
+<pre tabindex="0" role="region" aria-label="Code example"><code class="language-text">/mneves-mode add rate limiting to POST /api/login, review the diff adversarially, and verify it before opening a PR.
 </code></pre>
 <hr>
 <h2 id="pstack-collection">pstack collection</h2>
 <p><a href="https://github.com/mneves75/skills/blob/main/collections/pstack/"><code>collections/pstack</code></a> adds 43 skills from Lauren Tan&#39;s pstack. It is not
 part of the install above:</p>
-<pre tabindex="0"><code class="language-bash">npx skills@latest add https://github.com/mneves75/skills/tree/main/collections/pstack/skills
+<pre tabindex="0" role="region" aria-label="Code example"><code class="language-bash">npx skills@latest add https://github.com/mneves75/skills/tree/main/collections/pstack/skills
 </code></pre>
 <p>Start with <code>poteto-mode</code> (&quot;poteto mode: add rate limiting to the upload API&quot;); it routes to the
 other pstack workflows. <code>how</code> and <code>why</code> answer &quot;how does X work&quot; and &quot;why is X this way&quot;,

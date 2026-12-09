@@ -18,17 +18,17 @@
 :root{color-scheme:light dark;--paper:#fff;--ink:#132236;--muted:#43556c;--rule:#d5dce5;--accent:#164bd6;--soft:#f0f5ff;--blue:#164bd6;--on-blue:#fff;--blue-muted:#d7e4ff;--lime:#def59b;--on-lime:#203615;--code:#edf1f7;--focus:#164bd6;--display:Bricolage,Arial,sans-serif;--body:Bricolage,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 @media(prefers-color-scheme:dark){:root{--paper:#111b2b;--ink:#f1f5fc;--muted:#b6c4d8;--rule:#36465d;--accent:#abc4ff;--soft:#1b2d49;--blue:#1645bd;--code:#21324a;--focus:#d8ee9c}}
 *{box-sizing:border-box}
-html{scroll-padding-top:2rem}
-body{margin:0;background:var(--paper);color:var(--ink);font:400 17px/1.55 var(--body);-webkit-font-smoothing:antialiased}
+html{scroll-padding-top:2rem;scrollbar-gutter:stable}
+body{margin:0;background:var(--paper);color:var(--ink);font:400 1.0625rem/1.55 var(--body);-webkit-font-smoothing:antialiased}
 ::selection{background:var(--lime);color:var(--on-lime)}
 :focus-visible{outline:3px solid var(--focus);outline-offset:5px}
-a{color:var(--accent);text-decoration-thickness:1px;text-underline-offset:.22em}
+a{color:var(--accent);text-decoration-thickness:1px;text-underline-offset:.22em}a,button{touch-action:manipulation}
 a:hover{text-decoration-thickness:2px}
 button{font:inherit;cursor:pointer}button:disabled{cursor:wait;opacity:.7}
 code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 code{font-size:.88em;background:var(--code);padding:.12em .3em;border-radius:3px}
-pre{margin:0;overflow:auto;scrollbar-color:var(--muted) var(--code)}
-h1,h2,h3,p{margin:0}
+pre{margin:0;overflow:auto;overscroll-behavior-x:contain;scrollbar-color:var(--muted) var(--code)}
+h1,h2,h3,p{margin:0}p{text-wrap:pretty}
 h1,h2,h3{font-family:var(--display);font-weight:650;line-height:1.1;letter-spacing:-.025em;text-wrap:balance}
 h1{font-size:clamp(3rem,6.3vw,5.65rem);max-width:14ch}h2{font-size:clamp(2rem,3.8vw,3.3rem)}
 h3{font-size:1.3rem;letter-spacing:-.015em;overflow-wrap:anywhere}
@@ -37,14 +37,14 @@ h3{font-size:1.3rem;letter-spacing:-.015em;overflow-wrap:anywhere}
 .masthead{display:flex;align-items:center;justify-content:space-between;gap:2rem;padding-block:1.5rem;border-bottom:1px solid var(--rule)}
 .brand{display:flex;gap:.65rem;align-items:center;color:var(--ink);font-size:1.1rem;font-weight:700;text-decoration:none;white-space:nowrap}
 .mark{width:32px;height:32px;display:grid;place-items:center;background:var(--ink);color:var(--paper);border-radius:4px;font-size:1.55rem;line-height:1}
-.nav{display:flex;flex-wrap:wrap;align-items:center;gap:1.5rem}.nav a{color:var(--ink);font-size:.95rem;text-decoration:none;padding-block:.5rem}.nav a:hover{text-decoration:underline}
+.nav{display:flex;flex-wrap:wrap;align-items:center;gap:1.5rem}.nav a{display:inline-flex;align-items:center;min-height:44px;color:var(--ink);font-size:.95rem;text-decoration:none;padding-block:.5rem}.nav a:hover{text-decoration:underline}
 .hero{display:grid;grid-template-columns:1.7fr 1fr;gap:3rem;align-items:end;padding-block:4.5rem 3.5rem}
 .intro{max-width:32ch;font-size:1.15rem;line-height:1.55}
-.hero-links{display:flex;align-items:center;flex-wrap:wrap;gap:1.25rem;margin-top:1.5rem}
+.hero-links{display:flex;align-items:center;flex-wrap:wrap;gap:1.25rem;margin-top:1.5rem}.hero-links a{display:inline-flex;align-items:center;min-height:44px}
 .action{display:inline-flex;align-items:center;justify-content:center;min-height:46px;background:var(--ink);color:var(--paper);padding:.65rem 1.1rem;border-radius:4px;text-decoration:none;font-size:1rem;font-weight:600}.action:hover{background:var(--accent);color:var(--paper);text-decoration:none}
 .compatibility{margin-top:1.5rem;color:var(--muted);font-size:.9rem}
 .install{padding:1.65rem 2rem;background:var(--blue);color:var(--on-blue);border-radius:4px}
-.install-head{display:flex;justify-content:space-between;align-items:baseline;gap:1.5rem;margin-bottom:1rem}.install h2{font-size:1.6rem;letter-spacing:-.015em}.install a{color:var(--on-blue);font-size:.9rem}
+.install-head{display:flex;justify-content:space-between;align-items:baseline;gap:1.5rem;margin-bottom:1rem}.install h2{font-size:1.6rem;letter-spacing:-.015em}.install a{display:inline-flex;align-items:center;min-height:44px;color:var(--on-blue);font-size:.9rem}
 .commands{display:grid;grid-template-columns:1fr 1fr;gap:2rem}
 .command{min-width:0;display:grid;grid-template-columns:1fr auto;gap:.6rem;align-items:center;padding-block:.6rem;border-top:1px solid #7b9ff3}
 .command code{background:none;color:var(--on-blue);padding:0;white-space:normal;overflow-wrap:anywhere;font-size:.8125rem;line-height:1.8}
@@ -61,24 +61,25 @@ h3{font-size:1.3rem;letter-spacing:-.015em;overflow-wrap:anywhere}
 .skill-list{display:grid;grid-template-columns:1fr 1fr;column-gap:2.2rem;row-gap:1.8rem}
 .skill{min-width:0;display:flex;flex-direction:column;align-items:start;gap:.55rem}
 .skill p{font-size:.95rem;color:var(--muted);max-width:45ch}.skill .example{font-size:.85rem;line-height:1.5;color:var(--muted)}
-.skill .guide{font-size:.88rem;min-height:32px;padding-top:.2rem}
+.skill .guide{display:inline-flex;align-items:center;font-size:.88rem;min-height:44px;padding-top:0}
 .release-note{padding:.15rem .5rem;background:var(--lime);color:var(--on-lime);border-radius:3px;font-size:.8125rem;font-weight:600;letter-spacing:.01em;line-height:1.4}
-.collection{display:grid;grid-template-columns:1fr 2fr;gap:2.5rem;padding:1.6rem 0;border-top:1px solid var(--rule)}.collection h3{font-size:1.6rem}.collection p{color:var(--muted);font-size:.95rem;max-width:65ch}.collection a{display:inline-block;margin-top:.65rem}
+.collection{display:grid;grid-template-columns:1fr 2fr;gap:2.5rem;padding:1.6rem 0;border-top:1px solid var(--rule)}.collection h3{font-size:1.6rem}.collection p{color:var(--muted);font-size:.95rem;max-width:65ch}.collection a{display:inline-flex;align-items:center;min-height:44px;margin-top:.25rem}
 .how{padding-block:3.5rem;border-block:1px solid var(--rule)}.how h2{margin-bottom:1.8rem}
 .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:2.5rem}.step h3{margin-bottom:.7rem;font-size:1.35rem}.step p{color:var(--muted);font-size:.95rem;max-width:40ch}
 .privacy-note{margin-top:2rem;max-width:75ch;font-size:.86rem;color:var(--muted)}
 .tool{display:grid;grid-template-columns:1fr 1fr;gap:3rem;padding-block:4rem;align-items:start}.tool>*{min-width:0}.tool h2{margin-bottom:1rem}.tool p{max-width:48ch;color:var(--muted)}.tool p code{overflow-wrap:anywhere}
 .tool pre{margin-top:1.5rem;background:var(--code);padding:1.2rem;border-radius:4px;font-size:.82rem;line-height:1.7}.tool pre code{background:none;padding:0;font-size:inherit}
 .sample{padding:1.65rem;background:var(--soft);border-radius:4px}.sample h3{font-size:1.55rem;margin-bottom:.75rem}.sample p{margin-top:.8rem;font-size:.95rem}
-.sample .result{font-size:1.15rem;color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}.sample .provenance{font-size:.85rem}.sample a{display:inline-block;margin-top:1.25rem}
-.resources{display:grid;grid-template-columns:repeat(3,1fr);gap:2rem;padding-block:2rem 3.5rem}.resource{border-top:1px solid var(--rule);padding-top:1rem}.resource h3{margin-bottom:.65rem}.resource p{color:var(--muted);font-size:.9rem;max-width:38ch}.resource a{display:inline-block;margin-top:.8rem}
+.sample .result{font-size:1.15rem;color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}.sample .provenance{font-size:.85rem}.sample a{display:inline-flex;align-items:center;min-height:44px;margin-top:.85rem}
+.resources{display:grid;grid-template-columns:repeat(3,1fr);gap:2rem;padding-block:2rem 3.5rem}.resource{border-top:1px solid var(--rule);padding-top:1rem}.resource h3{margin-bottom:.65rem}.resource p{color:var(--muted);font-size:.9rem;max-width:38ch}.resource a{display:inline-flex;align-items:center;min-height:44px;margin-top:.4rem}
 .history{padding-block:3.5rem;border-top:1px solid var(--rule)}.log{list-style:none;padding:0;margin:1.5rem 0;max-width:60rem}
-.log li{display:grid;grid-template-columns:7rem 1fr;gap:1.5rem;padding-block:1rem;border-bottom:1px solid var(--rule);font-size:.95rem}.log li>*{min-width:0;overflow-wrap:anywhere}.log .v{font-variant-numeric:tabular-nums;font-weight:650}.log .d{display:block;font-size:.82rem;color:var(--muted);font-weight:400;margin-top:.25rem}.history>a{font-size:.95rem}
-.footer{display:flex;justify-content:space-between;align-items:baseline;gap:1.5rem;flex-wrap:wrap;padding-block:1.5rem 2rem;border-top:1px solid var(--rule);font-size:.85rem;color:var(--muted)}.footer div{display:flex;gap:1.25rem;flex-wrap:wrap}
-@media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}.contents svg{transition:transform 140ms cubic-bezier(.2,0,0,1)}.contents a:hover svg{transform:translateY(2px)}}
+.log li{display:grid;grid-template-columns:7rem 1fr;gap:1.5rem;padding-block:1rem;border-bottom:1px solid var(--rule);font-size:.95rem}.log li>*{min-width:0;overflow-wrap:anywhere}.log .v{font-variant-numeric:tabular-nums;font-weight:650}.log .d{display:block;font-size:.82rem;color:var(--muted);font-weight:400;margin-top:.25rem}.history>a{display:inline-flex;align-items:center;min-height:44px;font-size:.95rem}
+.footer{display:flex;justify-content:space-between;align-items:baseline;gap:1.5rem;flex-wrap:wrap;padding-block:1.5rem 2rem;border-top:1px solid var(--rule);font-size:.85rem;color:var(--muted)}.footer div{display:flex;gap:1.25rem;flex-wrap:wrap}.footer a{display:inline-flex;align-items:center;min-height:44px}
+.catalog-group,.how,.tool,.resources,.history{content-visibility:auto;contain-intrinsic-size:auto 600px}
+@media(prefers-reduced-motion:no-preference){@view-transition{navigation:auto}html{scroll-behavior:smooth}.action,.command button,.contents a{transition:background-color 120ms cubic-bezier(.2,0,0,1),color 120ms cubic-bezier(.2,0,0,1),transform 120ms cubic-bezier(.2,0,0,1)}.action:active,.command button:active,.contents a:active{transform:translateY(1px)}.contents svg{transition:transform 140ms cubic-bezier(.2,0,0,1)}@media(hover:hover){.contents a:hover svg{transform:translateY(2px)}}}
 @media(max-width:64rem){.hero{gap:2rem;grid-template-columns:1.4fr 1fr}.catalog-group{grid-template-columns:10rem 1fr;gap:1.75rem}.commands{grid-template-columns:1fr;gap:.2rem}.command code{font-size:.87rem}}
-@media(max-width:48rem){body{font-size:16px}.masthead{gap:1rem;flex-wrap:wrap;padding-block:1.15rem}.nav{gap:1.15rem}.hero{grid-template-columns:1fr;gap:1.5rem;padding-block:2.5rem}.hero h1{max-width:14ch}.intro{max-width:55ch;font-size:1.08rem}.compatibility{margin-top:1rem}.hero-links{margin-top:1rem}.install{padding:1.3rem}.install-head{align-items:start}.catalog{padding-block:2.5rem}.section-heading{display:block}.section-heading p{margin-top:.75rem}.contents{grid-template-columns:1fr 1fr;margin-bottom:2rem}.catalog-group{grid-template-columns:1fr;gap:1.4rem}.group-title h2{max-width:none}.group-title p{max-width:none;margin-top:.4rem}.skill-list{column-gap:1.5rem}.steps,.resources{grid-template-columns:1fr;gap:1.7rem}.collection{grid-template-columns:1fr;gap:.7rem}.tool{grid-template-columns:1fr;gap:1.75rem;padding-block:2.75rem}.how{padding-block:2.75rem}.resources{padding-bottom:2.5rem}.history{padding-block:2.75rem}}
-@media(max-width:36rem){h1{font-size:clamp(2.9rem,10.4vw,3.6rem)}.brand{font-size:1rem}.nav{gap:1rem;font-size:.88rem}.skill-list{grid-template-columns:1fr;row-gap:1.6rem}.skill p{max-width:65ch}.install-head{flex-wrap:wrap;gap:.5rem}.command{grid-template-columns:minmax(0,1fr);gap:.5rem}.command code{display:block;font-size:.8125rem;white-space:pre;overflow-wrap:normal;overflow-x:auto;padding-bottom:.35rem;scrollbar-color:#b9ceff transparent}.command button{justify-self:start}.command button{font-size:.8125rem}.contents a{font-size:.86rem}.log li{grid-template-columns:5.9rem 1fr;gap:.8rem}.section-heading h2{font-size:2.3rem}}
+@media(max-width:48rem){body{font-size:1rem}.masthead{gap:1rem;flex-wrap:wrap;padding-block:1.15rem}.nav{gap:1.15rem}.hero{grid-template-columns:1fr;gap:1.5rem;padding-block:2.5rem}.hero h1{max-width:14ch}.intro{max-width:55ch;font-size:1.08rem}.compatibility{margin-top:1rem}.hero-links{margin-top:1rem}.install{padding:1.3rem}.install-head{align-items:start}.catalog{padding-block:2.5rem}.section-heading{display:block}.section-heading p{margin-top:.75rem}.contents{grid-template-columns:1fr 1fr;margin-bottom:2rem}.catalog-group{grid-template-columns:1fr;gap:1.4rem}.group-title h2{max-width:none}.group-title p{max-width:none;margin-top:.4rem}.skill-list{column-gap:1.5rem}.steps,.resources{grid-template-columns:1fr;gap:1.7rem}.collection{grid-template-columns:1fr;gap:.7rem}.tool{grid-template-columns:1fr;gap:1.75rem;padding-block:2.75rem}.how{padding-block:2.75rem}.resources{padding-bottom:2.5rem}.history{padding-block:2.75rem}}
+@media(max-width:36rem){h1{font-size:clamp(2.9rem,10.4vw,3.6rem)}.brand{font-size:1rem}.nav{gap:1rem;font-size:.88rem}.skill-list{grid-template-columns:1fr;row-gap:1.6rem}.skill p{max-width:65ch}.install-head{flex-wrap:wrap;gap:.5rem}.command{grid-template-columns:minmax(0,1fr);gap:.5rem}.command code{display:block;font-size:.8125rem;white-space:pre;overflow-wrap:normal;overflow-x:auto;overscroll-behavior-x:contain;padding-bottom:.35rem;scrollbar-color:#b9ceff transparent}.command button{justify-self:start}.command button{font-size:.8125rem}.contents a{font-size:.86rem}.log li{grid-template-columns:5.9rem 1fr;gap:.8rem}.section-heading h2{font-size:2.3rem}}
 @media(forced-colors:active){.action,.command button,.contents a,.release-note,.sample{border:1px solid ButtonText}}
 </style>
 <script src="copy-command.js" defer></script>
@@ -169,7 +170,7 @@ h3{font-size:1.3rem;letter-spacing:-.015em;overflow-wrap:anywhere}
   <p class="privacy-note">The readiness tooling runs locally and runs the assessed project's own build, lint and test tools, so point it only at repositories you trust, or use a sandbox. Image generation may send authorized prompts and references to your configured provider. Autoreview sends selected review inputs after credential scanning. Council sends the task, plan or diff you approve to each member CLI's provider, and its members can read the repository you point them at; codex-lane sends each delegated brief, and whatever Codex reads to answer it, to Codex under your account; the motion-film reviewer step sends the brief and contact sheets to the reviewer CLI's provider. Each procedure states its own requirements and limits. This site loads no third-party resources and sets no cookies.</p>
 </section>
 <section class="tool" aria-labelledby="h-tool">
-  <div><h2 id="h-tool">Find where the feedback loop breaks.</h2><p><code>mneves-agent-readiness</code> uses a Bun + TypeScript assessor with no runtime dependencies. It comes with the repository (a full clone), not with a single-skill install. Point it at a project you trust: its checks run that project's own tools.</p><pre tabindex="0"><code>cd /path/to/your-project
+  <div><h2 id="h-tool">Find where the feedback loop breaks.</h2><p><code>mneves-agent-readiness</code> uses a Bun + TypeScript assessor with no runtime dependencies. It comes with the repository (a full clone), not with a single-skill install. Point it at a project you trust: its checks run that project's own tools.</p><pre tabindex="0" role="region" aria-label="Readiness CLI usage example"><code>cd /path/to/your-project
 bun --bun /path/to/skills/tools/readiness-check.ts \
   --format=html --output=report.html
 
@@ -191,10 +192,10 @@ bun --bun /path/to/skills/tools/readiness-check.ts \
   <h2 id="h-log">What changed.</h2>
   <ul class="log">
     <!-- changelog:start -->
+        <li><span class="v">2.4.0<span class="d">2026-12-09</span></span><span>Deploy speed, from measured sessions.</span></li>
         <li><span class="v">2.3.1<span class="d">2026-12-07</span></span><span><code>mneves-verify</code> elevates UI/CUA checks to require desktop + mobile renders graded out-of-loop by an orthogonal VLM/model family distinct from the builder against a frozen rubric (captures + accessibility tree + error/empty states), never builder self-grading.</span></li>
         <li><span class="v">2.3.0<span class="d">2026-12-05</span></span><span>council review mode grades each finding itself.</span></li>
         <li><span class="v">2.2.3<span class="d">2026-12-02</span></span><span>mneves-ship-deploy (<code>assets/release.sh</code>): <code>check_pin()</code> now parses <code>package.json</code> with <code>python3 -I</code> and allowlists <code>packageManager</code> to <code>npm</code>, <code>pnpm</code>, <code>yarn</code>, or <code>bun</code> with a valid semver pin before invoking <code>--version</code>, preventing arbitrary executable invocation during <code>--check</code>.</span></li>
-        <li><span class="v">2.2.2<span class="d">2026-11-28</span></span><span>mneves-mode merge step: the lease-guarded delete goes to the remote whose push URL is the PR's repository, so in a clone with several remotes a same-named branch at the same SHA on another remote is never the target.</span></li>
         <!-- changelog:end -->
   </ul>
   <a href="https://github.com/mneves75/skills/blob/main/CHANGELOG.md">Read the full changelog</a>

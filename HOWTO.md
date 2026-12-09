@@ -140,9 +140,9 @@ and plan requests remain read-only; a fix request authorizes its in-scope local 
 
 **Deploy gate.** Every dev-stop, staging or production deploy runs it first, whatever starts
 the deploy (`ship-staging`, `ship-prod`, a release script, CI, TestFlight, an over-the-air
-update or a store upload). It
-audits the exact candidate in full: the twelve areas plus 32 launch controls (`SEC-01` to
-`SEC-23`, `CMP-01` to `CMP-09`). It returns a fix plan and a PASS, BLOCK or WAIVED verdict
+update or a store upload). It audits the exact candidate across the twelve areas plus 32 launch controls (`SEC-01` to
+`SEC-23`, `CMP-01` to `CMP-09`), or runs a fail-closed five-condition **Delta Deploy Gate**
+when an ancestor under 90 days old holds a full-audit gate record and the diff stays clear of broad trust-boundary changes. It returns a fix plan and a PASS, BLOCK or WAIVED verdict
 for that commit and target. A confirmed Critical or High finding blocks every target until
 it is fixed, disproved or waived by you by name; for production, every unmet applicable
 launch control and a missing independent acceptance also need your named waiver. One audit
@@ -253,9 +253,9 @@ result with its evidence in a ledger, gives a verdict per target, and writes a f
 files, steps, owner, acceptance check and rollback for every gap.
 
 **When to use it.** Before an app first serves paying customers, and before each later deploy.
-`mneves-ship-deploy` runs it for you: an assessment during review, then a binding run on the
-exact commit before the dev stop (when the project has one), the staging deploy and again
-before production. Staging blocks only on irreversible migrations and on a staging that can
+`mneves-ship-deploy` runs it for you: a binding run on the exact commit before the dev stop
+(when the project has one), the staging deploy and again before production, plus an assessment
+during review only when the candidate does not freeze at once. Staging blocks only on irreversible migrations and on a staging that can
 touch real data or customers; security blocks come from the imported `mneves-security`
 verdict. A standalone request is read-only.
 
@@ -268,9 +268,10 @@ Do not change project files.
 ```
 
 **How it stays cheap.** A full baseline runs on the first launch and every 90 days. Each
-deploy reassesses only the domains its diff touches, plus a small always-on set: secrets,
-new dependencies, rollback path, certificate expiry and the age of restore evidence. A
-CSS-only change does not re-check billing. Controls that do not apply (a static site has no
+deploy selectively loads only the catalog files (`controls-*.md`) whose domains its diff
+touches, plus the always-on set (secrets, new dependencies, rollback path, certificate expiry,
+and restore-evidence age), and can share one distinct-model verifier session with `mneves-security`
+for separate explicit verdicts. A CSS-only change does not re-check billing. Controls that do not apply (a static site has no
 migrations) are marked NOT APPLICABLE with the evidence.
 
 **Evidence.** A control passes only with evidence at its minimum scope: reading the source
@@ -1024,6 +1025,12 @@ includes production tags and pushes.
 the authorized reviews and staging verification, presents the candidate, evidence, risks,
 and rollback plan, and waits for your OK before production. "ship-staging" stops after
 verified staging; plain "ship" does not select an environment or authorize deployment.
+To avoid an idle wait at the end, the agent sends the production packet as soon as the
+candidate is frozen: you can approve that exact candidate conditional on staging proof, or
+wait for the evidence. A conditional OK binds to the packet as sent: a failed staging proof, or
+any change from that packet other than the staging proof it awaited, voids it. Each full check runs once per committed tree and is reused only while every other
+input it reads (lockfiles, toolchain, environment) is unchanged; fixes re-run only the touched
+tests, then the full wave once.
 When the project documents a dev environment, both modes deploy, prove and tag the same
 commit there first (`vX.Y.Z-alpha<N>`), then staging.
 
@@ -1050,9 +1057,10 @@ python3 skills/mneves-ship-deploy/scripts/release-contract-check.py --fleet path
 `skills/mneves-ship-deploy/assets/` holds a reference `release.sh` and `verify-live.sh` for a
 single-Worker project. Copy them into `scripts/`, fill the placeholders, and adapt.
 
-**Readiness gate.** Review runs a production-readiness assessment (`mneves-production-readiness`
-when installed). Before the staging deploy, and again before production, the agent runs the
-readiness gate on the exact commit. A reference `release.sh` declares `# release-contract: 2`
+**Readiness gate.** `mneves-ship-deploy` updates version and docs before freezing the candidate
+once, then runs local build, lint and tests alongside a single `autoreview`. Before the staging
+deploy, and again before production, the agent runs the readiness gate on the exact commit; the
+production record comes from its own run. A reference `release.sh` declares `# release-contract: 2`
 and refuses to deploy without a valid readiness record for that commit and target. Open blockers
 reach you in the same decision packet as failing gates, each as a named waiver with an expiry.
 

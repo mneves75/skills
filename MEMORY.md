@@ -14,6 +14,14 @@ measure whether a *target* codebase is ready for agents.
 
 ## Where things stand
 
+- **2.4.0** (2026-12-09 UTC): deploy speed from measured sessions. The deploy commands take
+  minutes; model turns, repeated test runs and approval waits take hours. The release adds the
+  early conditional production packet and once-per-tree checks in `mneves-ship-deploy`, the
+  fail-closed Delta Deploy Gate in `mneves-security` (full, accepted production base only, ADR
+  0001), selective catalogs in `mneves-production-readiness`, and one-pass acceptance self-checks.
+  Deploy-script, `codex-lane`, `srs_db.py`, readiness carry-forward and unmeasured skill-text
+  changes from the inherited draft were reverted after review: script latency is not the
+  bottleneck. Evidence: `docs/specs/deploy-performance/`.
 - **2.0.0 candidate**: semver-major catalog consolidation, explicit `/mneves-mode` workflow router,
   DeepSeek disablement, heavy-skill slimming, Hardening Protocol V3 integration, and
   `collections/pstack` upstream refresh (`pstack 0.15.46` + `/reframe` from `0.15.48`,

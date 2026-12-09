@@ -211,24 +211,25 @@ def main() -> int:
             failures.append("capture reports Chrome's stderr escaped")
             print(repr(said[-600:]))
         # capture.py takes only http(s), and hands Chrome the URL after "--" so it can never read as a switch.
-        record = root / "chrome-args.txt"
+        # One file per Chrome process: capture.py runs its three shots concurrently.
+        records = root / "chrome-args"
+        records.mkdir()
         recorder = root / "chrome-recorder"
-        recorder.write_text(f"#!/bin/sh\nprintf '%s\\n' \"$@\" > '{record}'\nexit 1\n", encoding="utf-8")
+        recorder.write_text(f"#!/bin/sh\nprintf '%s\\n' \"$@\" > '{records}'/$$.txt\nexit 1\n", encoding="utf-8")
         recorder.chmod(0o755)
         for url in ("file:///etc/passwd", "javascript:alert(1)", "https:///no-host"):
-            record.unlink(missing_ok=True)
             shot = subprocess.run(PY + [str(SCRIPTS / "capture.py"), url, str(root / "shots"), "--chrome", str(recorder)],
                                   capture_output=True, text=True, timeout=60)
-            ok = shot.returncode == 2 and "http or https" in shot.stderr and not record.exists()
+            ok = shot.returncode == 2 and "http or https" in shot.stderr and not any(records.iterdir())
             print(f"{'PASS' if ok else 'FAIL'} capture refuses {url}: exit {shot.returncode}")
             if not ok:
                 failures.append(f"capture refuses {url}")
                 print(shot.stdout[-400:], shot.stderr[-400:], sep="\n")
         subprocess.run(PY + [str(SCRIPTS / "capture.py"), "https://example.test/", str(root / "shots"), "--chrome", str(recorder)],
                        capture_output=True, text=True, timeout=60)
-        passed = record.read_text(encoding="utf-8").splitlines() if record.exists() else []
-        ok = passed[-2:] == ["--", "https://example.test/"]
-        print(f"{'PASS' if ok else 'FAIL'} capture passes the URL after --: {passed[-2:]}")
+        passed = [f.read_text(encoding="utf-8").splitlines()[-2:] for f in sorted(records.iterdir())]
+        ok = len(passed) == 3 and all(tail == ["--", "https://example.test/"] for tail in passed)
+        print(f"{'PASS' if ok else 'FAIL'} capture passes the URL after --: {passed}")
         if not ok:
             failures.append("capture passes the URL after --")
 

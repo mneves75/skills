@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-09
+
+### Changed
+- **Deploy speed, from measured sessions.** Profiling five real deploy sessions showed that deploy commands take 0.1–6 minutes; the rest of the window is model time, test runs (10–204 per deploy window) and waits on owner answers (up to 5.6 hours in one deploy). This release targets that repeated work and the late approval without lowering a security, readiness or live-proof gate ([progress](docs/specs/deploy-performance/progress.md)).
+- **`mneves-ship-deploy`** freezes the candidate once, after version and docs, and runs each full check once per committed tree, reusing a pass only when every input it reads is unchanged; fixes re-run only the touched tests. It runs one bounded `autoreview`; the advisory `improve` deep pass now runs only when requested, and the provisional readiness pass is skipped when the candidate freezes at once. On `ship-prod` it sends the production packet as soon as the candidate is frozen, so the owner can approve that exact candidate conditional on staging proof; the conditional OK binds to the packet as sent, and any difference other than the awaited staging proof voids it. Explicit-only in `agents/openai.yaml`.
+- **`mneves-security`** adds a fail-closed **Delta Deploy Gate** for candidates whose ancestor holds a full-audit `PASS`/`WAIVED` record under 90 days old; a production delta needs a production base that passed independent acceptance. A delta record is never a base, so deltas cannot chain. Broad trust-boundary changes escalate to a full audit; open rows, launch controls, secrets, dependencies and every touched file's callers are still audited fresh, and the independent verifier confirms the delta was eligible ([ADR 0001](docs/adr/0001-delta-deploy-gate.md)). Deploy-gate mode loads only the references its scope needs.
+- **`mneves-production-readiness`** loads only the control catalogs the delta triggers. Security and readiness may share one fresh distinct-model verifier session that returns separate verdicts, after a mechanical self-check of record identity, row notes and waiver labels; the verifier lists every defect in one pass, which targets acceptance retries.
+- **`mneves-verify`** inspects an independent `autoreview` that already passed on the exact frozen commit instead of launching a duplicate run, and asks for UI renders only when UI behavior changed. **`full-stop`** is explicit-only in `agents/openai.yaml`.
+- **Scripts:** the motion-film checks merge duplicate `ffprobe`/loudness passes and render captures and contact sheets in parallel; the release contract check prefilters and caches lines. The `tools` "no runner" tests spawn with a `PATH` of Bun and the base system tools only, so a host toolchain can no longer run or time them out.
+- **Site:** 44px link targets, `rem` body sizing, `scrollbar-gutter: stable`, `text-wrap: pretty`, `content-visibility: auto` below the fold, reduced-motion-gated cross-document view transitions, named, focusable scroll regions for code blocks, and focusable tables. CSP, fonts and contrast are unchanged.
+- Orchestrator Defaults re-verified against the vendor model lists on 2026-12-09 (Codex model cache, `agy models`, `opencode models`); no model id changed.
+
 ## [2.3.1] - 2026-12-07
 
 ### Changed
