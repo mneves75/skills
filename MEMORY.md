@@ -14,6 +14,11 @@ measure whether a *target* codebase is ready for agents.
 
 ## Where things stand
 
+- **2.3.2 candidate**: drops the closed tstack record from `AGENTS.md` Run notes, corrects the README
+  badge (left at 2.3.0 through 2.3.1), re-verifies the Defaults ids on 2026-12-10 and folds the
+  2.3.0 binding into the ledger (cursor `5c30406`). 2.3.1 (merge `831f565`, PR #91) shipped with no
+  local binding record; the 2.3.2 delta audit from `5c30406` covers it. Binding results live in
+  the private gate records and the `v2.3.2` tag message.
 - **2.0.0 candidate**: semver-major catalog consolidation, explicit `/mneves-mode` workflow router,
   DeepSeek disablement, heavy-skill slimming, Hardening Protocol V3 integration, and
   `collections/pstack` upstream refresh (`pstack 0.15.46` + `/reframe` from `0.15.48`,

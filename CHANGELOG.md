@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.3.2] - 2026-12-10
+
+### Changed
+- `AGENTS.md` Run notes no longer point agents at the closed tstack review record (released in 1.45.1); the routing work record and the routing eval remain the live multi-session records.
+- Orchestrator Defaults re-verified against vendor model lists on 2026-12-10; no model id changed.
+- README version badge matches `VERSION` again (it stayed at 2.3.0 through 2.3.1).
+- Readiness ledger folds the 2.3.0 binding run (cursor `5c30406`); 2.3.1 shipped without a binding record, and the 2.3.2 gate audits from 2.3.0.
+
 ## [2.3.1] - 2026-12-07
 
 ### Changed
