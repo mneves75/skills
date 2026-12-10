@@ -25,15 +25,17 @@ resolve those decisions. Avoid collecting real user records to construct the dat
 For Supabase/Postgres, inspect migrations/schema, grants, RLS enablement (`ENABLE` and
 `FORCE ROW LEVEL SECURITY`) and policies for SELECT/INSERT/UPDATE/DELETE, including
 USING and WITH CHECK, ownership/tenant mutation, role escalation and permissive policy
-combinations. Verify that the application runtime connects with a dedicated unprivileged
-`LOGIN` role (`NOSUPERUSER`, `NOBYPASSRLS`, non-owner, and not a member of the
-owner/migrator role) using transaction-local tenant context (`set_config(..., true)`),
-separate from the DDL/migrator `LOGIN` role. Flag any runtime pool that connects as the
-database or table owner and drops privileges via `SET ROLE <nologin>`: a compromised
-session can execute `RESET ROLE` to regain owner authority (DDL, policy tampering, or
-disabling RLS). Check exposed schemas, views/functions (including definer privileges and
-search paths), RPCs, storage buckets, object policies and signed URLs. Enabled RLS alone
-is not a sufficient control.
+combinations. Verify that both the DDL/table-owner migrator `LOGIN` role and the
+application runtime `LOGIN` role are `NOSUPERUSER` and `NOBYPASSRLS`, with no shared
+role membership: the runtime role must not own tenant tables and must bind tenant context
+per transaction (`set_config(..., true)`). Flag any runtime pool that authenticates as
+the table owner (or a role inheriting table ownership) and drops privileges in-session via
+`SET ROLE <nologin>`: when no connection-time role override is set, `RESET ROLE` restores
+`session_user` (the table owner), regaining owner DDL authority to alter/disable RLS or
+drop policies (and bypassing RLS directly whenever `FORCE ROW LEVEL SECURITY` is absent).
+Check exposed schemas, views/functions (including definer privileges and search paths),
+RPCs, storage buckets, object policies and signed URLs. Enabled RLS alone is not a
+sufficient control.
 
 Privileged/service-role clients bypass ordinary enforcement; trace server authorization
 before every privileged read/write. For other stores, inspect the equivalent resource
