@@ -1028,7 +1028,8 @@ verified staging; plain "ship" does not select an environment or authorize deplo
 To avoid an idle wait at the end, the agent sends the production packet as soon as the
 candidate is frozen: you can approve that exact candidate conditional on staging proof, or
 wait for the evidence. A conditional OK binds to the packet as sent: a failed staging proof, or
-any change from that packet other than the staging proof it awaited, voids it. Each full check runs once per committed tree and is reused only while every other
+any change from that packet other than the passed staging proof and production readiness record it
+named as still to come, voids it. Each full check runs once per committed tree and is reused only while every other
 input it reads (lockfiles, toolchain, environment) is unchanged; fixes re-run only the touched
 tests, then the full wave once.
 When the project documents a dev environment, both modes deploy, prove and tag the same

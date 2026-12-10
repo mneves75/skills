@@ -14,8 +14,8 @@ measure whether a *target* codebase is ready for agents.
 
 ## Where things stand
 
-- **2.4.0** (2026-12-09 UTC): deploy speed from measured sessions. The deploy commands take
-  minutes; model turns, repeated test runs and approval waits take hours. The release adds the
+- **2.4.0** (2026-12-09 UTC): deploy speed. In five profiled sessions the deploy commands took
+  minutes of windows that ran for hours. The release adds the
   early conditional production packet and once-per-tree checks in `mneves-ship-deploy`, the
   fail-closed Delta Deploy Gate in `mneves-security` (full, accepted production base only, ADR
   0001), selective catalogs in `mneves-production-readiness`, and one-pass acceptance self-checks.

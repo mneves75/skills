@@ -2,7 +2,7 @@
   "updated": "2026-12-10",
   "scope": "deploy-performance v2.4.0",
   "base_commit": "831f565ee39d4acd31e5a36957e93d8ca9e05767",
-  "status": "round 7 acceptance pending: owner chose the v* tag ruleset by delegation; round-6 findings fixed or planned",
+  "status": "round 8 acceptance pending: round 7 security FAIL (no Critical/High; evidence and text findings), readiness PASS",
   "benchmarks": "struck: the inherited micro-benchmarks compared different inputs (358 vs 118 SHAs) or an exit-1 run",
   "checks": [
     {
@@ -108,6 +108,13 @@
       "command": "bash tools/scripts/deploy.test.sh; python3 tools/scripts/check-pages.test.py; per-guard controls (DEPLOY_SH copies and a workflow copy)",
       "result": "pass",
       "observed": "deploy.test.sh 84/84 (adds two origin URLs, failed site listing); check-pages.test.py OK with a real origin and a failed-fetch case; each removed guard fails exactly its own case"
+    },
+    {
+      "name": "cross-model acceptance, round 7",
+      "command": "codex exec -s read-only -m gpt-6.2-sol (reasoning high), fresh context, on a0381c4",
+      "result": "fail",
+      "observed": "security FAIL: no Critical/High open; PAGES-PUBLISH-BYPASS waiver VALID as scoped; 2 Medium + 6 Low; readiness PASS",
+      "evidence_scope": "private gate evidence for this head"
     }
   ]
 }

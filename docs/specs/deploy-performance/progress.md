@@ -40,8 +40,7 @@ Facts:
   record-note accuracy, not from the code.
 
 Limits: the window still contains fix work done between deploy steps. Subagent and
-background-task time is not attributed. The "model" share is the window minus tool time, an
-upper bound.
+background-task time is not attributed.
 
 ## What changed in response
 
@@ -183,9 +182,14 @@ each match their commit's `VERSION`, the first-parent `main` line and their reco
 Fixed after round 6: `deploy.sh` refuses an `origin` without exactly one push URL (each `pushurl`, else
 each `url`); the rollback's tag fetch fails closed, and the Pages fixture fetches from a real origin; a
 failed `site/` listing is tested (`deploy.test.sh` 84/84); the round-6 text claims are cut. Each new
-guard was removed from a copy of the current script or workflow, and exactly its case failed. Not fixed:
-URL rewriting before the push is still not detected (Medium); the API check after the push stops the
-CI wait and the tag. Round 7 rules on these changes.
+guard was removed from a copy of the current script or workflow, and exactly its case failed. Open in the plan:
+`DEPLOY-PUSH-REWRITE` (Medium). Round 7 rules on these changes.
+
+Round 7 (gpt-6.2-sol, fresh read-only session, on a0381c4): security FAIL, readiness PASS. No
+Critical or High is open; the `PAGES-PUBLISH-BYPASS` waiver is VALID as scoped. Open in the plan:
+`DEPLOY-PUSH-REWRITE` (Medium), `DEPLOY-PR-RACE`, `LEGACY-TAG-ISSUER` and `LISTING-FIXTURE` (Low).
+Fixed after round 7: the candidate's private gate record restates every launch control with its
+current status, and the round's text findings are corrected. Round 8 rules on these changes.
 
 ## Complexity evidence
 
