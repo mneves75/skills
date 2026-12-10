@@ -2,7 +2,7 @@
   "updated": "2026-12-09",
   "scope": "deploy-performance v2.4.0",
   "base_commit": "831f565ee39d4acd31e5a36957e93d8ca9e05767",
-  "status": "deploy.sh merge race fixed (option b); awaiting fresh cross-model acceptance on the final tree",
+  "status": "blocked_on_owner: round-4 acceptance found a pre-existing High in .github/workflows/static.yml (Pages publishes CI-green main without the gates); round-4 introduced findings fixed, not yet re-accepted",
   "benchmarks": "struck: the inherited micro-benchmarks compared different inputs (358 vs 118 SHAs) or an exit-1 run",
   "checks": [
     {
@@ -69,6 +69,19 @@
       "command": "bash tools/scripts/deploy.test.sh; DEPLOY_SH=<831f565 deploy.sh> bash tools/scripts/deploy.test.sh",
       "result": "pass",
       "observed": "new script 78/78 (also under /bin/bash 3.2); old script 77/78, failing only case 10b (main moved after merge-tree: old publishes the combined tree, new refuses the push)"
+    },
+    {
+      "name": "cross-model acceptance, round 4",
+      "command": "codex exec -s read-only -m gpt-6.2-sol (reasoning high), fresh context, on 5037d7f",
+      "result": "fail",
+      "observed": "security FAIL: merge race and site listing resolved; pre-existing High static.yml publication bypass; 4 Medium + 5 Low introduced (fixed after the round, not re-accepted); readiness PASS",
+      "evidence_scope": "private gate evidence for 5037d7f"
+    },
+    {
+      "name": "gates after round-4 fixes",
+      "command": "scratchpad gates.sh (full on 5037d7f: 38/39, autoreview 2/360 pre-existing codex sandbox failures; affected subset after the fixes: 17/17); bash tools/scripts/deploy.test.sh",
+      "result": "pass",
+      "observed": "deploy.test.sh 78/78; tools typecheck, lint and test pass"
     }
   ]
 }

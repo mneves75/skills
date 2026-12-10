@@ -16,7 +16,8 @@
 #    origin/main and the head) and publishes it with a plain `git push origin <merge>:refs/heads/main`. A plain
 #    push only fast-forwards and the remote updates the ref only if it still holds the value it advertised, so
 #    a main that moved after the check refuses the push and nothing is published. (`gh pr merge
-#    --match-head-commit` pins only the head, so it left that window open.) GitHub marks the PR merged.
+#    --match-head-commit` pins only the head, so it left that window open.) Right before the push it re-reads
+#    the PR (still OPEN, same head) and refuses an origin that is not github.com/<repo>. GitHub marks the PR merged.
 #    Every waiver in both records must be unexpired: an expired waiver restores its blocker, so the record
 #    no longer admits the tree. A record that states a validity window (`valid_until`, which readiness records
 #    carry) must still be inside it; a stale assessment is run again, not reused. A record is in scope when
@@ -86,6 +87,13 @@ PY
 }
 
 # ---- 1. The candidate -------------------------------------------------------------------------
+# The push publishes, so origin must be the repository gh reads (its configured URL, as written).
+origin_url=$(git config --get remote.origin.pushurl || git config --get remote.origin.url || true)
+case "$origin_url" in
+  "https://github.com/$repo" | "https://github.com/$repo.git" | "git@github.com:$repo" | "git@github.com:$repo.git" \
+  | "ssh://git@github.com/$repo" | "ssh://git@github.com/$repo.git") ;;
+  *) fail "origin pushes to '${origin_url:-nothing}', not github.com/$repo: run from a clone of $repo" ;;
+esac
 pr_json=$(gh pr view "$pr" --repo "$repo" --json state,headRefOid,headRefName,baseRefName,mergeable,title)
 pr_field() { printf '%s' "$pr_json" | python3 -I -c 'import json,sys; print(json.load(sys.stdin)[sys.argv[1]])' "$1"; }
 state=$(pr_field state); head=$(pr_field headRefOid); head_ref=$(pr_field headRefName); base=$(pr_field baseRefName)
@@ -99,7 +107,7 @@ if [ "$state" = MERGED ]; then
   git fetch -q origin main || fail "cannot fetch origin/main"
   if [ -z "$merge" ] || [ "$merge" = null ]; then
     # A push merge may carry no mergeCommit: take the merge on main's first-parent line whose second parent is the head.
-    merge=$(git rev-list --first-parent --merges --parents origin/main | awk -v h="$head" '$3 == h { print $1; exit }')
+    merge=$(git rev-list --first-parent --merges --parents origin/main | awk -v h="$head" '$3 == h && !found { print $1; found = 1 }')
     [ -n "$merge" ] || fail "PR #$pr is MERGED but shows no merge commit, and no merge of $head is on origin/main"
   fi
   git cat-file -e "$merge^{commit}" 2>/dev/null || fail "merge commit $merge is not in this repository after fetching main"
@@ -464,10 +472,12 @@ say "merge tree: $predicted equals the gated tree (origin/main at $base_tip)"
 if git merge-base --is-ancestor "$head" "$base_tip"; then
   fail "head $head is already on origin/main ($base_tip): run again once GitHub shows PR #$pr as MERGED to resume"
 fi
-title=$(pr_field title)
-merge=$(git commit-tree "$tree" -p "$base_tip" -p "$head" -m "Merge pull request #$pr from ${repo%%/*}/$head_ref" -m "$title") || fail "cannot write the merge commit"
+# A fixed message: a PR title could carry a CI skip directive into main without the owner's waiver.
+merge=$(git commit-tree "$tree" -p "$base_tip" -p "$head" -m "Merge pull request #$pr from ${repo%%/*}/$head_ref") || fail "cannot write the merge commit"
+now_pr=$(gh pr view "$pr" --repo "$repo" --json state,headRefOid --jq '.state + " " + .headRefOid') || fail "cannot re-read PR #$pr before the push"
+[ "$now_pr" = "OPEN $head" ] || fail "PR #$pr changed before the push (now: $now_pr; gated head $head): nothing published"
 # Never add +, --force or a lease here: the fast-forward-only push is what pins main to $base_tip.
-git push -q origin "$merge:refs/heads/main" || fail "push of merge $merge to main refused: main moved since $base_tip or the push failed; nothing was published by this run. Run again (main moved: merge main into the branch and gate again)"
+git push -q origin "$merge:refs/heads/main" || fail "push of merge $merge to main failed or was refused (main moved since $base_tip, or the connection dropped). Check origin main: if it is $merge, the push landed and a run with the same PR resumes; otherwise nothing was published (main moved: merge main into the branch and gate again)"
 git fetch -q origin main || fail "cannot fetch origin/main after pushing $merge"
 git merge-base --is-ancestor "$merge" origin/main || fail "merge $merge is not on origin/main after its push: check the remote before anything else runs"
 say "merged: $merge (tree equal to the gated tree)"

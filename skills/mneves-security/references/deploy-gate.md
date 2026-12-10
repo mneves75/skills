@@ -90,7 +90,7 @@ commit and target.
 ## Reuse, rollbacks and urgent fixes
 
 - **One audit per tree.** A later target for the same tree (dev -> staging ->
-  production) reuses that tree's full audit, or a delta audit only when it already meets the
+  production) reuses that tree's full audit while it is under 90 days old, or a delta audit only when it already meets the
   later target's delta rule (for production: a production base under condition 1 and passed
   independent acceptance); otherwise the later target runs its own delta or full audit. On
   reuse, re-read advisories, assess the launch controls whose evidence

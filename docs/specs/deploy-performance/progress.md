@@ -24,9 +24,10 @@ messages fall into idle or model time. "Test runs" counts shell commands classif
 Facts:
 - The deploy commands take 0.1 to 6 minutes per deploy. Script latency is not the bottleneck,
   so faster scripts cannot noticeably shorten a deploy.
-- Tool time is a minority of the window. The profiler attributes the rest to model time (window
-  minus tool time, an upper bound that also holds short waits) and records 116k to 2.97M output
-  tokens per deploy; it does not split that time by activity.
+- Tool time is a minority of the window. The profiler counts as model time each gap from a tool
+  result or message to the next assistant message, up to 10 minutes (longer gaps count as idle),
+  so short human waits fall into it too; it records 116k to 2.97M output tokens per deploy and
+  does not split model time by activity.
 - Test commands run 10 to 204 times inside one deploy window. The profiler does not record the
   tree each run saw, so how many of those re-ran an unchanged tree is inferred from the session
   flow, not measured.
@@ -52,8 +53,9 @@ upper bound.
 | Reference loading | Load only the catalogs and references in scope | security and readiness SKILL |
 | Duplicate reviews | No duplicate `autoreview` inside verification on the same frozen commit | `mneves-verify` |
 
-Deploy scripts are unchanged from 831f565: script latency is not the bottleneck, and the
-refactors drew review findings without a measured gain (see the acceptance rounds below).
+The inherited deploy-script refactors were reverted: script latency is not the bottleneck, and
+they drew review findings without a measured gain (see the acceptance rounds below). The only
+script change is the `deploy.sh` merge-race and site-listing fix after round 3, for safety, not speed.
 
 ## Inherited work reviewed
 
@@ -127,8 +129,8 @@ Resolved after round 3 (owner: "decide what it is best"), option (b):
   post-merge check and Pages rollback detect it but cannot prevent it. Earlier releases shipped
   with the same window. Options: (a) branch protection "require branches to be up to date"
   (a GitHub setting, outside this repository); (b) merge locally and publish with a plain
-  `git push origin <merge>:main`, which GitHub rejects unless `main` is still the checked
-  tip; (c) the owner's named waiver. Chosen: (b), the only one inside this repository and
+  `git push origin <merge>:main`, fast-forward only, so it lands only while `main` is still
+  the checked tip or an ancestor of the merge, whose tree is the gated one either way; (c) the owner's named waiver. Chosen: (b), the only one inside this repository and
   without a waiver. `deploy.sh` writes the merge with `git commit-tree` and pushes it
   fast-forward only; the ruleset on `main` (deletion, non_fast_forward; no PR requirement)
   admits that push. `deploy.test.sh` case 10b moves `main` right after `git merge-tree`:
@@ -140,6 +142,30 @@ Open:
   or empty `site/` listing now refuses before the tag.
 - C8 note: the 16 renewed readiness waivers' approval cites release 2.3.0. The owner's standing
   decision (2026-11-18) keeps them until revoked; a 2.4.0 binding record must cite it for 2.4.0.
+
+**Round 4: gpt-6.2-sol (reasoning high), fresh read-only session, on 5037d7f: security FAIL,
+readiness PASS.** C1–C3 and C7 pass; the merge race (round-3 C9) and the site listing are ruled
+resolved, as are the 2.4.0 waiver renewal, same-tree reuse, stale check reuse, tables, the early
+packet comparison and the ADR attribution. Fixed after round 4 (not yet accepted): the push
+re-reads the PR (still OPEN, same head) and refuses an `origin` that is not
+`github.com/<repo>`; the merge message no longer carries the PR title (a CI skip directive);
+the resume search no longer exits `awk` early under `pipefail`; a failed push names both
+outcomes; full-audit reuse is bounded to 90 days; `mneves-verify` reuses an `autoreview` only
+with the same reviewer version and supplied evidence; the no-runner tests use a directory that
+holds only Bun; the profiler wording matches its implementation. Not added: tests for the empty
+site listing and the PR re-read (low complexity, no regex, per the task's test rule); a null
+`mergeCommit` resume is covered by the publication-then-resume case.
+
+Open, needs the owner:
+- **High, pre-existing, `.github/workflows/static.yml` (round-4 C9):** Pages publishes any
+  CI-green `main` commit (`workflow_run`) and any dispatched ref, with no check of the
+  private gate records, so a commit that skips `deploy.sh` (or a rollback to an ungated
+  ancestor) goes live; `main` is also what `npx skills add` installs. The gates live in
+  private records that a workflow cannot read. Options: (a) required reviewers on the
+  `github-pages` environment (a GitHub setting: every publication waits for the owner);
+  (b) the owner's named waiver with expiry, stating that `deploy.sh` is the release path and
+  any collaborator push to `main` is live by design; (c) a redesign that publishes only
+  gated tags. The builder cannot waive it.
 
 ## Complexity evidence
 

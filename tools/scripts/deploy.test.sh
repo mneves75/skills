@@ -35,6 +35,9 @@ case "$1 $2" in
     if [[ "$*" == *"--json mergeCommit"* ]]; then
       if [ -f "$FAKE_STATE/merge" ]; then cat "$FAKE_STATE/merge"; else echo null; fi; exit 0
     fi
+    if [[ "$*" == *"--json state,headRefOid "* ]]; then
+      python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["state"], d["headRefOid"])' "$FAKE_STATE/pr.json"; exit 0
+    fi
     cat "$FAKE_STATE/pr.json" ;;
   "pr merge")
     [[ "$*" == *"--match-head-commit $(cat "$FAKE_STATE/head")"* ]] || { echo "head moved" >&2; exit 1; }
@@ -76,7 +79,8 @@ make_repo() {
     echo "<h1>old</h1>" > site/index.html
     echo "<p>guide</p>" > site/howto.html
     git add . && git commit -q -m "9.9.8"
-    git remote add origin "$tmp/bare" && git push -q -u origin main
+    git remote add origin https://github.com/test/skills.git && git config url."$tmp/bare".insteadOf https://github.com/test/skills.git
+    git push -q -u origin main
     git checkout -q -b release/9.9.9
     echo "9.9.9" > VERSION
     printf '# Changelog\n\n## [9.9.9] - 2026-11-04\n\nShips the thing.\nAnd proves it.\n\n### Changed\n- new\n\n## [9.9.8] - 2026-01-01\n\n- old\n' > CHANGELOG.md
