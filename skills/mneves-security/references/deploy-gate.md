@@ -11,14 +11,16 @@ reach shared data or real users. A dev stop is the first target of a release cha
 goes dev, staging, production. No deploy receives a pass without a verdict for its exact
 commit and target.
 
-1. **Freeze the candidate.** Run the gate after every other release change, version and
+1. **Freeze the candidate.** Run the gate once after every other release change, version and
    documentation included, has landed, so it audits the final content. Record the
    repository, version, unit, target and the audited tree hash (`git rev-parse
    HEAD^{tree}` for committed content, `git write-tree` for staged content). The verdict
    binds to every commit whose tree equals that hash, so a merge or squash that keeps the
    tree keeps the verdict; record each deployed commit before any push, merge or tag that
-   deploys it. Any change to the tree, this gate's own fixes included, makes a new
-   candidate with a new full audit.
+   deploys it. Any subsequent change to the tree uses the **Delta re-check** below when
+   eligible, or a new full audit otherwise.
+   - **Hard 2-round cap:** Cap deploy-gate review/fix loops on a release at **2 rounds**. If
+     a second round still fails, stop looping and escalate the remaining blocker(s) to the owner.
 2. **Audit in full.** Run Execution steps 1 to 4 over the candidate's entire first-party
    source: all twelve audit areas and every applicable launch control (`SEC-01`–`SEC-23`,
    `CMP-01`–`CMP-09`). Mark each finding as introduced since the last gated release or
@@ -54,9 +56,14 @@ commit and target.
 
 ## Reuse, rollbacks and urgent fixes
 
-- **One full audit per tree.** A later target for the same tree (dev -> staging ->
-  production) reuses it: re-read advisories, assess the launch controls whose evidence
-  depends on that target's environment, and run its runtime checks.
+- **One full audit per tree & non-runtime delta re-check:** A later target for the same
+  tree (dev -> staging -> production) reuses it: re-read advisories, assess the launch
+  controls whose evidence depends on that target's environment, and run its runtime checks.
+  Additionally, when a follow-up commit after a valid `PASS` or `WAIVED` full audit (within
+  90 days, same unit and target) changes **only** documentation, comments, `CHANGELOG.md`,
+  `README.md`, or test files (verified via `git diff --name-only <base>..HEAD` with zero
+  source/config/CI/dependency edits), reuse the prior full audit verdict and run a focused
+  delta re-check on the changed files instead of restarting a 12-area full audit from scratch.
 - **Rollbacks** need no new audit when the build passed the gate for that target: its
   release tag message records a `PASS` or `WAIVED` verdict, or a gate record names its
   commit. A tag whose message lacks the verdict proves nothing. Any other build,
