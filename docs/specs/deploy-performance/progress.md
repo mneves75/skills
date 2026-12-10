@@ -109,7 +109,7 @@ FAIL, readiness PASS.** Log: the security gate's evidence folder for 2ffe9c9 (pr
 - High (pre-existing) `deploy.sh:487`, where main can move between the merge-tree check and the
   merge: disposition in the round 3 record. Medium (pre-existing) `deploy.sh:527`, a failed site
   enumeration verifying zero files: filed for a later release, because Medium findings do not
-  block.
+  block Both were fixed after round 3 (below).
 
 **Round 3: gpt-6.2-sol (reasoning high), fresh read-only session, on 48f322a: security FAIL,
 readiness PASS.** C1–C4 and C7 pass; the delta is eligible (C2 PASS). Every round-2 finding is
@@ -136,8 +136,8 @@ Resolved after round 3 (owner: "decide what it is best"), option (b):
   published the combined tree. The skip-CI manual flow in CONTRIBUTING uses the same push.
 
 Open:
-- **Medium, pre-existing, `deploy.sh` site enumeration:** a failed listing can leave zero
-  files to compare and still allow tagging. Medium findings do not block.
+- **Medium, pre-existing, `deploy.sh` site enumeration:** fixed in the same change; a failed
+  or empty `site/` listing now refuses before the tag.
 - C8 note: the 16 renewed readiness waivers' approval cites release 2.3.0. The owner's standing
   decision (2026-11-18) keeps them until revoked; a 2.4.0 binding record must cite it for 2.4.0.
 

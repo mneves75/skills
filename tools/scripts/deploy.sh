@@ -491,6 +491,9 @@ wait_run() {
 ci_run=$(wait_run ci.yml "CI" "--branch main --event push"); say "CI: run $ci_run success"
 pages_run=$(wait_run static.yml "Pages" ""); say "Pages: run $pages_run success"
 
+# A failed or empty listing must never pass as "every served file matched".
+site_files=$(git ls-tree -r --name-only "$merge" -- site/) || fail "cannot list site/ at $merge"
+[ -n "$site_files" ] || fail "no tracked files under site/ at $merge: nothing to verify, no tag"
 served_ok=1
 while IFS= read -r path; do
   rel=${path#site/}
@@ -507,7 +510,7 @@ while IFS= read -r path; do
     [ "$attempt" -lt "$serve_attempts" ] && sleep "$poll"
   done
   if [ "$got" = "$expected" ]; then say "served: $rel $expected"; else say "served: $rel MISMATCH expected $expected got ${got:-nothing}"; served_ok=0; fi
-done < <(git ls-tree -r --name-only "$merge" -- site/)
+done <<<"$site_files"
 [ "$served_ok" -eq 1 ] || fail "the site does not serve the gated tree; no tag. Fix forward or roll back with: gh workflow run static.yml -f ref=<earlier main commit>"
 
 # ---- 5. Records and tag ------------------------------------------------------------------------------
