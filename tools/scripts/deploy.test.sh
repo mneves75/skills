@@ -374,11 +374,16 @@ if [ "$code" -eq 1 ] && grep -q 'not have exactly one push URL' <<<"$out" && no_
   ok "an origin with two push URLs is refused before any write"
 else bad "two push URLs (exit $code): $out"; fi
 
-# 10d2. Without a pushurl, Git pushes to every remote.origin.url: a second url is refused the same way.
+# 10d2. Without a pushurl, Git pushes to every remote.origin.url, so a foreign url listed before the
+# repository's own is refused too (a check of the last configured url alone would pass it and publish twice).
 make_repo
-git -C "$tmp/work" config --add remote.origin.url https://github.com/other/skills.git
+rm -rf "$tmp/other.git"; git init -q --bare -b main "$tmp/other.git"
+git -C "$tmp/work" config url."$tmp/other.git".insteadOf https://github.com/other/skills.git
+git -C "$tmp/work" config --replace-all remote.origin.url https://github.com/other/skills.git
+git -C "$tmp/work" config --add remote.origin.url https://github.com/test/skills.git
 out=$(run_deploy 7 --tag) && code=0 || code=$?
-if [ "$code" -eq 1 ] && grep -q 'not have exactly one push URL' <<<"$out" && no_merge; then
+if [ "$code" -eq 1 ] && grep -q 'not have exactly one push URL' <<<"$out" && no_merge \
+   && [ -z "$(git -C "$tmp/other.git" for-each-ref)" ]; then
   ok "an origin with two fetch URLs and no push URL is refused before any write"
 else bad "two origin URLs (exit $code): $out"; fi
 
