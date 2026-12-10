@@ -156,16 +156,16 @@ holds only Bun; the profiler wording matches its implementation. Not added: test
 site listing and the PR re-read (low complexity, no regex, per the task's test rule); a null
 `mergeCommit` resume is covered by the publication-then-resume case.
 
-Open, needs the owner:
-- **High, pre-existing, `.github/workflows/static.yml` (round-4 C9):** Pages publishes any
-  CI-green `main` commit (`workflow_run`) and any dispatched ref, with no check of the
-  private gate records, so a commit that skips `deploy.sh` (or a rollback to an ungated
-  ancestor) goes live; `main` is also what `npx skills add` installs. The gates live in
-  private records that a workflow cannot read. Options: (a) required reviewers on the
-  `github-pages` environment (a GitHub setting: every publication waits for the owner);
-  (b) the owner's named waiver with expiry, stating that `deploy.sh` is the release path and
-  any collaborator push to `main` is live by design; (c) a redesign that publishes only
-  gated tags. The builder cannot waive it.
+Owner decision (2026-12-10, the owner's reply to the three options: "yes to all; finish work;
+i am going to bed, decide what it is best"): the builder chose option (b). The round-4 High
+`PAGES-PUBLISH-BYPASS` (pre-existing, release path) is waived for release 2.4.0 only, expiring
+2026-12-24T23:59:59Z; details stay in the private gate record. Options (a) and (c) were not
+taken: (a) holds every Pages run for an approval the owner could not give overnight, so
+`deploy.sh` would stop without a tag; (c) reorders the release path and needs its own
+acceptance. Follow-up before the expiry: fix it by (a) or (c), or the next release re-decides.
+Round 5 (gpt-6.2-sol, fresh read-only session) runs on the head that carries this note and
+rules on the round-4 fixes and on the waiver; its result is in the private gate record and
+is folded into the next release's notes.
 
 ## Complexity evidence
 

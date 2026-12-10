@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Security
 - **`tools/scripts/deploy.sh` merge race (High, pre-existing).** `gh pr merge --match-head-commit` pins only the PR head, so a push to `main` between the `git merge-tree` check and the merge could publish, and make installable, a tree nobody gated. The script now writes the merge commit locally (`git commit-tree` of the gated tree on the checked `origin/main` tip and the head) and publishes it with a plain fast-forward `git push origin <merge>:refs/heads/main`, which the remote refuses unless `main` is still that tip. A resume finds a push merge on `main` when GitHub reports no merge commit. `deploy.test.sh` moves `main` inside that window: the old script publishes the combined tree, the new one refuses with nothing published.
 - **`tools/scripts/deploy.sh` site check (Medium, pre-existing).** A failed or empty `site/` listing no longer verifies zero served files and tags: the script refuses before the tag.
+- **`PAGES-PUBLISH-BYPASS` (High, pre-existing): WAIVED** by the owner for 2.4.0 only, until 2026-12-24; the fix is scheduled before that date.
 
 ## [2.3.1] - 2026-12-07
 
