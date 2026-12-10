@@ -2,7 +2,7 @@
   "updated": "2026-12-09",
   "scope": "deploy-performance v2.4.0",
   "base_commit": "831f565ee39d4acd31e5a36957e93d8ca9e05767",
-  "status": "release candidate: round-4 introduced findings fixed; owner-delegated waiver of PAGES-PUBLISH-BYPASS (High, pre-existing) for 2.4.0 until 2026-12-24; round-5 acceptance result in the private gate record",
+  "status": "release candidate: round-5 findings fixed (Pages rollback limited to gated release tags, deploy.sh release binding, text); remaining part of PAGES-PUBLISH-BYPASS waived for 2.4.0 until 2026-12-24; round-6 acceptance result in the private gate record",
   "benchmarks": "struck: the inherited micro-benchmarks compared different inputs (358 vs 118 SHAs) or an exit-1 run",
   "checks": [
     {
@@ -81,10 +81,23 @@
       "name": "gates after round-4 fixes",
       "command": "scratchpad gates.sh (full on 5037d7f: 38/39, autoreview 2/360 pre-existing codex sandbox failures; affected subset after the fixes: 17/17); bash tools/scripts/deploy.test.sh",
       "result": "pass",
-      "observed": "deploy.test.sh 78/78; tools typecheck, lint and test pass"
+      "observed": "deploy.test.sh 78/78; tools typecheck, lint and test pass. On 87a9056 the tools suite later failed 4 timing cases (150 ms budgets in lib/checks/shared.test.ts, unchanged since 831f565) while the host load average was about 198 on 18 cores"
     },
     {
       "name": "cross-model acceptance, round 5",
+      "command": "codex exec -s read-only -m gpt-6.2-sol (reasoning high), fresh context, on 87a9056",
+      "result": "fail",
+      "observed": "security FAIL: waiver valid for automatic publication only, manual rollback path open; 1 Medium + 8 Low introduced, 1 Low pre-existing (all fixed after the round); readiness PASS",
+      "evidence_scope": "private gate evidence for this head"
+    },
+    {
+      "name": "round-5 fixes",
+      "command": "bash tools/scripts/deploy.test.sh; python3 tools/scripts/check-pages.test.py",
+      "result": "pass",
+      "observed": "deploy.test.sh 82/82 (adds retargeted PR, two push URLs, push not on GitHub main, empty site listing); check-pages.test.py OK with 11 rollback cases"
+    },
+    {
+      "name": "cross-model acceptance, round 6",
       "command": "codex exec -s read-only -m gpt-6.2-sol (reasoning high), fresh context, on the head carrying this entry",
       "result": "recorded privately",
       "observed": "runs after this commit; the verdict is in the private gate record and folds into the next release",

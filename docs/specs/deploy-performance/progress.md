@@ -24,10 +24,11 @@ messages fall into idle or model time. "Test runs" counts shell commands classif
 Facts:
 - The deploy commands take 0.1 to 6 minutes per deploy. Script latency is not the bottleneck,
   so faster scripts cannot noticeably shorten a deploy.
-- Tool time is a minority of the window. The profiler counts as model time each gap from a tool
-  result or message to the next assistant message, up to 10 minutes (longer gaps count as idle),
-  so short human waits fall into it too; it records 116k to 2.97M output tokens per deploy and
-  does not split model time by activity.
+- Tool time is a minority of the window. The profiler sums selected intervals: as model time, each
+  gap from a tool result or message to the next assistant message, up to 10 minutes (longer gaps
+  count as idle), so short human waits fall into it too. It does not measure the residual wall time
+  or isolate production approval waits; it records 116k to 2.97M output tokens per deploy and does
+  not split model time by activity.
 - Test commands run 10 to 204 times inside one deploy window. The profiler does not record the
   tree each run saw, so how many of those re-ran an unchanged tree is inferred from the session
   flow, not measured.
@@ -156,16 +157,14 @@ holds only Bun; the profiler wording matches its implementation. Not added: test
 site listing and the PR re-read (low complexity, no regex, per the task's test rule); a null
 `mergeCommit` resume is covered by the publication-then-resume case.
 
-Owner decision (2026-12-10, the owner's reply to the three options: "yes to all; finish work;
-i am going to bed, decide what it is best"): the builder chose option (b). The round-4 High
-`PAGES-PUBLISH-BYPASS` (pre-existing, release path) is waived for release 2.4.0 only, expiring
-2026-12-24T23:59:59Z; details stay in the private gate record. Options (a) and (c) were not
-taken: (a) holds every Pages run for an approval the owner could not give overnight, so
-`deploy.sh` would stop without a tag; (c) reorders the release path and needs its own
-acceptance. Follow-up before the expiry: fix it by (a) or (c), or the next release re-decides.
-Round 5 (gpt-6.2-sol, fresh read-only session) runs on the head that carries this note and
-rules on the round-4 fixes and on the waiver; its result is in the private gate record and
-is folded into the next release's notes.
+Round 5 (gpt-6.2-sol, fresh read-only session, on 87a9056): security FAIL, readiness PASS. The
+owner-delegated waiver of `PAGES-PUBLISH-BYPASS` was ruled to cover automatic publication but not the
+manual rollback path. Fixed after round 5: a manual Pages dispatch behind the `main` tip publishes only a
+release tag that records both gates for its tree; `deploy.sh` refuses two push URLs, re-reads the PR base,
+and confirms the merge on GitHub's `main` through the API; the round's text findings are corrected and
+`deploy.test.sh` gains four cases (82). The remaining part of `PAGES-PUBLISH-BYPASS` is WAIVED for 2.4.0
+until 2026-12-24 (private record). Round 6 rules on these fixes; its verdict is in the private gate record
+and folds into the next release's notes.
 
 ## Complexity evidence
 

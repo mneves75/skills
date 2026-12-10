@@ -85,13 +85,14 @@ own gate. Close a release without a second one:
    `vX.Y.Z` tag on the merge commit (owner approval required). `tools/scripts/deploy.sh <pr>`
    does this sequence: it refuses without a production security-gate record and a readiness record
    for the head's tree, requires the merge tree to equal the gated tree, writes the merge commit
-   locally and publishes it with a plain fast-forward push to `main` (refused if `main` moved since the check), waits for the CI and Pages runs, compares every served `site/` file with the tree, writes
+   locally and publishes it with a plain fast-forward push to `main` (refused unless `main` is still at the checked tip or at a commit the merge contains), waits for the CI and Pages runs, compares every served `site/` file with the tree, writes
    the reuse records for the merge commit and prints (or with `--tag` creates and pushes) the tag;
    `--dry-run` prints the plan. Its guards are proved by `tools/scripts/deploy.test.sh`. Its message carries these
    lines: `Security gate:` (with the waived IDs), `Readiness gate:`, `Waivers:` (owner and
    expiry), `Independent acceptance:` (when one ran), `Gated tree:`, `Gated commit:`, `CI:`
    and `Deployed:`. A rollback to a tag skips
-   a new audit only when the tag message records the verdict.
+   a new audit only when the tag message records the verdict, and the Pages workflow republishes an
+   earlier commit only through such a tag (`gh workflow run static.yml -f ref=vX.Y.Z`).
 
    Reuse records keep the original audit commit in `reused_from`: on a transfer to another
    identical-tree commit, an existing nonempty origin survives; otherwise the source record's

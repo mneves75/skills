@@ -14,10 +14,12 @@
 #    and refuses unless it equals the gated tree: when main moved under the candidate, merge main into the
 #    branch and gate again. Then writes the merge commit locally (`git commit-tree`: the gated tree, parents
 #    origin/main and the head) and publishes it with a plain `git push origin <merge>:refs/heads/main`. A plain
-#    push only fast-forwards and the remote updates the ref only if it still holds the value it advertised, so
-#    a main that moved after the check refuses the push and nothing is published. (`gh pr merge
-#    --match-head-commit` pins only the head, so it left that window open.) Right before the push it re-reads
-#    the PR (still OPEN, same head) and refuses an origin that is not github.com/<repo>. GitHub marks the PR merged.
+#    push only fast-forwards (main still at the checked tip, or at a commit the merge already contains) and the
+#    remote updates the ref only if it still holds the value it advertised, so a main that moved after the
+#    check refuses the push and nothing is published. (`gh pr merge --match-head-commit` pins only the head,
+#    so it left that window open.) Before any write it refuses an origin that is not github.com/<repo> or has
+#    more than one push URL; right before the push it re-reads the PR (still OPEN, same head, base main);
+#    after it, GitHub's API must show the merge on main. GitHub marks the PR merged.
 #    Every waiver in both records must be unexpired: an expired waiver restores its blocker, so the record
 #    no longer admits the tree. A record that states a validity window (`valid_until`, which readiness records
 #    carry) must still be inside it; a stale assessment is run again, not reused. A record is in scope when
@@ -64,8 +66,6 @@ serve_attempts=${DEPLOY_SERVE_ATTEMPTS:-10}
 
 fail() { echo "deploy.sh: $*" >&2; exit 1; }
 say() { printf '%s\n' "$*"; }
-scratch=$(mktemp -d "${TMPDIR:-/tmp}/deploy-sh.XXXXXX")
-trap 'rm -rf "$scratch"' EXIT
 
 # JSON field of a record file: `jget FILE a.b.0`; a list prints its items' ids (or the items) space-separated.
 jget() {
@@ -87,13 +87,19 @@ PY
 }
 
 # ---- 1. The candidate -------------------------------------------------------------------------
-# The push publishes, so origin must be the repository gh reads (its configured URL, as written).
+# The push publishes, so origin must be the repository gh reads: one push URL, configured as that
+# repository. URL rewriting in the operator's own Git config is not judged here; after the push, GitHub's
+# API must show the merge on main (section 3), which binds the destination whatever the rewriting.
+[ "$(git config --get-all remote.origin.pushurl | wc -l | tr -d ' ')" -le 1 ] \
+  || fail "origin has more than one push URL: a push would publish to each; run from a plain clone of $repo"
 origin_url=$(git config --get remote.origin.pushurl || git config --get remote.origin.url || true)
 case "$origin_url" in
   "https://github.com/$repo" | "https://github.com/$repo.git" | "git@github.com:$repo" | "git@github.com:$repo.git" \
   | "ssh://git@github.com/$repo" | "ssh://git@github.com/$repo.git") ;;
   *) fail "origin pushes to '${origin_url:-nothing}', not github.com/$repo: run from a clone of $repo" ;;
 esac
+scratch=$(mktemp -d "${TMPDIR:-/tmp}/deploy-sh.XXXXXX")
+trap 'rm -rf "$scratch"' EXIT
 pr_json=$(gh pr view "$pr" --repo "$repo" --json state,headRefOid,headRefName,baseRefName,mergeable,title)
 pr_field() { printf '%s' "$pr_json" | python3 -I -c 'import json,sys; print(json.load(sys.stdin)[sys.argv[1]])' "$1"; }
 state=$(pr_field state); head=$(pr_field headRefOid); head_ref=$(pr_field headRefName); base=$(pr_field baseRefName)
@@ -474,12 +480,24 @@ if git merge-base --is-ancestor "$head" "$base_tip"; then
 fi
 # A fixed message: a PR title could carry a CI skip directive into main without the owner's waiver.
 merge=$(git commit-tree "$tree" -p "$base_tip" -p "$head" -m "Merge pull request #$pr from ${repo%%/*}/$head_ref") || fail "cannot write the merge commit"
-now_pr=$(gh pr view "$pr" --repo "$repo" --json state,headRefOid --jq '.state + " " + .headRefOid') || fail "cannot re-read PR #$pr before the push"
-[ "$now_pr" = "OPEN $head" ] || fail "PR #$pr changed before the push (now: $now_pr; gated head $head): nothing published"
+# GitHub offers no compare-and-swap between a PR's state and a push, so a PR closed or retargeted after this
+# read still gets the push; what reaches main is the gated tree either way, only the PR's merged mark is lost.
+now_pr=$(gh pr view "$pr" --repo "$repo" --json state,headRefOid,baseRefName --jq '.state + " " + .headRefOid + " " + .baseRefName') || fail "cannot re-read PR #$pr before the push"
+[ "$now_pr" = "OPEN $head main" ] || fail "PR #$pr changed before the push (now: $now_pr; gated head $head on main): nothing published"
 # Never add +, --force or a lease here: the fast-forward-only push is what pins main to $base_tip.
-git push -q origin "$merge:refs/heads/main" || fail "push of merge $merge to main failed or was refused (main moved since $base_tip, or the connection dropped). Check origin main: if it is $merge, the push landed and a run with the same PR resumes; otherwise nothing was published (main moved: merge main into the branch and gate again)"
+git push -q origin "$merge:refs/heads/main" || fail "push of merge $merge to main failed or was refused (main moved since $base_tip, or the connection dropped). Check origin main: if it is $merge or has $merge as an ancestor, the push landed and a run with the same PR resumes; otherwise nothing was published (main moved: merge main into the branch and gate again)"
 git fetch -q origin main || fail "cannot fetch origin/main after pushing $merge"
 git merge-base --is-ancestor "$merge" origin/main || fail "merge $merge is not on origin/main after its push: check the remote before anything else runs"
+landed=""
+for attempt in 1 2 3 4 5; do
+  landed=$(gh api "repos/$repo/compare/$merge...main" --jq .status 2>/dev/null || true)
+  case "$landed" in identical | ahead) break ;; esac
+  [ "$attempt" -lt 5 ] && sleep "$poll"
+done
+case "$landed" in
+  identical | ahead) ;;
+  *) fail "GitHub's $repo main does not contain merge $merge (compare: ${landed:-no answer}): origin is not $repo after URL rewriting, or GitHub lags; check both before anything else runs" ;;
+esac
 say "merged: $merge (tree equal to the gated tree)"
 fi
 
@@ -521,7 +539,7 @@ while IFS= read -r path; do
   done
   if [ "$got" = "$expected" ]; then say "served: $rel $expected"; else say "served: $rel MISMATCH expected $expected got ${got:-nothing}"; served_ok=0; fi
 done <<<"$site_files"
-[ "$served_ok" -eq 1 ] || fail "the site does not serve the gated tree; no tag. Fix forward or roll back with: gh workflow run static.yml -f ref=<earlier main commit>"
+[ "$served_ok" -eq 1 ] || fail "the site does not serve the gated tree; no tag. Fix forward or roll back with: gh workflow run static.yml -f ref=<earlier gated release tag>"
 
 # ---- 5. Records and tag ------------------------------------------------------------------------------
 now=$(date -u +%Y-%m-%dT%H:%M:%SZ)

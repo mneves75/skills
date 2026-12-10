@@ -35,8 +35,10 @@ case "$1 $2" in
     if [[ "$*" == *"--json mergeCommit"* ]]; then
       if [ -f "$FAKE_STATE/merge" ]; then cat "$FAKE_STATE/merge"; else echo null; fi; exit 0
     fi
-    if [[ "$*" == *"--json state,headRefOid "* ]]; then
-      python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["state"], d["headRefOid"])' "$FAKE_STATE/pr.json"; exit 0
+    if [[ "$*" == *"--json state,headRefOid,baseRefName "* ]]; then
+      # reread_base, when present, is a base the PR moved to after the first read.
+      base=$(cat "$FAKE_STATE/reread_base" 2>/dev/null || true)
+      python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["state"], d["headRefOid"], sys.argv[2] or d["baseRefName"])' "$FAKE_STATE/pr.json" "$base"; exit 0
     fi
     cat "$FAKE_STATE/pr.json" ;;
   "pr merge")
@@ -46,6 +48,14 @@ case "$1 $2" in
     git -C "$FAKE_STATE/merger" merge -q --no-ff -m "Merge pull request #7 from test/release/9.9.9" "origin/$(cat "$FAKE_STATE/head_ref")"
     git -C "$FAKE_STATE/merger" push -q origin main
     git -C "$FAKE_STATE/merger" rev-parse HEAD > "$FAKE_STATE/merge" ;;
+  "api repos/test/skills/compare/"*)
+    # What GitHub's main holds relative to the merge; compare, when present, overrides it.
+    if [ -f "$FAKE_STATE/compare" ]; then cat "$FAKE_STATE/compare"; exit 0; fi
+    merge=${2#repos/test/skills/compare/}; merge=${merge%...main}
+    main=$(git --git-dir="$FAKE_STATE/../bare" rev-parse main)
+    if [ "$main" = "$merge" ]; then echo identical
+    elif git --git-dir="$FAKE_STATE/../bare" merge-base --is-ancestor "$merge" "$main" 2>/dev/null; then echo ahead
+    else echo diverged; fi ;;
   "run list")
     # The real gh applies --jq itself; the fake keeps the state files in the shape the --jq yields.
     if [[ "$*" == *"--workflow ci.yml"* ]]; then cat "$FAKE_STATE/ci"; else cat "$FAKE_STATE/pages"; fi ;;
@@ -67,7 +77,7 @@ export PATH="$tmp/bin:$PATH"
 
 # ---- Throwaway repository: main, a release branch, records for its head ----
 make_repo() {
-  rm -rf "$tmp/bare" "$tmp/work" "$FAKE_STATE/merger" "$FAKE_STATE"/merge "$FAKE_STATE"/calls
+  rm -rf "$tmp/bare" "$tmp/work" "$FAKE_STATE/merger" "$FAKE_STATE"/merge "$FAKE_STATE"/calls "$FAKE_STATE"/reread_base "$FAKE_STATE"/compare
   git init -q --bare -b main "$tmp/bare"
   git init -q -b main "$tmp/work"
   (
@@ -266,11 +276,22 @@ else bad "readiness not ready (exit $code): $out"; fi
 # 5. CHANGELOG top entry behind VERSION: refused.
 make_repo
 (cd "$tmp/work" && git checkout -q release/9.9.9 && printf '# Changelog\n\n## [9.9.8] - 2026-01-01\n\n- old\n' > CHANGELOG.md && git commit -qam "stale changelog" && git push -q origin release/9.9.9 && git checkout -q main)
-head=$(git -C "$tmp/work" rev-parse release/9.9.9); echo "$head" > "$FAKE_STATE/head"
+old_head=$(cat "$FAKE_STATE/head"); head=$(git -C "$tmp/work" rev-parse release/9.9.9); echo "$head" > "$FAKE_STATE/head"
 sed -i.bak "s/\"headRefOid\":\"[0-9a-f]*\"/\"headRefOid\":\"$head\"/" "$FAKE_STATE/pr.json"
+python3 -I - "$tmp/work/.scratch" "$old_head" "$head" "$(git -C "$tmp/work" rev-parse "$head^{tree}")" <<'PY'
+import json, pathlib, sys
+records, old, new, tree = sys.argv[1:]
+for kind in ("security-gate", "readiness"):
+    d = json.loads((pathlib.Path(records) / kind / old / "production.json").read_text())
+    d.update(commit=new, tree=tree)
+    if kind == "readiness":
+        d["reused_from"] = new
+    (pathlib.Path(records) / kind / new).mkdir(parents=True)
+    (pathlib.Path(records) / kind / new / "production.json").write_text(json.dumps(d))
+PY
 out=$(run_deploy 7) && code=0 || code=$?
-if [ "$code" -eq 1 ] && grep -q -E 'no production security-gate record|top CHANGELOG entry' <<<"$out" && no_merge; then
-  ok "a candidate without its own gate record or with a stale changelog never merges"
+if [ "$code" -eq 1 ] && grep -q 'top CHANGELOG entry' <<<"$out" && no_merge; then
+  ok "a gated candidate with a stale changelog never merges"
 else bad "stale changelog (exit $code): $out"; fi
 
 # 6. CI failure after the merge: stops before Pages, serving and the tag.
@@ -336,6 +357,51 @@ if [ "$code" -eq 1 ] && grep -q 'push of merge .* refused' <<<"$out" && [ "$(git
    && [ -z "$(git -C "$tmp/bare" rev-list --merges main)" ] && [ -z "$(git -C "$tmp/bare" tag -l v9.9.9)" ]; then
   ok "a main that moves after the merge-tree check refuses the push: nothing ungated is published"
 else bad "main moved in the merge window (exit $code): $out"; fi
+
+# 10c. A PR retargeted after the first read is refused before the push.
+make_repo; echo develop > "$FAKE_STATE/reread_base"
+out=$(run_deploy 7 --tag) && code=0 || code=$?
+if [ "$code" -eq 1 ] && grep -q "PR #7 changed before the push (now: OPEN .* develop" <<<"$out" && no_merge; then
+  ok "a PR retargeted before the push is refused: nothing published"
+else bad "retargeted PR (exit $code): $out"; fi
+
+# 10d. More than one push URL would publish to each: refused before any write.
+make_repo
+git -C "$tmp/work" config --add remote.origin.pushurl https://github.com/test/skills.git
+git -C "$tmp/work" config --add remote.origin.pushurl https://github.com/other/skills.git
+out=$(run_deploy 7 --tag) && code=0 || code=$?
+if [ "$code" -eq 1 ] && grep -q 'more than one push URL' <<<"$out" && no_merge; then
+  ok "an origin with two push URLs is refused before any write"
+else bad "two push URLs (exit $code): $out"; fi
+
+# 10e. GitHub's API does not show the merge on main (origin rewritten elsewhere): no CI wait, no tag.
+make_repo; echo diverged > "$FAKE_STATE/compare"
+out=$(run_deploy 7 --tag) && code=0 || code=$?
+if [ "$code" -eq 1 ] && grep -q "GitHub's test/skills main does not contain merge" <<<"$out" \
+   && ! grep -q 'gh run list' "$FAKE_STATE/calls" && [ -z "$(git -C "$tmp/bare" tag -l v9.9.9)" ]; then
+  ok "a push GitHub does not show on main stops before CI and the tag"
+else bad "push not on GitHub main (exit $code): $out"; fi
+
+# 10f. A release whose tree has no site/ files verifies nothing, so it is never tagged.
+make_repo
+(cd "$tmp/work" && git checkout -q release/9.9.9 && git rm -q -r site && git commit -qm "drop site" && git push -q origin release/9.9.9 && git checkout -q main)
+old_head=$(cat "$FAKE_STATE/head"); head=$(git -C "$tmp/work" rev-parse release/9.9.9); echo "$head" > "$FAKE_STATE/head"
+sed -i.bak "s/\"headRefOid\":\"[0-9a-f]*\"/\"headRefOid\":\"$head\"/" "$FAKE_STATE/pr.json"
+python3 -I - "$tmp/work/.scratch" "$old_head" "$head" "$(git -C "$tmp/work" rev-parse "$head^{tree}")" <<'PY'
+import json, pathlib, sys
+records, old, new, tree = sys.argv[1:]
+for kind in ("security-gate", "readiness"):
+    d = json.loads((pathlib.Path(records) / kind / old / "production.json").read_text())
+    d.update(commit=new, tree=tree)
+    if kind == "readiness":
+        d["reused_from"] = new
+    (pathlib.Path(records) / kind / new).mkdir(parents=True)
+    (pathlib.Path(records) / kind / new / "production.json").write_text(json.dumps(d))
+PY
+out=$(run_deploy 7 --tag) && code=0 || code=$?
+if [ "$code" -eq 1 ] && grep -q 'no tracked files under site/' <<<"$out" && [ -z "$(git -C "$tmp/bare" tag -l v9.9.9)" ]; then
+  ok "an empty site listing refuses the tag"
+else bad "empty site listing (exit $code): $out"; fi
 
 # 11. An expired waiver in a record restores its blocker: refused before any merge call.
 make_repo; python3 -I - "$tmp/work/.scratch/readiness/$(cat "$FAKE_STATE/head")/production.json" <<'PY'
