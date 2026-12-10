@@ -88,10 +88,11 @@ PY
 
 # ---- 1. The candidate -------------------------------------------------------------------------
 # The push publishes, so origin must be the repository gh reads: one push URL, configured as that
-# repository. URL rewriting in the operator's own Git config is not judged here; after the push, GitHub's
-# API must show the merge on main (section 3), which binds the destination whatever the rewriting.
-[ "$(git config --get-all remote.origin.pushurl | wc -l | tr -d ' ')" -le 1 ] \
-  || fail "origin has more than one push URL: a push would publish to each; run from a plain clone of $repo"
+# repository. Git pushes to every listed URL (each pushurl, else each url), so more than one is refused.
+# URL rewriting (insteadOf, ssh config) is not detected before the push; after it, GitHub's API must show
+# the merge on main (section 3), so a push that went elsewhere stops before CI and the tag.
+[ "$(git remote get-url --push --all origin | wc -l | tr -d ' ')" -eq 1 ] \
+  || fail "origin does not have exactly one push URL (a push goes to each): run from a plain clone of $repo"
 origin_url=$(git config --get remote.origin.pushurl || git config --get remote.origin.url || true)
 case "$origin_url" in
   "https://github.com/$repo" | "https://github.com/$repo.git" | "git@github.com:$repo" | "git@github.com:$repo.git" \

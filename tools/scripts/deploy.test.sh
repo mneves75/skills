@@ -370,9 +370,17 @@ make_repo
 git -C "$tmp/work" config --add remote.origin.pushurl https://github.com/test/skills.git
 git -C "$tmp/work" config --add remote.origin.pushurl https://github.com/other/skills.git
 out=$(run_deploy 7 --tag) && code=0 || code=$?
-if [ "$code" -eq 1 ] && grep -q 'more than one push URL' <<<"$out" && no_merge; then
+if [ "$code" -eq 1 ] && grep -q 'not have exactly one push URL' <<<"$out" && no_merge; then
   ok "an origin with two push URLs is refused before any write"
 else bad "two push URLs (exit $code): $out"; fi
+
+# 10d2. Without a pushurl, Git pushes to every remote.origin.url: a second url is refused the same way.
+make_repo
+git -C "$tmp/work" config --add remote.origin.url https://github.com/other/skills.git
+out=$(run_deploy 7 --tag) && code=0 || code=$?
+if [ "$code" -eq 1 ] && grep -q 'not have exactly one push URL' <<<"$out" && no_merge; then
+  ok "an origin with two fetch URLs and no push URL is refused before any write"
+else bad "two origin URLs (exit $code): $out"; fi
 
 # 10e. GitHub's API does not show the merge on main (origin rewritten elsewhere): no CI wait, no tag.
 make_repo; echo diverged > "$FAKE_STATE/compare"
@@ -402,6 +410,23 @@ out=$(run_deploy 7 --tag) && code=0 || code=$?
 if [ "$code" -eq 1 ] && grep -q 'no tracked files under site/' <<<"$out" && [ -z "$(git -C "$tmp/bare" tag -l v9.9.9)" ]; then
   ok "an empty site listing refuses the tag"
 else bad "empty site listing (exit $code): $out"; fi
+
+# 10g. A listing of site/ that fails (git exits non-zero) never passes as verified: no tag.
+make_repo
+mkdir -p "$tmp/lsbin"
+REAL_GIT=$(command -v git) python3 -I - "$tmp/lsbin/git" <<'PY'
+import os, sys
+real = os.environ["REAL_GIT"]
+open(sys.argv[1], "w").write(f"""#!/bin/bash
+if [ "$1" = ls-tree ] && [ "${{@: -1}}" = site/ ]; then echo "fatal: simulated listing failure" >&2; exit 128; fi
+exec '{real}' "$@"
+""")
+PY
+chmod +x "$tmp/lsbin/git"
+out=$(PATH="$tmp/lsbin:$PATH"; run_deploy 7 --tag) && code=0 || code=$?
+if [ "$code" -eq 1 ] && grep -q 'cannot list site/ at' <<<"$out" && [ -z "$(git -C "$tmp/bare" tag -l v9.9.9)" ]; then
+  ok "a failed site listing refuses the tag"
+else bad "failed site listing (exit $code): $out"; fi
 
 # 11. An expired waiver in a record restores its blocker: refused before any merge call.
 make_repo; python3 -I - "$tmp/work/.scratch/readiness/$(cat "$FAKE_STATE/head")/production.json" <<'PY'

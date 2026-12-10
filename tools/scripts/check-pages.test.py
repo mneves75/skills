@@ -56,6 +56,15 @@ class PagesGuardTests(unittest.TestCase):
             tag("v1.0.5", earlier, gated[0], gated[1], "Gated tree: " + git("rev-parse", tip + "^{tree}"))
             tag("v1.0.6", tip, *gated)
             tag("v1.0.7", unmerged, gated[0], gated[1], "Gated tree: " + git("rev-parse", unmerged + "^{tree}"))
+            # The tags live on a real origin; the checkout holds only a lightweight v1.0.0, as actions/checkout
+            # can leave it, so a passing rollback proves the guard fetched the annotated tag from origin.
+            origin = root / "origin.git"
+            subprocess.check_call(["git", "init", "-q", "--bare", str(origin)])
+            git("remote", "add", "origin", str(origin))
+            git("push", "-q", "origin", "refs/tags/*:refs/tags/*")
+            for name in git("tag", "-l").split():
+                git("tag", "-d", name)
+            tag("v1.0.0", earlier)
             fake = root / "gh"
             fake.write_text(f"#!{sys.executable}\n" + textwrap.dedent('''\
                 import os
@@ -79,14 +88,16 @@ class PagesGuardTests(unittest.TestCase):
             fake.chmod(0o755)
 
             def case(label, event, head, allowed, conclusion="success", main=tip, sha="", reason="", approved="",
-                     ref=""):
-                return label, event, head, allowed, conclusion, main, sha, reason, approved, ref
+                     ref="", remote=str(origin)):
+                return label, event, head, allowed, conclusion, main, sha, reason, approved, ref, remote
 
             dispatch, automatic = "workflow_dispatch", "workflow_run"
             cases = [
                 case("automatic tip", automatic, tip, True),
                 case("automatic stale commit", automatic, earlier, False),
                 case("rollback to a gated release tag", dispatch, earlier, True, ref="v1.0.0"),
+                case("rollback when origin cannot be fetched", dispatch, earlier, False, ref="v1.0.0",
+                     remote=str(root / "missing-origin.git")),
                 case("rollback to an ungated commit", dispatch, earlier, False, ref=earlier),
                 case("rollback without a ref", dispatch, earlier, False),
                 case("rollback to a lightweight tag", dispatch, earlier, False, ref="v1.0.1"),
@@ -130,8 +141,9 @@ class PagesGuardTests(unittest.TestCase):
                 case("automatic tip with a leftover approval", automatic, tip, True, approved=tip),
                 case("automatic stale commit with a leftover approval", automatic, earlier, False, approved=earlier),
             ]
-            for label, event, head, allowed, conclusion, main, sha, reason, approved, ref in cases:
+            for label, event, head, allowed, conclusion, main, sha, reason, approved, ref, remote in cases:
                 with self.subTest(label):
+                    git("remote", "set-url", "origin", remote)
                     git("update-ref", "refs/remotes/origin/main", main)
                     git("checkout", "--detach", head)
                     called, summary = root / "gh-called", root / "summary.md"
