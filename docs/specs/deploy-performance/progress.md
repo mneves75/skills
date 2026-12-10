@@ -193,6 +193,12 @@ current status, and the round's text findings are corrected. During round 7, `ma
 v2.3.2 (merge `519711c`, gated and tagged by another session); it is merged into this branch, 2.4.0 is
 now dated 2026-12-10 and the Defaults ids were re-verified that day. Round 8 rules on these changes.
 
+Round 8 (gpt-6.2-sol, fresh read-only session, on 663882e): security FAIL, readiness PASS. Open High,
+pre-existing: `PAGES-TIP-DISPATCH` (the manual part of `PAGES-PUBLISH-BYPASS` at the `main` tip). The
+automatic-path waiver is VALID as scoped. Also open: `DEPLOY-PUSH-REWRITE` and `DRAFT-OVERCLAIM` (Medium) and
+Lows, listed in the private gate record. Round 8 was the builder's last round, so 2.4.0 is not merged and not
+tagged; the next step needs the owner.
+
 ## Complexity evidence
 
 `cccc 1.8.0 --no-cache --min 0`, no config, over the 11 added or modified source files of

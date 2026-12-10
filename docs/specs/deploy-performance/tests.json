@@ -2,7 +2,7 @@
   "updated": "2026-12-10",
   "scope": "deploy-performance v2.4.0",
   "base_commit": "831f565ee39d4acd31e5a36957e93d8ca9e05767",
-  "status": "round 8 acceptance pending: round 7 security FAIL (no Critical/High; evidence and text findings), readiness PASS",
+  "status": "blocked_on_owner: round 8 security FAIL on 663882e (PAGES-TIP-DISPATCH High, pre-existing); readiness PASS; not merged, not tagged",
   "benchmarks": "struck: the inherited micro-benchmarks compared different inputs (358 vs 118 SHAs) or an exit-1 run",
   "checks": [
     {
@@ -115,6 +115,19 @@
       "result": "fail",
       "observed": "security FAIL: no Critical/High open; PAGES-PUBLISH-BYPASS waiver VALID as scoped; 2 Medium + 6 Low; readiness PASS",
       "evidence_scope": "private gate evidence for this head"
+    },
+    {
+      "name": "cross-model acceptance, round 8",
+      "command": "codex exec -s read-only -m gpt-6.2-sol (reasoning high), fresh context, on 663882e",
+      "result": "fail",
+      "observed": "security FAIL: PAGES-TIP-DISPATCH High (pre-existing); 2 Medium + 7 Low; PAGES-PUBLISH-BYPASS waiver VALID as scoped; readiness PASS",
+      "evidence_scope": "private gate evidence for this head"
+    },
+    {
+      "name": "gate suite on 663882e",
+      "command": "private gates.sh (39 gates incl. deploy.test.sh, check-pages, tools, autoreview)",
+      "result": "pass",
+      "observed": "38/39 PASS; autoreview 2/360 failures identical on base 831f565"
     }
   ]
 }
