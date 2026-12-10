@@ -22,11 +22,18 @@ resolve those decisions. Avoid collecting real user records to construct the dat
 
 ## 2. Database and resource access control
 
-For Supabase/Postgres, inspect migrations/schema, grants, RLS enablement and policies
-for SELECT/INSERT/UPDATE/DELETE, including USING and WITH CHECK, ownership/tenant
-mutation, role escalation and permissive policy combinations. Check exposed schemas,
-views/functions (including definer privileges and search paths), RPCs, storage buckets,
-object policies and signed URLs. Enabled RLS alone is not a sufficient control.
+For Supabase/Postgres, inspect migrations/schema, grants, RLS enablement (`ENABLE` and
+`FORCE ROW LEVEL SECURITY`) and policies for SELECT/INSERT/UPDATE/DELETE, including
+USING and WITH CHECK, ownership/tenant mutation, role escalation and permissive policy
+combinations. Verify that the application runtime connects with a dedicated unprivileged
+`LOGIN` role (`NOSUPERUSER`, `NOBYPASSRLS`, non-owner, and not a member of the
+owner/migrator role) using transaction-local tenant context (`set_config(..., true)`),
+separate from the DDL/migrator `LOGIN` role. Flag any runtime pool that connects as the
+database or table owner and drops privileges via `SET ROLE <nologin>`: a compromised
+session can execute `RESET ROLE` to regain owner authority (DDL, policy tampering, or
+disabling RLS). Check exposed schemas, views/functions (including definer privileges and
+search paths), RPCs, storage buckets, object policies and signed URLs. Enabled RLS alone
+is not a sufficient control.
 
 Privileged/service-role clients bypass ordinary enforcement; trace server authorization
 before every privileged read/write. For other stores, inspect the equivalent resource
