@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [2.4.0] - 2026-12-09
+## [2.4.0] - 2026-12-10
 
 ### Changed
 - **Deploy speed.** In five profiled deploy sessions the deploy commands took 0.1–6 minutes per deploy, so this release targets repeated checks and the late owner approval rather than script latency ([progress](docs/specs/deploy-performance/progress.md) records the measurements and their limits).
@@ -17,13 +17,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`mneves-verify`** inspects an independent `autoreview` that already passed on the exact frozen commit instead of launching a duplicate run, and asks for UI renders only when UI behavior changed. **`full-stop`** is explicit-only in `agents/openai.yaml`.
 - **Scripts:** the motion-film checks merge duplicate `ffprobe`/loudness passes and render captures and contact sheets in parallel; the release contract check prefilters and caches lines. The `tools` "no runner" tests spawn with a `PATH` of Bun and the base system tools only, so a host toolchain can no longer run or time them out.
 - **Site:** 44px link targets, `rem` body sizing, `scrollbar-gutter: stable`, `text-wrap: pretty`, `content-visibility: auto` below the fold, reduced-motion-gated cross-document view transitions, named, focusable scroll regions for code blocks, and focusable tables. CSP, fonts and contrast are unchanged.
-- Orchestrator Defaults re-verified against the vendor model lists on 2026-12-09 (Codex model cache, `agy models`, `opencode models`); no model id changed.
+- Orchestrator Defaults re-verified against the vendor model lists on 2026-12-10 (Codex model cache, `agy models`, `opencode models`); no model id changed.
 
 ### Security
 - **`tools/scripts/deploy.sh` merge race (High, pre-existing).** `gh pr merge --match-head-commit` pins only the PR head, so a push to `main` between the `git merge-tree` check and the merge could publish, and make installable, a tree nobody gated. The script now writes the merge commit locally (`git commit-tree` of the gated tree on the checked `origin/main` tip and the head) and publishes it with a plain fast-forward `git push origin <merge>:refs/heads/main`, which the remote refuses unless it is a fast-forward: `main` still at that tip, or at a commit the merge already contains. A resume finds a push merge on `main` when GitHub reports no merge commit. `deploy.test.sh` moves `main` inside that window: the old script publishes the combined tree, the new one refuses with nothing published.
 - **`tools/scripts/deploy.sh` site check (Medium, pre-existing).** A failed or empty `site/` listing no longer verifies zero served files and tags: the script refuses before the tag.
 - **Pages rollback (`.github/workflows/static.yml`, the manual part of `PAGES-PUBLISH-BYPASS`, High, pre-existing).** A manual dispatch behind the `main` tip now publishes only an annotated release tag `vX.Y.Z`, fetched from origin (a failed fetch refuses), whose message records a PASS or WAIVED security gate, a ready readiness gate and that commit's tree (the lines `deploy.sh` writes); a bare commit, a branch, a lightweight tag or a tag for another tree is refused. A repository tag ruleset now lets only the owner create, move or delete `v*` tags, so another write-access account cannot add such a tag. `check-pages.test.py` covers each refusal. The automatic part of `PAGES-PUBLISH-BYPASS` is WAIVED by the owner for 2.4.0 only, until 2026-12-24.
 - **`tools/scripts/deploy.sh` release binding (round-4 and round-5 findings).** The push refuses an `origin` without exactly one push URL and re-reads the PR (open, same head, base `main`) just before the push. After the push, GitHub's API must show the merge on `main` before the CI wait. Open: `DEPLOY-PUSH-REWRITE` (Medium). The merge message no longer carries the PR title. `deploy.test.sh` adds a retargeted PR, two push URLs, two origin URLs, a push GitHub does not show, and an empty or failed `site/` listing.
+
+## [2.3.2] - 2026-12-10
+
+### Changed
+- `AGENTS.md` Run notes no longer point agents at the closed tstack review record (released in 1.45.1); the routing work record and the routing eval remain the live multi-session records.
+- Orchestrator Defaults re-verified against vendor model lists on 2026-12-10; no model id changed.
+- README version badge matches `VERSION` again (it stayed at 2.3.0 through 2.3.1).
+- Readiness ledger folds the 2.3.0 binding run (cursor `5c30406`); 2.3.1 shipped without a binding record, and the 2.3.2 gate audits from 2.3.0.
 
 ## [2.3.1] - 2026-12-07
 

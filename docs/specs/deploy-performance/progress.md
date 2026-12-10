@@ -189,7 +189,9 @@ Round 7 (gpt-6.2-sol, fresh read-only session, on a0381c4): security FAIL, readi
 Critical or High is open; the `PAGES-PUBLISH-BYPASS` waiver is VALID as scoped. Open in the plan:
 `DEPLOY-PUSH-REWRITE` (Medium), `DEPLOY-PR-RACE`, `LEGACY-TAG-ISSUER` and `LISTING-FIXTURE` (Low).
 Fixed after round 7: the candidate's private gate record restates every launch control with its
-current status, and the round's text findings are corrected. Round 8 rules on these changes.
+current status, and the round's text findings are corrected. During round 7, `main` received
+v2.3.2 (merge `519711c`, gated and tagged by another session); it is merged into this branch, 2.4.0 is
+now dated 2026-12-10 and the Defaults ids were re-verified that day. Round 8 rules on these changes.
 
 ## Complexity evidence
 
