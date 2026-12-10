@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Proves tools/scripts/deploy.sh without GitHub, Pages or a network: a throwaway repository with a local
-# bare remote stands in for origin, a fake `gh` answers from state files and performs the merge in a
-# second clone, and a fake `curl` serves bodies from files. The script under test is the real one.
+# bare remote stands in for origin, a fake `gh` answers from state files (and merges in a second clone
+# for the resume cases), and a fake `curl` serves bodies from files. The script under test is the real one.
 # Usage: bash tools/scripts/deploy.test.sh   (bash 3.2+, git, python3, shasum)
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -104,7 +104,12 @@ JSON
   # The fake site serves the release bytes.
   mkdir -p "$FAKE_WEB"; echo "<h1>new</h1>" > "$FAKE_WEB/index.html"; echo "<p>guide</p>" > "$FAKE_WEB/howto.html"
 }
-run_deploy() { (cd "$tmp/work" && DEPLOY_REPO=test/skills DEPLOY_SITE_URL=https://example.test/skills DEPLOY_POLL_SECONDS=0 DEPLOY_TIMEOUT_SECONDS=5 DEPLOY_SERVE_ATTEMPTS=2 bash "$script" "$@" 2>&1); }
+# The bare remote's main before each run: a refusal must leave it there, since a push to main publishes.
+run_deploy() { git -C "$tmp/bare" rev-parse main > "$FAKE_STATE/pre_main"; (cd "$tmp/work" && DEPLOY_REPO=test/skills DEPLOY_SITE_URL=https://example.test/skills DEPLOY_POLL_SECONDS=0 DEPLOY_TIMEOUT_SECONDS=5 DEPLOY_SERVE_ATTEMPTS=2 bash "$script" "$@" 2>&1); }
+
+no_merge() { [ "$(git -C "$tmp/bare" rev-parse main)" = "$(cat "$FAKE_STATE/pre_main")" ]; }
+# The merge of the head on the remote main's first-parent line (deploy.sh writes it; the fake gh may too).
+merged_commit() { git -C "$tmp/bare" rev-list --first-parent --merges --parents main | awk -v h="$(cat "$FAKE_STATE/head")" '$3 == h { print $1; exit }'; }
 
 snapshot_records() {
   mkdir -p "$tmp/before"
@@ -154,7 +159,7 @@ make_repo
 audit=$(cat "$FAKE_STATE/head")
 snapshot_records "$audit"
 out=$(run_deploy 7) && code=0 || code=$?
-merged=$(cat "$FAKE_STATE/merge" 2>/dev/null || true)
+merged=$(merged_commit)
 if [ "$code" -eq 0 ] && check=$(check_records "$merged" "$audit" 2>&1); then
   ok "first publication establishes both audit origins and preserves protected fields"
 else bad "first publication records (exit $code): $out ${check:-}"; fi
@@ -165,13 +170,13 @@ PY
 : > "$FAKE_STATE/calls"
 for attempt in 1 2; do
   out=$(run_deploy 7) && code=0 || code=$?
-  if [ "$code" -eq 0 ] && ! grep -q 'pr merge' "$FAKE_STATE/calls" \
+  if [ "$code" -eq 0 ] && no_merge \
      && check=$(check_records "$merged" "$audit" 2>&1); then
     ok "resume $attempt preserves both original audit origins and protected fields"
   else bad "repeated resume $attempt (exit $code): $out ${check:-}"; fi
 done
 out=$(run_deploy 7 --tag) && code=0 || code=$?
-if [ "$code" -eq 0 ] && ! grep -q 'pr merge' "$FAKE_STATE/calls" \
+if [ "$code" -eq 0 ] && no_merge \
    && [ "$(git -C "$tmp/bare" rev-parse 'v9.9.9^{}' 2>/dev/null)" = "$merged" ] \
    && check=$(check_records "$merged" "$audit" 2>&1); then
   ok "tag resume preserves both original audit origins without another merge"
@@ -190,7 +195,7 @@ PY
 done
 snapshot_records "$intermediate"
 out=$(run_deploy 7) && code=0 || code=$?
-merged=$(cat "$FAKE_STATE/merge" 2>/dev/null || true)
+merged=$(merged_commit)
 if [ "$code" -eq 0 ] && [ "$merged" != "$intermediate" ] \
    && check=$(check_records "$merged" "$audit" 2>&1); then
   ok "a further identical-tree transfer preserves both original audit roots and protected fields"
@@ -217,7 +222,7 @@ done
 snapshot_records "$merged"
 : > "$FAKE_STATE/calls"
 out=$(run_deploy 7) && code=0 || code=$?
-if [ "$code" -eq 0 ] && ! grep -q 'pr merge' "$FAKE_STATE/calls" \
+if [ "$code" -eq 0 ] && no_merge \
    && check=$(check_records "$merged" preserve 2>&1); then
   ok "same-commit fresh records preserve empty security and absent readiness origins"
 else bad "same-commit fresh provenance (exit $code): $out ${check:-}"; fi
@@ -225,14 +230,14 @@ else bad "same-commit fresh provenance (exit $code): $out ${check:-}"; fi
 # 1. Dry run: plan and tag message, no merge call.
 make_repo
 out=$(run_deploy 7 --dry-run) && code=0 || code=$?
-if [ "$code" -eq 0 ] && grep -q 'dry run: would check the merge tree against origin/main, merge PR #7' <<<"$out" && grep -q 'Security gate: WAIVED (SEC-15, CMP-06)' <<<"$out" && ! grep -q 'gh pr merge' "$FAKE_STATE/calls"; then
+if [ "$code" -eq 0 ] && grep -q 'dry run: would check the merge tree against origin/main, merge PR #7' <<<"$out" && grep -q 'Security gate: WAIVED (SEC-15, CMP-06)' <<<"$out" && no_merge; then
   ok "dry run prints the plan and tag message and merges nothing"
 else bad "dry run (exit $code): $out"; fi
 
 # 2. No security record for the tree: refused before any merge.
 make_repo; rm "$tmp/work/.scratch/security-gate/$(cat "$FAKE_STATE/head")/production.json"
 out=$(run_deploy 7) && code=0 || code=$?
-if [ "$code" -eq 1 ] && grep -q 'no production security-gate record for tree' <<<"$out" && ! grep -q 'gh pr merge' "$FAKE_STATE/calls"; then
+if [ "$code" -eq 1 ] && grep -q 'no production security-gate record for tree' <<<"$out" && no_merge; then
   ok "missing security record refuses before merging"
 else bad "missing security record (exit $code): $out"; fi
 
@@ -242,7 +247,7 @@ import json, sys
 p = sys.argv[1]; d = json.load(open(p)); d["tree"] = "0" * 40; json.dump(d, open(p, "w"))
 PY
 out=$(run_deploy 7) && code=0 || code=$?
-if [ "$code" -eq 1 ] && grep -q "does not bind the candidate's tree" <<<"$out" && [ ! -f "$FAKE_STATE/merge" ]; then ok "a record for another tree does not count"
+if [ "$code" -eq 1 ] && grep -q "does not bind the candidate's tree" <<<"$out" && no_merge; then ok "a record for another tree does not count"
 else bad "other-tree record (exit $code): $out"; fi
 
 # 4. Readiness not ready: refused.
@@ -260,7 +265,7 @@ make_repo
 head=$(git -C "$tmp/work" rev-parse release/9.9.9); echo "$head" > "$FAKE_STATE/head"
 sed -i.bak "s/\"headRefOid\":\"[0-9a-f]*\"/\"headRefOid\":\"$head\"/" "$FAKE_STATE/pr.json"
 out=$(run_deploy 7) && code=0 || code=$?
-if [ "$code" -eq 1 ] && grep -q -E 'no production security-gate record|top CHANGELOG entry' <<<"$out" && ! grep -q 'gh pr merge' "$FAKE_STATE/calls"; then
+if [ "$code" -eq 1 ] && grep -q -E 'no production security-gate record|top CHANGELOG entry' <<<"$out" && no_merge; then
   ok "a candidate without its own gate record or with a stale changelog never merges"
 else bad "stale changelog (exit $code): $out"; fi
 
@@ -281,7 +286,7 @@ else bad "served mismatch (exit $code): $out"; fi
 # 8. Happy path with --tag: merge, CI, Pages, served bytes, reuse records, annotated tag pushed.
 make_repo
 out=$(run_deploy 7 --tag) && code=0 || code=$?
-merge=$(cat "$FAKE_STATE/merge" 2>/dev/null || true)
+merge=$(merged_commit)
 tagged=$(git -C "$tmp/bare" tag -l v9.9.9)
 msg=$(git -C "$tmp/work" fetch -q origin "+refs/tags/*:refs/tags/*" && git -C "$tmp/work" tag -l -n20 v9.9.9)
 if [ "$code" -eq 0 ] && [ -n "$merge" ] && [ "$tagged" = v9.9.9 ] \
@@ -297,9 +302,36 @@ else bad "happy path (exit $code, merge '$merge', tag '$tagged'): $out"; fi
 make_repo
 (cd "$FAKE_STATE/merger" && git checkout -q main && echo "hotfix" > HOTFIX.md && git add HOTFIX.md && git commit -q -m "hotfix on main" && git push -q origin main)
 out=$(run_deploy 7 --tag) && code=0 || code=$?
-if [ "$code" -eq 1 ] && grep -q 'would produce tree .* not the gated tree' <<<"$out" && ! grep -q 'gh pr merge' "$FAKE_STATE/calls" && [ -z "$(git -C "$tmp/bare" tag -l v9.9.9)" ]; then
+if [ "$code" -eq 1 ] && grep -q 'would produce tree .* not the gated tree' <<<"$out" && no_merge && [ -z "$(git -C "$tmp/bare" tag -l v9.9.9)" ]; then
   ok "a main that moved under the candidate is refused before the merge"
 else bad "moved main (exit $code): $out"; fi
+
+# 10b. main moves AFTER the merge-tree check and before the merge publishes: the push is refused, the remote
+# keeps only the other commit, and nothing ungated is published or tagged. A git shim moves main right after
+# deploy.sh's `git merge-tree` returns (old and new scripts alike, so DEPLOY_SH can run it as a control).
+make_repo
+mkdir -p "$tmp/racebin"
+REAL_GIT=$(command -v git) RACE_FLAG="$FAKE_STATE/race" MERGER="$FAKE_STATE/merger" python3 -I - "$tmp/racebin/git" <<'PY'
+import os, sys
+real, flag, merger = os.environ["REAL_GIT"], os.environ["RACE_FLAG"], os.environ["MERGER"]
+open(sys.argv[1], "w").write(f"""#!/bin/bash
+if [ "$1" = merge-tree ] && [ -f '{flag}' ]; then
+  rm -f '{flag}'
+  out=$('{real}' "$@") || exit $?
+  (cd '{merger}' && '{real}' checkout -q main && '{real}' pull -q && echo hotfix > HOTFIX.md && '{real}' add HOTFIX.md && '{real}' commit -q -m 'hotfix in the window' && '{real}' push -q origin main) >&2
+  printf '%s\\n' "$out"; exit 0
+fi
+exec '{real}' "$@"
+""")
+PY
+chmod +x "$tmp/racebin/git"
+touch "$FAKE_STATE/race"
+out=$(PATH="$tmp/racebin:$PATH"; run_deploy 7 --tag) && code=0 || code=$?
+hot=$(git -C "$FAKE_STATE/merger" rev-parse main)
+if [ "$code" -eq 1 ] && grep -q 'push of merge .* refused' <<<"$out" && [ "$(git -C "$tmp/bare" rev-parse main)" = "$hot" ] \
+   && [ -z "$(git -C "$tmp/bare" rev-list --merges main)" ] && [ -z "$(git -C "$tmp/bare" tag -l v9.9.9)" ]; then
+  ok "a main that moves after the merge-tree check refuses the push: nothing ungated is published"
+else bad "main moved in the merge window (exit $code): $out"; fi
 
 # 11. An expired waiver in a record restores its blocker: refused before any merge call.
 make_repo; python3 -I - "$tmp/work/.scratch/readiness/$(cat "$FAKE_STATE/head")/production.json" <<'PY'
@@ -309,7 +341,7 @@ d.update(created_at="2025-12-31T23:00:00Z", valid_until="2026-01-01T00:00:00Z")
 json.dump(d, open(p, "w"))
 PY
 out=$(run_deploy 7) && code=0 || code=$?
-if [ "$code" -eq 1 ] && grep -q 'waiver DEL-04 expired 2026-01-01T00:00:00Z' <<<"$out" && ! grep -q 'gh pr merge' "$FAKE_STATE/calls"; then
+if [ "$code" -eq 1 ] && grep -q 'waiver DEL-04 expired 2026-01-01T00:00:00Z' <<<"$out" && no_merge; then
   ok "an expired waiver refuses before the merge"
 else bad "expired waiver (exit $code): $out"; fi
 
@@ -321,7 +353,7 @@ d["created_at"] = (datetime.datetime.strptime(sys.argv[2], "%Y-%m-%dT%H:%M:%SZ")
 json.dump(d, open(p, "w"))
 PY
 out=$(run_deploy 7) && code=0 || code=$?
-if [ "$code" -eq 1 ] && grep -q "was valid until $past; run that assessment again" <<<"$out" && ! grep -q 'gh pr merge' "$FAKE_STATE/calls"; then
+if [ "$code" -eq 1 ] && grep -q "was valid until $past; run that assessment again" <<<"$out" && no_merge; then
   ok "a readiness assessment past its validity window refuses before the merge"
 else bad "stale readiness (exit $code): $out"; fi
 
@@ -366,7 +398,7 @@ import json, sys
 p = sys.argv[1]; d = json.load(open(p)); d["waivers"] = ["SEC-15"]; json.dump(d, open(p, "w"))
 PY
 out=$(run_deploy 7) && code=0 || code=$?
-if [ "$code" -eq 1 ] && grep -q 'waivers is not a list of objects' <<<"$out" && ! grep -q 'gh pr merge' "$FAKE_STATE/calls"; then
+if [ "$code" -eq 1 ] && grep -q 'waivers is not a list of objects' <<<"$out" && no_merge; then
   ok "a malformed waivers field refuses before the merge"
 else bad "malformed waivers (exit $code): $(tail -2 <<<"$out")"; fi
 
@@ -422,7 +454,7 @@ import json, sys
 p = sys.argv[1]; d = json.load(open(p)); d["target"] = "staging"; json.dump(d, open(p, "w"))
 PY
 out=$(run_deploy 7) && code=0 || code=$?
-if [ "$code" -eq 1 ] && grep -q "target is 'staging', not production" <<<"$out" && ! grep -q 'gh pr merge' "$FAKE_STATE/calls"; then
+if [ "$code" -eq 1 ] && grep -q "target is 'staging', not production" <<<"$out" && no_merge; then
   ok "a head-specific record for another target is refused"
 else bad "staging record (exit $code): $(tail -2 <<<"$out")"; fi
 
@@ -450,7 +482,7 @@ later = dict(d); later["tree"] = sys.argv[3]; later["created_at"] = "2026-11-04T
 json.dump(later, open(sys.argv[2], "w"))
 PY
 out=$(run_deploy 7) && code=0 || code=$?
-if [ "$code" -eq 1 ] && grep -q 'offset/production.json' <<<"$out" && grep -q 'UTC YYYY-MM-DDTHH:MM:SSZ' <<<"$out" && ! grep -q 'gh pr merge' "$FAKE_STATE/calls"; then
+if [ "$code" -eq 1 ] && grep -q 'offset/production.json' <<<"$out" && grep -q 'UTC YYYY-MM-DDTHH:MM:SSZ' <<<"$out" && no_merge; then
   ok "a noncanonical offset timestamp is refused before ranking"
 else bad "offset timestamp (exit $code): $(grep -E 'deploy.sh' <<<"$out" | head -2)"; fi
 
@@ -464,7 +496,7 @@ newer = dict(d); newer["tree"] = sys.argv[3]; newer["created_at"] = os.environ["
 json.dump(newer, open(sys.argv[2], "w"))
 PY
 out=$(run_deploy 7) && code=0 || code=$?
-if [ "$code" -eq 1 ] && grep -q 'the newest production readiness record for tree .*reassessed/production.json, does not admit it' <<<"$out" && grep -q '1 older record(s) for the same tree do not substitute' <<<"$out" && ! grep -q 'gh pr merge' "$FAKE_STATE/calls"; then
+if [ "$code" -eq 1 ] && grep -q 'the newest production readiness record for tree .*reassessed/production.json, does not admit it' <<<"$out" && grep -q '1 older record(s) for the same tree do not substitute' <<<"$out" && no_merge; then
   ok "a newer blocking assessment is not bypassed by an older approval"
 else bad "newer blocking record (exit $code): $(grep -E 'deploy.sh' <<<"$out" | head -2)"; fi
 
@@ -494,7 +526,7 @@ import json, sys
 p = sys.argv[1]; d = json.load(open(p)); d.pop("independent_acceptance", None); json.dump(d, open(p, "w"))
 PY
 out=$(run_deploy 7) && code=0 || code=$?
-if [ "$code" -eq 1 ] && grep -q "independent acceptance is None" <<<"$out" && [ ! -f "$FAKE_STATE/merge" ]; then
+if [ "$code" -eq 1 ] && grep -q "independent acceptance is None" <<<"$out" && no_merge; then
   ok "a readiness record without independent acceptance refuses before the merge"
 else bad "readiness without acceptance (exit $code): $out"; fi
 
@@ -518,7 +550,7 @@ import json, sys
 p = sys.argv[1]; d = json.load(open(p)); d["phase"] = "binding"; json.dump(d, open(p, "w"))
 PY
 out=$(run_deploy 7) && code=0 || code=$?
-if [ "$code" -eq 1 ] && grep -q "key(s) outside the record contract: phase" <<<"$out" && [ ! -f "$FAKE_STATE/merge" ]; then
+if [ "$code" -eq 1 ] && grep -q "key(s) outside the record contract: phase" <<<"$out" && no_merge; then
   ok "a record with a key outside its contract refuses before the merge"
 else bad "unknown key (exit $code): $out"; fi
 
@@ -528,7 +560,7 @@ import json, sys
 p = sys.argv[1]; d = json.load(open(p)); d.pop("valid_until"); json.dump(d, open(p, "w"))
 PY
 out=$(run_deploy 7) && code=0 || code=$?
-if [ "$code" -eq 1 ] && grep -q "missing required key(s): valid_until" <<<"$out" && [ ! -f "$FAKE_STATE/merge" ]; then
+if [ "$code" -eq 1 ] && grep -q "missing required key(s): valid_until" <<<"$out" && no_merge; then
   ok "a record without a required key refuses before the merge"
 else bad "missing key (exit $code): $out"; fi
 
@@ -539,7 +571,7 @@ p = sys.argv[1]; t = open(p).read().rstrip().rstrip("}")
 open(p, "w").write(t + ', "verdict": "ready"}')
 PY
 out=$(run_deploy 7) && code=0 || code=$?
-if [ "$code" -eq 1 ] && grep -q "repeated key verdict" <<<"$out" && [ ! -f "$FAKE_STATE/merge" ]; then
+if [ "$code" -eq 1 ] && grep -q "repeated key verdict" <<<"$out" && no_merge; then
   ok "a record with a repeated key is unreadable and refuses before the merge"
 else bad "repeated key (exit $code): $out"; fi
 
@@ -566,7 +598,7 @@ p = sys.argv[1]; d = json.load(open(p)); d["state"] = "MERGED"; json.dump(d, ope
 PY
 : > "$FAKE_STATE/calls"
 out=$(run_deploy 7 --tag) && code=0 || code=$?
-if [ "$code" -eq 0 ] && ! grep -q 'pr merge' "$FAKE_STATE/calls" && grep -q "resuming after the merge: $merged" <<<"$out" \
+if [ "$code" -eq 0 ] && no_merge && grep -q "resuming after the merge: $merged" <<<"$out" \
    && [ "$(git -C "$tmp/bare" rev-parse 'v9.9.9^{}' 2>/dev/null)" = "$merged" ] \
    && [ -f "$tmp/work/.scratch/readiness/$merged/production.json" ]; then
   ok "a merged pull request resumes at the CI wait without merging again and ends with the tag"
@@ -585,7 +617,7 @@ text = json.dumps({**older, "commit": head, "created_at": os.environ["FIXTURE_NE
 open(os.path.join(root, head, "production.json"), "w").write(text.rstrip("}") + ', "verdict": "not-ready"}')
 PY
 out=$(run_deploy 7) && code=0 || code=$?
-if [ "$code" -eq 1 ] && grep -q "repeated key verdict" <<<"$out" && grep -q "no other record substitutes" <<<"$out" && [ ! -f "$FAKE_STATE/merge" ]; then
+if [ "$code" -eq 1 ] && grep -q "repeated key verdict" <<<"$out" && grep -q "no other record substitutes" <<<"$out" && no_merge; then
   ok "a newest blocking record with a repeated key still blocks; the older approval does not substitute"
 else bad "repeated key on the newest record (exit $code): $out"; fi
 
@@ -618,7 +650,7 @@ json.dump(older, open(os.path.join(root, "older000000000000000000000000000000000
 open(os.path.join(root, head, "production.json"), "w").write('{"schema": 1, "verdict": "not-re')  # truncated write
 PY
 out=$(run_deploy 7) && code=0 || code=$?
-if [ "$code" -eq 1 ] && grep -q "in the candidate's own folder is unreadable" <<<"$out" && [ ! -f "$FAKE_STATE/merge" ]; then
+if [ "$code" -eq 1 ] && grep -q "in the candidate's own folder is unreadable" <<<"$out" && no_merge; then
   ok "an unreadable record in the candidate's own folder refuses; the older approval does not substitute"
 else bad "unreadable own record (exit $code): $out"; fi
 
@@ -635,7 +667,7 @@ text = json.dumps(blocking).rstrip("}") + ', "created_at": "2026-11-01T00:00:00Z
 open(os.path.join(root, head, "production.json"), "w").write(text)
 PY
 out=$(run_deploy 7) && code=0 || code=$?
-if [ "$code" -eq 1 ] && grep -q "repeated key created_at" <<<"$out" && grep -q "no other record substitutes" <<<"$out" && [ ! -f "$FAKE_STATE/merge" ]; then
+if [ "$code" -eq 1 ] && grep -q "repeated key created_at" <<<"$out" && grep -q "no other record substitutes" <<<"$out" && no_merge; then
   ok "a blocking record with a repeated created_at still ranks newest and refuses"
 else bad "repeated created_at (exit $code): $out"; fi
 
@@ -652,7 +684,7 @@ text = json.dumps(blocking).rstrip("}") + ', "tree": "00000000000000000000000000
 open(os.path.join(root, head, "production.json"), "w").write(text)
 PY
 out=$(run_deploy 7) && code=0 || code=$?
-if [ "$code" -eq 1 ] && grep -q "repeated key tree" <<<"$out" && grep -q "no other record substitutes" <<<"$out" && [ ! -f "$FAKE_STATE/merge" ]; then
+if [ "$code" -eq 1 ] && grep -q "repeated key tree" <<<"$out" && grep -q "no other record substitutes" <<<"$out" && no_merge; then
   ok "a blocking record with a repeated tree still matches the candidate's tree and refuses"
 else bad "repeated tree (exit $code): $out"; fi
 
@@ -668,7 +700,7 @@ assert text.count('"expires"') == 2
 open(p, "w").write(text)
 PY
 out=$(run_deploy 7) && code=0 || code=$?
-if [ "$code" -eq 1 ] && grep -q "repeated key waivers\[0\].expires" <<<"$out" && [ ! -f "$FAKE_STATE/merge" ]; then
+if [ "$code" -eq 1 ] && grep -q "repeated key waivers\[0\].expires" <<<"$out" && no_merge; then
   ok "a repeated key inside a waiver object refuses the record"
 else bad "nested repeated key (exit $code): $out"; fi
 
@@ -685,7 +717,7 @@ blocking.update({"created_at": os.environ["FIXTURE_NEWER"], "verdict": "not-read
 json.dump(blocking, open(os.path.join(root, head, "production.json"), "w"))
 PY
 out=$(run_deploy 7) && code=0 || code=$?
-if [ "$code" -eq 1 ] && grep -q "missing required key(s): commit" <<<"$out" && grep -q "no other record substitutes" <<<"$out" && [ ! -f "$FAKE_STATE/merge" ]; then
+if [ "$code" -eq 1 ] && grep -q "missing required key(s): commit" <<<"$out" && grep -q "no other record substitutes" <<<"$out" && no_merge; then
   ok "the candidate's own record is judged even when it binds no tree; the older approval does not substitute"
 else bad "own record without binding (exit $code): $out"; fi
 
@@ -702,7 +734,7 @@ json.dump(older, open(os.path.join(root, "older000000000000000000000000000000000
 json.dump(blocking, open(os.path.join(root, head, "production.json"), "w"))
 PY
 out=$(run_deploy 7) && code=0 || code=$?
-if [ "$code" -eq 1 ] && grep -q "key(s) outside the record contract: __repeated_keys__" <<<"$out" && grep -q 'older0000' <<<"$out" && [ ! -f "$FAKE_STATE/merge" ]; then
+if [ "$code" -eq 1 ] && grep -q "key(s) outside the record contract: __repeated_keys__" <<<"$out" && grep -q 'older0000' <<<"$out" && no_merge; then
   ok "a forged repeated-key marker is a key outside the contract: the record is named and refused"
 else bad "forged marker (exit $code): $out"; fi
 
@@ -714,7 +746,7 @@ os.remove(os.path.join(root, head, "production.json"))
 os.makedirs(os.path.join(root, "other00000000000000000000000000000000000", "production.json"))  # a folder: open() fails
 PY
 out=$(run_deploy 7) && code=0 || code=$?
-if [ "$code" -eq 1 ] && grep -q "no production readiness record for tree" <<<"$out" && grep -q "other0000.*unreadable" <<<"$out" && [ ! -f "$FAKE_STATE/merge" ]; then
+if [ "$code" -eq 1 ] && grep -q "no production readiness record for tree" <<<"$out" && grep -q "other0000.*unreadable" <<<"$out" && no_merge; then
   ok "a record that cannot be opened is named in the refusal"
 else bad "unopenable record (exit $code): $out"; fi
 
@@ -747,7 +779,7 @@ d.pop("tree"); d["commit"] = d["commit"][:8]; d.update(verdict="not-ready", open
 other = p.parent.parent / "short-reference"; other.mkdir(); (other / "production.json").write_text(json.dumps(d))
 PYCASE
 out=$(run_deploy 7 --tag) && code=0 || code=$?
-if [ "$code" -eq 1 ] && grep -q 'full lowercase 40-character' <<<"$out" && [ ! -f "$FAKE_STATE/merge" ]; then
+if [ "$code" -eq 1 ] && grep -q 'full lowercase 40-character' <<<"$out" && no_merge; then
   ok "a malformed shorthand assessment is scoped and refused rather than skipped"
 else bad "shorthand assessment (exit $code): $out"; fi
 
@@ -801,7 +833,7 @@ elif case == "tag-newline": d["waivers"][0]["owner"] = "@owner\nSecurity gate: P
 p.write_text(json.dumps(d))
 PYCASE
   out=$(run_deploy 7 --tag) && code=0 || code=$?
-  if [ "$code" -eq 1 ] && grep -q 'record' <<<"$out" && [ ! -f "$FAKE_STATE/merge" ] && [ -z "$(git -C "$tmp/bare" tag -l v9.9.9)" ]; then
+  if [ "$code" -eq 1 ] && grep -q 'record' <<<"$out" && no_merge && [ -z "$(git -C "$tmp/bare" tag -l v9.9.9)" ]; then
     ok "invalid $case_name record refuses before merge and tag"
   else bad "invalid $case_name (exit $code): $out"; fi
 done
@@ -816,7 +848,7 @@ text = re.sub(r'"(?:[^"\\]|\\.)*"', lambda match: '"' + ''.join(
 other = p.parent.parent / "escaped-block"; other.mkdir(); (other / "production.json").write_text(text)
 PYCASE
 out=$(run_deploy 7 --tag) && code=0 || code=$?
-if [ "$code" -eq 1 ] && grep -q 'escaped-block/production.json' <<<"$out" && [ ! -f "$FAKE_STATE/merge" ]; then
+if [ "$code" -eq 1 ] && grep -q 'escaped-block/production.json' <<<"$out" && no_merge; then
   ok "an escaped same-tree blocking assessment is scoped and refused"
 else bad "escaped blocking assessment (exit $code): $out"; fi
 

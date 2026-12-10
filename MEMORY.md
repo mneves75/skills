@@ -21,7 +21,8 @@ measure whether a *target* codebase is ready for agents.
   0001), selective catalogs in `mneves-production-readiness`, and one-pass acceptance self-checks.
   Deploy-script, `codex-lane`, `srs_db.py`, readiness carry-forward and unmeasured skill-text
   changes from the inherited draft were reverted after review: script latency is not the
-  bottleneck. Evidence: `docs/specs/deploy-performance/`.
+  bottleneck. `deploy.sh` now merges locally and publishes with a fast-forward-only push, closing
+  the pre-existing merge race the round-3 gate blocked on. Evidence: `docs/specs/deploy-performance/`.
 - **2.0.0 candidate**: semver-major catalog consolidation, explicit `/mneves-mode` workflow router,
   DeepSeek disablement, heavy-skill slimming, Hardening Protocol V3 integration, and
   `collections/pstack` upstream refresh (`pstack 0.15.46` + `/reframe` from `0.15.48`,

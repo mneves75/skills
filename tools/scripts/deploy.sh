@@ -12,10 +12,11 @@
 # 2. Checks VERSION against the top CHANGELOG entry and the README badge at that commit.
 # 3. Computes the tree the merge would produce (`git merge-tree --write-tree origin/main <head>`, Git 2.38+)
 #    and refuses unless it equals the gated tree: when main moved under the candidate, merge main into the
-#    branch and gate again. Then merges with `gh pr merge --merge --match-head-commit` and checks the merge
-#    commit's tree again; a main that moved in the seconds between the two checks is reported as a published
-#    ungated tree with the rollback command, and nothing further runs (GitHub offers no base pin to close
-#    that window; branch protection "require branches to be up to date" would).
+#    branch and gate again. Then writes the merge commit locally (`git commit-tree`: the gated tree, parents
+#    origin/main and the head) and publishes it with a plain `git push origin <merge>:refs/heads/main`. A plain
+#    push only fast-forwards and the remote updates the ref only if it still holds the value it advertised, so
+#    a main that moved after the check refuses the push and nothing is published. (`gh pr merge
+#    --match-head-commit` pins only the head, so it left that window open.) GitHub marks the PR merged.
 #    Every waiver in both records must be unexpired: an expired waiver restores its blocker, so the record
 #    no longer admits the tree. A record that states a validity window (`valid_until`, which readiness records
 #    carry) must still be inside it; a stale assessment is run again, not reused. A record is in scope when
@@ -95,8 +96,12 @@ if [ "$state" = MERGED ]; then
   # the merge commit's tree must be the gated one, and the tag must not exist yet (step 2).
   resume=1
   merge=$(gh pr view "$pr" --repo "$repo" --json mergeCommit --jq '.mergeCommit.oid')
-  [ -n "$merge" ] && [ "$merge" != null ] || fail "PR #$pr is MERGED but shows no merge commit"
   git fetch -q origin main || fail "cannot fetch origin/main"
+  if [ -z "$merge" ] || [ "$merge" = null ]; then
+    # A push merge may carry no mergeCommit: take the merge on main's first-parent line whose second parent is the head.
+    merge=$(git rev-list --first-parent --merges --parents origin/main | awk -v h="$head" '$3 == h { print $1; exit }')
+    [ -n "$merge" ] || fail "PR #$pr is MERGED but shows no merge commit, and no merge of $head is on origin/main"
+  fi
   git cat-file -e "$merge^{commit}" 2>/dev/null || fail "merge commit $merge is not in this repository after fetching main"
   git merge-base --is-ancestor "$merge" origin/main || fail "merge commit $merge is not on origin/main: nothing to resume"
   tree=$(git rev-parse "$merge^{tree}")
@@ -456,13 +461,15 @@ predicted=$(git merge-tree --write-tree origin/main "$head" 2>/dev/null) || fail
 predicted=${predicted%%$'\n'*}
 [ "$predicted" = "$tree" ] || fail "merging $head into origin/main ($base_tip) would produce tree $predicted, not the gated tree $tree: main moved under the candidate; merge main into the branch and run the gate again"
 say "merge tree: $predicted equals the gated tree (origin/main at $base_tip)"
-gh pr merge "$pr" --repo "$repo" --merge --match-head-commit "$head" || fail "merge of PR #$pr refused"
-merge=$(gh pr view "$pr" --repo "$repo" --json mergeCommit --jq '.mergeCommit.oid')
-[ -n "$merge" ] && [ "$merge" != null ] || fail "PR #$pr shows no merge commit after the merge"
-git fetch -q origin main
-git cat-file -e "$merge^{commit}" 2>/dev/null || fail "merge commit $merge not found after fetching main"
-merge_tree=$(git rev-parse "$merge^{tree}")
-[ "$merge_tree" = "$tree" ] || fail "PUBLISHED AN UNGATED TREE: merge $merge has tree $merge_tree, not the gated tree $tree (main moved in the window between the check at $base_tip and the merge). No record, no tag. A Pages run for $merge may already be queued (gh run list --workflow static.yml --commit $merge); roll back with: gh workflow run static.yml -f ref=$base_tip after it, then merge main into the branch and gate again"
+if git merge-base --is-ancestor "$head" "$base_tip"; then
+  fail "head $head is already on origin/main ($base_tip): run again once GitHub shows PR #$pr as MERGED to resume"
+fi
+title=$(pr_field title)
+merge=$(git commit-tree "$tree" -p "$base_tip" -p "$head" -m "Merge pull request #$pr from ${repo%%/*}/$head_ref" -m "$title") || fail "cannot write the merge commit"
+# Never add +, --force or a lease here: the fast-forward-only push is what pins main to $base_tip.
+git push -q origin "$merge:refs/heads/main" || fail "push of merge $merge to main refused: main moved since $base_tip or the push failed; nothing was published by this run. Run again (main moved: merge main into the branch and gate again)"
+git fetch -q origin main || fail "cannot fetch origin/main after pushing $merge"
+git merge-base --is-ancestor "$merge" origin/main || fail "merge $merge is not on origin/main after its push: check the remote before anything else runs"
 say "merged: $merge (tree equal to the gated tree)"
 fi
 

@@ -84,8 +84,8 @@ own gate. Close a release without a second one:
 2. After CI and Pages succeed and the served files match the gated tree, create an annotated
    `vX.Y.Z` tag on the merge commit (owner approval required). `tools/scripts/deploy.sh <pr>`
    does this sequence: it refuses without a production security-gate record and a readiness record
-   for the head's tree, merges with `--match-head-commit`, requires the merge tree to equal the gated
-   tree, waits for the CI and Pages runs, compares every served `site/` file with the tree, writes
+   for the head's tree, requires the merge tree to equal the gated tree, writes the merge commit
+   locally and publishes it with a plain fast-forward push to `main` (refused if `main` moved since the check), waits for the CI and Pages runs, compares every served `site/` file with the tree, writes
    the reuse records for the merge commit and prints (or with `--tag` creates and pushes) the tag;
    `--dry-run` prints the plan. Its guards are proved by `tools/scripts/deploy.test.sh`. Its message carries these
    lines: `Security gate:` (with the waived IDs), `Readiness gate:`, `Waivers:` (owner and
@@ -115,8 +115,9 @@ MERGED pull request resumes at the CI wait, with no second merge, and ends with 
 owner's skip, release by hand:
 
 1. Complete the security and readiness gates on the exact candidate tree.
-2. Merge with `[skip ci]` in the merge commit message and `--match-head-commit`, and check that the
-   merge commit's tree equals the gated tree. Without a CI run, Pages does not publish on its own.
+2. Write the merge commit locally with `[skip ci]` in its message (`git commit-tree <gated tree> -p
+   origin/main -p <head>`, after `git merge-tree` shows the same tree) and publish it with a plain
+   `git push origin <merge>:refs/heads/main` (no force), which fails if `main` moved. Without a CI run, Pages does not publish on its own.
 3. Before any Pages dispatch, run a fresh production-readiness binding run on the pushed merge
    commit's full id. The security verdict may be reused only because the tree is identical.
 4. After acceptance, a repository administrator sets the merge commit's full id as the

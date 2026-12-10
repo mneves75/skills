@@ -120,7 +120,7 @@ awaited staging proof, tables lose `role="region"` (it overrode table semantics)
 profiler and ADR claims say what is measured. These follow-ups have not had their own acceptance
 round.
 
-Open, needs the owner:
+Resolved after round 3 (owner: "decide what it is best"), option (b):
 - **High, pre-existing, `tools/scripts/deploy.sh` merge step (C9, confirmed):** `main` can
   move between the `git merge-tree` prediction and `gh pr merge`, which pins only the PR head.
   A concurrent push would then publish and make installable a combined tree nobody gated; the
@@ -128,7 +128,14 @@ Open, needs the owner:
   with the same window. Options: (a) branch protection "require branches to be up to date"
   (a GitHub setting, outside this repository); (b) merge locally and publish with a plain
   `git push origin <merge>:main`, which GitHub rejects unless `main` is still the checked
-  tip (a `deploy.sh` change for a later release); (c) the owner's named waiver.
+  tip; (c) the owner's named waiver. Chosen: (b), the only one inside this repository and
+  without a waiver. `deploy.sh` writes the merge with `git commit-tree` and pushes it
+  fast-forward only; the ruleset on `main` (deletion, non_fast_forward; no PR requirement)
+  admits that push. `deploy.test.sh` case 10b moves `main` right after `git merge-tree`:
+  78/78 pass on the new script; the old script (`DEPLOY_SH`, 831f565) fails only 10b, having
+  published the combined tree. The skip-CI manual flow in CONTRIBUTING uses the same push.
+
+Open:
 - **Medium, pre-existing, `deploy.sh` site enumeration:** a failed listing can leave zero
   files to compare and still allow tagging. Medium findings do not block.
 - C8 note: the 16 renewed readiness waivers' approval cites release 2.3.0. The owner's standing

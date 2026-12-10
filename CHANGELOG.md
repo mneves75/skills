@@ -19,6 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Site:** 44px link targets, `rem` body sizing, `scrollbar-gutter: stable`, `text-wrap: pretty`, `content-visibility: auto` below the fold, reduced-motion-gated cross-document view transitions, named, focusable scroll regions for code blocks, and focusable tables. CSP, fonts and contrast are unchanged.
 - Orchestrator Defaults re-verified against the vendor model lists on 2026-12-09 (Codex model cache, `agy models`, `opencode models`); no model id changed.
 
+### Security
+- **`tools/scripts/deploy.sh` merge race (High, pre-existing).** `gh pr merge --match-head-commit` pins only the PR head, so a push to `main` between the `git merge-tree` check and the merge could publish, and make installable, a tree nobody gated. The script now writes the merge commit locally (`git commit-tree` of the gated tree on the checked `origin/main` tip and the head) and publishes it with a plain fast-forward `git push origin <merge>:refs/heads/main`, which the remote refuses unless `main` is still that tip. A resume finds a push merge on `main` when GitHub reports no merge commit. `deploy.test.sh` moves `main` inside that window: the old script publishes the combined tree, the new one refuses with nothing published.
+
 ## [2.3.1] - 2026-12-07
 
 ### Changed
