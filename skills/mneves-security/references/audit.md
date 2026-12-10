@@ -22,11 +22,23 @@ resolve those decisions. Avoid collecting real user records to construct the dat
 
 ## 2. Database and resource access control
 
-For Supabase/Postgres, inspect migrations/schema, grants, RLS enablement and policies
-for SELECT/INSERT/UPDATE/DELETE, including USING and WITH CHECK, ownership/tenant
-mutation, role escalation and permissive policy combinations. Check exposed schemas,
-views/functions (including definer privileges and search paths), RPCs, storage buckets,
-object policies and signed URLs. Enabled RLS alone is not a sufficient control.
+For Supabase/Postgres, inspect migrations/schema, grants, RLS enablement (`ENABLE` and
+`FORCE ROW LEVEL SECURITY`) and policies for SELECT/INSERT/UPDATE/DELETE, including
+USING and WITH CHECK, ownership/tenant mutation, role escalation and permissive policy
+combinations. Verify that both the DDL/table-owner migrator `LOGIN` role and the
+application runtime `LOGIN` role are `NOSUPERUSER` and `NOBYPASSRLS`: the runtime role
+must not own tenant tables, must have no direct or transitive path to any table-owner
+role via privilege inheritance (`INHERIT` / `pg_has_role(..., 'USAGE')`) or a `SET`
+role-grant chain (`pg_has_role(..., 'SET')`), and must bind tenant context per
+transaction (`set_config(..., true)`). Flag any runtime pool that authenticates as the
+table owner (or as a login with a direct or transitive `INHERIT` or `SET` path to table
+ownership) and drops privileges in-session via `SET ROLE <nologin>`: `RESET ROLE`
+restores `session_user` whenever no connection-time role override is set, and `SET ROLE`
+can still assume `session_user` or any table-owner role along its `SET` grant chain —
+regaining DDL authority to alter/disable RLS or drop policies (and bypassing RLS directly
+whenever `FORCE ROW LEVEL SECURITY` is absent). Check exposed schemas, views/functions
+(including definer privileges and search paths), RPCs, storage buckets, object policies
+and signed URLs. Enabled RLS alone is not a sufficient control.
 
 Privileged/service-role clients bypass ordinary enforcement; trace server authorization
 before every privileged read/write. For other stores, inspect the equivalent resource

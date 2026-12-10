@@ -92,10 +92,14 @@ value the caller controls. Failure paths that retry forever, hold locks or drop 
 Operator spend (AI tokens, SMS, email, egress) a caller can drive without a cap.
 
 **Data isolation and lifecycle** (multi-tenant stores, caches, search, backups). Tenant keys
-missing from cache, search, vector or analytics keys; signed or shareable links that outlive
-the share; derived copies (thumbnails, exports, embeddings, logs) that keep data after deletion;
-restore and migration paths that re-enable deleted users or cross tenants; deletion that leaves
-backups, replicas or third-party copies without a recorded retention.
+missing from cache, search, vector or analytics keys; application DB pools connecting as the
+table owner (or a role inheriting table ownership) and dropping privileges in-session via
+`SET ROLE <nologin>`, where `RESET ROLE` falls back to `session_user` (absent a configured
+connection-time role), restoring table-owner DDL authority to alter/disable RLS or drop
+policies (and bypassing non-forced RLS directly); signed or shareable links that outlive
+the share; derived copies (thumbnails, exports, embeddings, logs) that keep data after
+deletion; restore and migration paths that re-enable deleted users or cross tenants;
+deletion that leaves backups, replicas or third-party copies without a recorded retention.
 
 **Desktop, mobile and local IPC** (native apps, deep links, helpers, daemons). Deep links and
 custom schemes that reach privileged actions without confirmation; webview bridges exposed to

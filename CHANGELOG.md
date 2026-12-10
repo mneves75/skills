@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.3.4] - 2026-12-10
+
+### Changed
+- **`mneves-security`** (`references/audit.md`, `references/attack-classes.md`, `references/launch-controls.md`): require PostgreSQL RLS isolation to use `ENABLE` + `FORCE ROW LEVEL SECURITY`, transaction-local tenant context (`set_config(..., true)`), and separate `NOSUPERUSER` `NOBYPASSRLS` table-owner/migrator and non-owner runtime `LOGIN` roles, flagging runtime pools that connect as the table owner and drop privileges in-session via `SET ROLE <nologin>` (without a connection-time role override, `RESET ROLE` falls back to `session_user` and restores table-owner DDL authority to alter/disable RLS or drop policies).
+- Readiness ledger folds the 2.3.3 binding run (cursor `e92170d`); Orchestrator Defaults remain verified on 2026-12-10 with no model id change.
+
 ## [2.3.3] - 2026-12-10
 
 ### Fixed
