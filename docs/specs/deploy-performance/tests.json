@@ -2,7 +2,7 @@
   "updated": "2026-12-09",
   "scope": "deploy-performance v2.4.0",
   "base_commit": "831f565ee39d4acd31e5a36957e93d8ca9e05767",
-  "status": "release candidate: round-5 findings fixed (Pages rollback limited to gated release tags, deploy.sh release binding, text); remaining part of PAGES-PUBLISH-BYPASS waived for 2.4.0 until 2026-12-24; round-6 acceptance result in the private gate record",
+  "status": "blocked_on_owner: round 6 security FAIL on fe004c6 (manual part of PAGES-PUBLISH-BYPASS open; automatic part waived for 2.4.0); readiness PASS; not merged, not tagged",
   "benchmarks": "struck: the inherited micro-benchmarks compared different inputs (358 vs 118 SHAs) or an exit-1 run",
   "checks": [
     {
@@ -98,9 +98,9 @@
     },
     {
       "name": "cross-model acceptance, round 6",
-      "command": "codex exec -s read-only -m gpt-6.2-sol (reasoning high), fresh context, on the head carrying this entry",
-      "result": "recorded privately",
-      "observed": "runs after this commit; the verdict is in the private gate record and folds into the next release",
+      "command": "codex exec -s read-only -m gpt-6.2-sol (reasoning high), fresh context, on fe004c6",
+      "result": "fail",
+      "observed": "security FAIL: waiver VALID for automatic publication; manual rollback trusts unsigned tag text (High, pre-existing); 1 Medium + 6 Low introduced; readiness PASS",
       "evidence_scope": "private gate evidence for this head"
     }
   ]

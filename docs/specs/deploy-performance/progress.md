@@ -166,6 +166,18 @@ and confirms the merge on GitHub's `main` through the API; the round's text find
 until 2026-12-24 (private record). Round 6 rules on these fixes; its verdict is in the private gate record
 and folds into the next release's notes.
 
+Round 6 (gpt-6.2-sol, fresh read-only session, on fe004c6): security FAIL, readiness PASS. The
+waiver is VALID for the automatic part of `PAGES-PUBLISH-BYPASS`; the manual part stays open (High,
+pre-existing): a rollback tag's verdict lines are text that any account with write access can create,
+and no protected release-tag namespace exists. Also open: one Medium (deploy.sh push destination
+binding) and Lows, listed in the private gate record. The builder's one fix round after round 5 is
+spent, so 2.4.0 is not merged and not tagged.
+
+Open, needs the owner (one decision): (a) a tag ruleset that lets only the owner create `v*` tags, so
+a gated tag's text is the owner's attestation, then a fresh acceptance; or (b) extend the 2.4.0 waiver
+to the manual rollback path (same residual as the automatic path: any write-access account); or
+(c) hold the release.
+
 ## Complexity evidence
 
 `cccc 1.8.0 --no-cache --min 0`, no config, over the 11 added or modified source files of
