@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise the real macOS tool sandbox, not a mocked Codex verdict."""
 
+import os
 import runpy
 import shutil
 import subprocess
@@ -83,6 +84,49 @@ class CodexSandboxTests(unittest.TestCase):
                 self.assertEqual(outside.read_text(), "owned outside\n")
                 self.assertEqual(runtime_file.read_text(), "synthetic runtime sentinel\n")
                 self.assertFalse((Path(scratch) / "created").exists())
+
+    @unittest.skipUnless(shutil.which("git"), "requires git")
+    def test_dotted_workspace_trust_override_blocks_project_config(self):
+        helper = runpy.run_path(str(HELPER), run_name="autoreview_under_test")
+        private_temp_root = Path(tempfile.gettempdir()).resolve()
+        with tempfile.TemporaryDirectory(
+            prefix="autoreview-trust-test.", dir=private_temp_root,
+        ) as private_temp:
+            root = Path(private_temp).resolve()
+            workspace = root / "workspace.dot"
+            workspace.mkdir()
+            codex_home = root / "codex-home"
+            codex_home.mkdir()
+            subprocess.run(["git", "init", "-q"], cwd=workspace, check=True)
+            (codex_home / "config.toml").write_text(
+                f'[projects.{helper["toml_string"](str(workspace))}]\ntrust_level = "trusted"\n'
+            )
+            (workspace / ".codex").mkdir()
+            (workspace / ".codex" / "config.toml").write_text("not valid toml ===\n")
+            env = {**os.environ, "CODEX_HOME": str(codex_home)}
+
+            trusted = subprocess.run(
+                [
+                    shutil.which("codex"), "sandbox", "--include-managed-config",
+                    "--permission-profile", "autoreview",
+                    "-c", 'permissions.autoreview.filesystem={":minimal"="read",":workspace_roots"="read"}',
+                    "-C", str(workspace), "--", "/usr/bin/true",
+                ],
+                env=env, capture_output=True, text=True, timeout=60,
+            )
+            self.assertNotEqual(trusted.returncode, 0)
+            self.assertIn("config.toml", trusted.stdout + trusted.stderr)
+
+            flags = helper["codex_config_isolation_flags"](workspace, root / "runtime")
+            isolated = subprocess.run(
+                [
+                    shutil.which("codex"), "sandbox", "--include-managed-config",
+                    "--permission-profile", "autoreview", *flags,
+                    "-C", str(workspace), "--", "/usr/bin/true",
+                ],
+                env=env, capture_output=True, text=True, timeout=60,
+            )
+            self.assertEqual(isolated.returncode, 0, isolated.stdout + isolated.stderr)
 
 
 if __name__ == "__main__":
