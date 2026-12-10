@@ -17,8 +17,8 @@
 #    push only fast-forwards (main still at the checked tip, or at a commit the merge already contains) and the
 #    remote updates the ref only if it still holds the value it advertised, so a main that moved after the
 #    check refuses the push and nothing is published. (`gh pr merge --match-head-commit` pins only the head,
-#    so it left that window open.) Before any write it refuses an origin that is not github.com/<repo> or has
-#    more than one push URL; right before the push it re-reads the PR (still OPEN, same head, base main);
+#    so it left that window open.) Before any write it refuses an origin that is not github.com/<repo> or lacks
+#    exactly one push URL; right before the push it re-reads the PR (still OPEN, same head, base main);
 #    after it, GitHub's API must show the merge on main. GitHub marks the PR merged.
 #    Every waiver in both records must be unexpired: an expired waiver restores its blocker, so the record
 #    no longer admits the tree. A record that states a validity window (`valid_until`, which readiness records

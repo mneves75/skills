@@ -22,9 +22,9 @@ messages fall into idle or model time. "Test runs" counts shell commands classif
 | htmlgate | 2,398 min (1,076 idle) | ≤1.7 min | 66.4 min (204) | – | 334.8 min (4 asks) | 3.7 min | 2,966k |
 
 Facts:
-- The deploy commands take 0.1 to 6 minutes per deploy. Script latency is not the bottleneck,
-  so faster scripts cannot noticeably shorten a deploy.
-- Tool time is a minority of the window. The profiler sums selected intervals: as model time, each
+- The deploy commands take 0.1 to 6 minutes per deploy, so faster deploy scripts alone save at
+  most those minutes.
+- The profiler sums selected intervals: as model time, each
   gap from a tool result or message to the next assistant message, up to 10 minutes (longer gaps
   count as idle), so short human waits fall into it too. It does not measure the residual wall time
   or isolate production approval waits; it records 116k to 2.97M output tokens per deploy and does
@@ -173,10 +173,19 @@ and no protected release-tag namespace exists. Also open: one Medium (deploy.sh 
 binding) and Lows, listed in the private gate record. The builder's one fix round after round 5 is
 spent, so 2.4.0 is not merged and not tagged.
 
-Open, needs the owner (one decision): (a) a tag ruleset that lets only the owner create `v*` tags, so
-a gated tag's text is the owner's attestation, then a fresh acceptance; or (b) extend the 2.4.0 waiver
-to the manual rollback path (same residual as the automatic path: any write-access account); or
-(c) hold the release.
+Owner decision (2026-12-10): asked to choose (a) a tag ruleset that lets only the owner create `v*`
+tags, (b) a waiver extension or (c) holding the release, with (a) recommended, the owner replied
+"decide what it is best; implement everything". The builder chose (a): repository tag ruleset 29170631
+(tags `refs/tags/v*`; creation, update and deletion; bypass for the owner's user only) is active. A
+throwaway tag push recorded the owner's bypass and was deleted. The 29 existing tags a rollback accepts
+each match their commit's `VERSION`, the first-parent `main` line and their recorded tree.
+
+Fixed after round 6: `deploy.sh` refuses an `origin` without exactly one push URL (each `pushurl`, else
+each `url`); the rollback's tag fetch fails closed, and the Pages fixture fetches from a real origin; a
+failed `site/` listing is tested (`deploy.test.sh` 84/84); the round-6 text claims are cut. Each new
+guard was removed from a copy of the current script or workflow, and exactly its case failed. Not fixed:
+URL rewriting before the push is still not detected (Medium); the API check after the push stops the
+CI wait and the tag. Round 7 rules on these changes.
 
 ## Complexity evidence
 

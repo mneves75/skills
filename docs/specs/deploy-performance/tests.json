@@ -1,8 +1,8 @@
 {
-  "updated": "2026-12-09",
+  "updated": "2026-12-10",
   "scope": "deploy-performance v2.4.0",
   "base_commit": "831f565ee39d4acd31e5a36957e93d8ca9e05767",
-  "status": "blocked_on_owner: round 6 security FAIL on fe004c6 (manual part of PAGES-PUBLISH-BYPASS open; automatic part waived for 2.4.0); readiness PASS; not merged, not tagged",
+  "status": "round 7 acceptance pending: owner chose the v* tag ruleset by delegation; round-6 findings fixed or planned",
   "benchmarks": "struck: the inherited micro-benchmarks compared different inputs (358 vs 118 SHAs) or an exit-1 run",
   "checks": [
     {
@@ -102,6 +102,12 @@
       "result": "fail",
       "observed": "security FAIL: waiver VALID for automatic publication; manual rollback trusts unsigned tag text (High, pre-existing); 1 Medium + 6 Low introduced; readiness PASS",
       "evidence_scope": "private gate evidence for this head"
+    },
+    {
+      "name": "round-6 fixes",
+      "command": "bash tools/scripts/deploy.test.sh; python3 tools/scripts/check-pages.test.py; per-guard controls (DEPLOY_SH copies and a workflow copy)",
+      "result": "pass",
+      "observed": "deploy.test.sh 84/84 (adds two origin URLs, failed site listing); check-pages.test.py OK with a real origin and a failed-fetch case; each removed guard fails exactly its own case"
     }
   ]
 }

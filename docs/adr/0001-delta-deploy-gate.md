@@ -7,7 +7,7 @@ Status: accepted (2.4.0, 2026-12-09)
 The deploy gate audited the whole first-party source, all twelve areas and every launch
 control, before every dev, staging and production deploy. Profiling real deploy sessions
 (`docs/specs/deploy-performance/progress.md`) showed that the deploy commands themselves take
-minutes; the rest of a release window is model time, repeated checks and gate retries. The
+minutes of windows that run for hours. The
 profiler does not measure audit time separately; the case for this decision is that a full audit
 re-reads source a recent accepted audit already covered.
 

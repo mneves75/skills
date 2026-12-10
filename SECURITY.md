@@ -56,7 +56,8 @@ not a guarantee that every provider or platform has been exercised.
 
 - One maintainer administers the repository. Every other account with write access is
   checked in the quarterly access review below, and removed when it is no longer needed.
-- A ruleset on `main` blocks force-pushes and branch deletion. GitHub secret scanning,
+- A ruleset on `main` blocks force-pushes and branch deletion. A tag ruleset lets only the
+  owner create, move or delete `v*` release tags, which a Pages rollback requires. GitHub secret scanning,
   Dependabot alerts and private vulnerability reporting are enabled.
 - CI runs with `contents: read`. Only the Pages workflow gets `pages: write` and
   `id-token: write`, its `github-pages` environment deploys from `main` only, and every

@@ -113,7 +113,8 @@ Order: bind readiness → deploy pushed commit → prove live → tag. A tag nam
    code or Worker versions does not revert D1/KV/R2/Durable Object state or destructive schema
    migrations. If the owner already answered the early packet (`SKILL.md`, **Ask early**), compare
    this record and the staging evidence with the packet as sent; any difference other than the
-   passed staging proof the packet awaited voids the conditional OK, and the full packet goes again.
+   passed staging proof and the passing production readiness record the packet named as still to come
+   voids the conditional OK, and the full packet goes again.
 
 ## Phase 5 — Production (`vX.Y.Z`) & staging teardown
 

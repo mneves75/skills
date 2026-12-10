@@ -118,7 +118,7 @@ owner's skip, release by hand:
 1. Complete the security and readiness gates on the exact candidate tree.
 2. Write the merge commit locally with `[skip ci]` in its message (`git commit-tree <gated tree> -p
    origin/main -p <head>`, after `git merge-tree` shows the same tree) and publish it with a plain
-   `git push origin <merge>:refs/heads/main` (no force), which fails if `main` moved. Without a CI run, Pages does not publish on its own.
+   `git push origin <merge>:refs/heads/main` (no force), which the remote accepts only as a fast-forward. Without a CI run, Pages does not publish on its own.
 3. Before any Pages dispatch, run a fresh production-readiness binding run on the pushed merge
    commit's full id. The security verdict may be reused only because the tree is identical.
 4. After acceptance, a repository administrator sets the merge commit's full id as the
