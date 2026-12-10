@@ -14,11 +14,8 @@ measure whether a *target* codebase is ready for agents.
 
 ## Where things stand
 
-- **2.3.2 candidate**: drops the closed tstack record from `AGENTS.md` Run notes, corrects the README
-  badge (left at 2.3.0 through 2.3.1), re-verifies the Defaults ids on 2026-12-10 and folds the
-  2.3.0 binding into the ledger (cursor `5c30406`). 2.3.1 (merge `831f565`, PR #91) shipped with no
-  local binding record; the 2.3.2 delta audit from `5c30406` covers it. Binding results live in
-  the private gate records and the `v2.3.2` tag message.
+- **2.3.3 candidate**: encodes the Codex `projects` trust override in `autoreview`'s `codex_config_isolation_flags` as an inline TOML table (`projects={"<repo>"={trust_level="untrusted"}}`) so `codex-cli 0.175.0` accepts dotted repository and temp paths, adds unit and real-sandbox regression controls, and folds the `2.3.2` binding into the ledger (cursor `519711c`). Binding results live in the private gate records and the `v2.3.3` tag message.
+- **2.3.2** (2026-12-10 UTC closeout): merged as `519711c` (PR #95, audit `a4c30ff`, identical tree `f16da9a`, tagged `v2.3.2`); CI run `48497306648` and Pages run `48498956890` green, 7 served files byte-verified. Dropped the closed tstack record from `AGENTS.md` Run notes, aligned the README badge with `VERSION`, re-verified Defaults ids on 2026-12-10, and folded the `2.3.0` binding (`5c30406`) into the ledger; `2.3.1` (`831f565`) shipped without a local binding record and was covered by the `2.3.2` delta audit. Ledger bookkeeping is folded into `2.3.3` (cursor `519711c`).
 - **2.0.0 candidate**: semver-major catalog consolidation, explicit `/mneves-mode` workflow router,
   DeepSeek disablement, heavy-skill slimming, Hardening Protocol V3 integration, and
   `collections/pstack` upstream refresh (`pstack 0.15.46` + `/reframe` from `0.15.48`,

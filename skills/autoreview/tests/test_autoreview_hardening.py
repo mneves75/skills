@@ -5753,6 +5753,21 @@ else:
                 expected.update({f"{path}{{,/**}}": "deny" for path in self.helper["CODEX_MACOS_SCRATCH_ROOTS"]})
             self.assertEqual(parsed["permissions"]["autoreview"]["filesystem"], expected)
 
+    def test_codex_isolation_projects_override_uses_inline_table_for_dotted_paths(self) -> None:
+        with tempfile.TemporaryDirectory() as tempdir:
+            root = Path(tempdir)
+            repo = root / "repo.with.dots"
+            repo.mkdir()
+            runtime = root / "runtime"
+            flags = self.helper["codex_config_isolation_flags"](repo, runtime)
+            overrides = flags[1::2]
+            projects_flags = [item for item in overrides if item.startswith("projects")]
+            self.assertEqual(len(projects_flags), 1)
+            key, _, _ = projects_flags[0].partition("=")
+            self.assertEqual(key, "projects")
+            parsed = tomllib.loads("\n".join(overrides))
+            self.assertEqual(parsed["projects"], {str(repo.resolve()): {"trust_level": "untrusted"}})
+
     def test_safe_engine_env_excludes_repo_local_path_entries(self) -> None:
         old_path = os.environ.get("PATH", "")
         with tempfile.TemporaryDirectory() as tempdir:

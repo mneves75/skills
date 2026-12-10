@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.3.3] - 2026-12-10
+
+### Fixed
+- **`autoreview`** (`skills/autoreview/scripts/autoreview`): encode the Codex `projects` trust override as an inline TOML table (`projects={"<repo>"={trust_level="untrusted"}}`) instead of a dotted quoted key (`projects."<repo>".trust_level="untrusted"`), fixing `codex-cli 0.175.0` rejection of repository and temporary paths containing `.`. Add unit and real-sandbox controls proving a malformed `.codex/config.toml` under a trusted dotted path is blocked.
+
+### Changed
+- Readiness ledger folds the 2.3.2 binding run (cursor `519711c`); Orchestrator Defaults remain verified on 2026-12-10 with no model id change.
+
 ## [2.3.2] - 2026-12-10
 
 ### Changed
