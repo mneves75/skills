@@ -1,0 +1,6 @@
+interface:
+  display_name: "Ship Deploy"
+  short_description: "Deploy and prove a pushed commit live on staging or production"
+  default_prompt: "Use $mneves-ship-deploy to ship-staging or ship-prod for this repository, proving the deployed commit live before tagging."
+policy:
+  allow_implicit_invocation: false

@@ -1,5 +1,5 @@
 # Deploy site/ (landing page, HOWTO, sample report) to GitHub Pages, only after CI passes on
-# the same main commit. Roll back: gh workflow run static.yml -f ref=<earlier tag or commit>
+# the same main commit. Roll back: gh workflow run static.yml -f ref=<earlier gated release tag>
 # An owner's CI waiver for the exact main tip: CONTRIBUTING.md, "Skipping GitHub CI for a release".
 #
 # SPDX-License-Identifier: Apache-2.0
@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       ref:
-        description: Tag or commit whose site/ to publish (default main)
+        description: main (default), or a release tag vX.Y.Z whose message records both gates for its tree (rollback)
         required: false
       ci_waiver_sha:
         description: Owner CI waiver only - full commit id of the main tip, approved in the github-pages environment
@@ -56,6 +56,7 @@ jobs:
       - name: Publish only the main tip, or a commit on main when dispatched
         env:
           EVENT: ${{ github.event_name }}
+          REF: ${{ inputs.ref }}
           GH_TOKEN: ${{ github.token }}
           CI_WAIVER_SHA: ${{ inputs.ci_waiver_sha }}
           CI_WAIVER_REASON: ${{ inputs.ci_waiver_reason }}
@@ -78,6 +79,24 @@ jobs:
             echo "CI WAIVED, not passed, for $CI_WAIVER_SHA: $CI_WAIVER_REASON"
           elif [ "$EVENT" = workflow_dispatch ]; then
             git merge-base --is-ancestor HEAD origin/main
+            # Behind the main tip, publish only a release tag whose message records a PASS or WAIVED
+            # security gate, a ready readiness gate and this exact tree (tools/scripts/deploy.sh writes
+            # those lines), so an ungated main ancestor never goes live again.
+            if [ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ]; then
+              norollback() { echo "Refusing the rollback: $1" >&2; exit 1; }
+              [[ "$REF" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || norollback "ref must be a release tag vX.Y.Z, not '$REF'"
+              # actions/checkout can leave a lightweight copy of the tag; the annotated object comes from origin.
+              git fetch -q --force origin "+refs/tags/$REF:refs/tags/$REF" || norollback "cannot fetch $REF from origin"
+              [ "$(git cat-file -t "refs/tags/$REF" 2>/dev/null)" = tag ] || norollback "$REF is not an annotated tag"
+              [ "$(git rev-parse --verify "refs/tags/$REF^{commit}")" = "$(git rev-parse HEAD)" ] \
+                || norollback "$REF does not name the checked-out commit"
+              notes=$(git tag -l --format='%(contents)' "$REF")
+              grep -Eq '^Security gate: (PASS|WAIVED)( \(.*\))?$' <<<"$notes" \
+                || norollback "$REF records no passing security gate verdict"
+              grep -Eq '^Readiness gate: ready( \(.*\))?$' <<<"$notes" || norollback "$REF records no ready readiness gate"
+              grep -Fxq "Gated tree: $(git rev-parse 'HEAD^{tree}')" <<<"$notes" \
+                || norollback "$REF does not record this commit's tree as gated"
+            fi
             conclusion=$(gh run list --workflow ci.yml --commit "$(git rev-parse HEAD)" \
               --branch main --event push --limit 1 --json conclusion --jq '.[0].conclusion')
             test "$conclusion" = success \

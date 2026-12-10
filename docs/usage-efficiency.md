@@ -40,7 +40,9 @@ See [OpenAI's migration guide](https://developers.openai.com/api/docs/guides/lat
 | mneves-expert-review | Combine challenge perspectives in one pass; compare distinct options without open-ended generation |
 | mneves-fable-orchestrator | Use ordinary or bounded workers by scope, reserve specialists for justified difficulty, and resume multi-round lanes |
 | mneves-handoff | Carry compact checked context, acceptance, authority and blockers; disclose the discussion template conditionally |
-| mneves-security | Separate audit/fix/delivery authority; keep current standards in a source reference and retain evidence without claiming untested provider controls |
+| mneves-production-readiness | Load only the control catalogs the delta triggers; check record identity, row notes and waiver labels in one pass before acceptance |
+| mneves-security | Separate audit/fix/delivery authority; run the fail-closed Delta Deploy Gate from a full-audit base under 90 days old instead of re-auditing unchanged source; retain evidence without claiming untested provider controls |
+| mneves-ship-deploy | Freeze the candidate once after version and docs, run each full check once per tree, and send the production packet as soon as the candidate is frozen |
 | mneves-teach-back-srs | Load only teach-back, review, stats or export; resolve the helper once from its installed location |
 | mneves-verify | Choose behavior probes from the frozen criteria; preserve independence and high-risk model requirements |
 

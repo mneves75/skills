@@ -35,13 +35,16 @@ evidence for the controls that apply is.
 
 ## References
 
-Read each at the stage that needs it. They are the complete procedure.
+Read [Gates, profile and freshness](references/gates.md) and [Ledger, record, evidence and plan](references/ledger.md)
+first to derive the profile and compute the delta. Then load **only** the control catalog(s) whose
+domains are triggered by the delta, baseline reset, or expired evidence (never load all five
+catalogs unconditionally):
 
 - [Gates, profile and freshness](references/gates.md): before scoping. Profile flags, tiers,
   lifecycle, delta, staging and production rules, independent check, waivers, expiry.
 - [Ledger, record, evidence and plan](references/ledger.md): before recording results or writing
   the record or plan.
-- Control catalogs, read for the domains in scope:
+- Control catalogs, read selectively for the domains in scope:
   [data model, recovery, correctness](references/controls-data.md) ·
   [delivery, integrations, email, cost, operations](references/controls-platform.md) ·
   [testing, billing, API, AI, experience](references/controls-product.md) ·
@@ -94,8 +97,9 @@ stored) makes the affected rows BLOCKED with "needs determination" and names who
 
 Run a baseline when `gates.md` requires one; otherwise compute the delta from the target's
 cursor to the candidate, add the always-on set and every expired item, and list the controls in
-scope. An unclassified path, a diverged history, a profile change or a catalog change widens the
-scope as `gates.md` describes.
+scope. Skip a separate provisional pass when the release freezes the candidate immediately. An
+unclassified path, a diverged
+history, a profile change or a catalog change widens the scope as `gates.md` describes.
 
 ### 4. Assess
 
@@ -112,9 +116,13 @@ scope carry forward only while their evidence is valid.
 
 ### 5. Check independently (production gate)
 
-Before a production record, have a fresh verifier confirm the evidence for every blocker row
-that became PASS or NOT APPLICABLE since the last production record and every applicability
-change; at launch, every blocker row (`gates.md`). Fold its findings back before the verdict.
+Before a production record, have a fresh distinct-model verifier confirm the evidence for every
+`blocker` and active `contract` row that became PASS or NOT APPLICABLE since the last production
+record and every applicability change; at launch, every blocker row (`gates.md`). This may share
+one fresh distinct-model verifier session with `mneves-security` for the same commit provided each
+gate receives its own separate verdict. Before sending, check that each carried row's note follows
+from `git diff <previous audit>..<candidate>` and that waiver reasons name the current release, and
+ask the verifier to list every misdescription in one pass. Fold its findings back before the verdict.
 
 ### 6. Decide and record
 

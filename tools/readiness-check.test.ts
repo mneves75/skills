@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { chmod, mkdir, mkdtemp, rm } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { scoreToLevel } from "./lib/scoring.js";
@@ -151,11 +151,21 @@ for (const [language, files] of [
 		const directory = await mkdtemp(join(tmpdir(), "readiness-stubs-"));
 		try {
 			for (const [file, content] of Object.entries(files)) await Bun.write(join(directory, file), content);
+			// No runner for the language: a PATH with a directory holding only Bun plus the base system
+			// tools, so a host toolchain next to Bun (Homebrew's bin) cannot run or time out the case.
+			const binDirectory = join(directory, ".bun-only");
+			const path = `${binDirectory}:/usr/bin:/bin`;
+			await mkdir(binDirectory);
+			await symlink(process.execPath, join(binDirectory, "bun"));
+			// The premise must hold on this host, or the case would prove nothing.
+			for (const runner of language === "rust" ? ["cargo"] : ["mvn", "gradle"]) {
+				expect(Bun.which(runner, { PATH: path })).toBeNull();
+			}
 			const run = async (format: string) => {
 				const checker = Bun.spawn([
 					process.execPath, new URL("./readiness-check.ts", import.meta.url).pathname,
 					`--language=${language}`, "--skip-tests", "--skip-build", `--format=${format}`,
-				], { cwd: directory, stdout: "pipe", stderr: "ignore" });
+				], { cwd: directory, stdout: "pipe", stderr: "ignore", env: { ...process.env, PATH: path } });
 				const stdout = await new Response(checker.stdout).text();
 				expect(await checker.exited).toBe(0);
 				return stdout;

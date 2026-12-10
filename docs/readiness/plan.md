@@ -121,10 +121,11 @@ underlying gaps and distinguishes advisory work from effective blockers.
 - Failure it prevents: a bad publication with no tested way back.
 - Change, **not authorized until the owner approves this exact action and target**, because it
   changes the public site twice:
-  1. After the release is live, roll back: `gh workflow run static.yml --repo mneves75/skills -f ref=v1.40.0`,
+  1. After the release is live, roll back: `gh workflow run static.yml --repo mneves75/skills -f ref=v2.2.2` (from 2.4.0 a rollback
+     needs a tag whose message records both gates and its tree; v2.2.2 does),
      and watch it with `gh run watch <run-id> --repo mneves75/skills --exit-status`.
   2. Compare each served file under `https://mneves75.github.io/skills/` with
-     `git show v1.40.0:site/<path>`, allowing for CDN caching.
+     `git show v2.2.2:site/<path>`, allowing for CDN caching.
   3. Roll forward: `gh workflow run static.yml --repo mneves75/skills -f ref=main`, then compare
      the served files with the released tag's `site/` the same way.
   4. Record both runs and comparisons in the release evidence.

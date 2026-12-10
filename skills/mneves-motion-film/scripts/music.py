@@ -172,6 +172,21 @@ def main() -> int:
 
     music = Track(seconds)
     kick_s, hat_s, hat_open = kick(), hat(rng, 90), hat(rng, 30)
+    bass_cache: dict[tuple[float, float], list[float]] = {}
+    pluck_cache: dict[tuple[float, float], list[float]] = {}
+
+    def cached_bass(note: float, dur: float) -> list[float]:
+        key = (note, dur)
+        if key not in bass_cache:
+            bass_cache[key] = bass(note, dur)
+        return bass_cache[key]
+
+    def cached_pluck(note: float, dur: float) -> list[float]:
+        key = (note, dur)
+        if key not in pluck_cache:
+            pluck_cache[key] = pluck(note, dur)
+        return pluck_cache[key]
+
     for section in timing["music"]["sections"]:
         voices = set(section["voices"])
         if "pad" in voices:
@@ -190,13 +205,13 @@ def main() -> int:
             if "hat" in voices:
                 music.add(t + beat / 2, hat_open if b % 4 == 3 else hat_s, 0.22, pan=0.25)
             if "bass" in voices:
-                music.add(t, bass(root - 12, beat * 0.45), 0.42)
-                music.add(t + beat / 2, bass(root - 12, beat * 0.4), 0.30)
+                music.add(t, cached_bass(root - 12, beat * 0.45), 0.42)
+                music.add(t + beat / 2, cached_bass(root - 12, beat * 0.4), 0.30)
             if "arp" in voices:
                 tones = [chord[1], chord[2], chord[1] + 12, chord[2]]
                 for j in range(2):
                     k = (b % 4) * 2 + j
-                    music.add(t + j * beat / 2, pluck(tones[k % 4] + 12, 0.35), 0.13, pan=-0.3 + 0.6 * (k % 2))
+                    music.add(t + j * beat / 2, cached_pluck(tones[k % 4] + 12, 0.35), 0.13, pan=-0.3 + 0.6 * (k % 2))
     final = timing["music"].get("final")
     if final:
         start = final["beat"] * beat

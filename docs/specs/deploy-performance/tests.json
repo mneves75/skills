@@ -1,0 +1,133 @@
+{
+  "updated": "2026-12-10",
+  "scope": "deploy-performance v2.4.0",
+  "base_commit": "831f565ee39d4acd31e5a36957e93d8ca9e05767",
+  "status": "blocked_on_owner: round 8 security FAIL on 663882e (PAGES-TIP-DISPATCH High, pre-existing); readiness PASS; not merged, not tagged",
+  "benchmarks": "struck: the inherited micro-benchmarks compared different inputs (358 vs 118 SHAs) or an exit-1 run",
+  "checks": [
+    {
+      "name": "session profile",
+      "command": "python3 docs/specs/deploy-performance/tools/profile-session.py <transcript>",
+      "result": "pass",
+      "observed": "5 deploy windows: deploy CLI 0.1-5.8 min, tests 10-204 runs, owner waits up to 334.8 min, 116k-2.97M output tokens",
+      "evidence_scope": "private transcripts, metadata only"
+    },
+    {
+      "name": "full gate suite, pre-review tree",
+      "command": "scratchpad gates.sh (every AGENTS.md command)",
+      "result": "pass_with_preexisting",
+      "observed": "37 PASS; tools-test FAIL before the hermetic PATH fix; autoreview 2/360 FAIL, identical on base 831f565 (local codex rejects projects.* key)",
+      "evidence_scope": "tree a4b4078/ae197a7"
+    },
+    {
+      "name": "tools bun test after hermetic fix",
+      "command": "cd tools && bun test",
+      "result": "pass",
+      "observed": "107/107 in 16-18 s (was 106/107, 76 s)"
+    },
+    {
+      "name": "independent review, round 1",
+      "command": "reviewer agent (Opus, fresh context) on 831f565..ae197a7",
+      "result": "fail_then_fixed",
+      "observed": "1 blocker, 6 should-fix, 4 nits; fixed in round 1 (scripts later reverted in round 2)",
+      "evidence_scope": "same-model reviewer; cross-model acceptance runs at the security gate"
+    },
+    {
+      "name": "motion-film suite x5 after recorder fix",
+      "command": "python3 skills/mneves-motion-film/tests/test_pipeline.py",
+      "result": "pass",
+      "observed": "0 failures in 5 runs (was 2 of 4)"
+    },
+    {
+      "name": "release guards under /bin/bash 3.2",
+      "command": "/bin/bash skills/mneves-ship-deploy/assets/release-guards.test.sh",
+      "result": "pass",
+      "observed": "release guard tests passed, exit 0"
+    },
+    {
+      "name": "cross-model acceptance, round 2",
+      "command": "codex exec -s read-only -m gpt-6.2-sol (reasoning high), fresh context, on 2ffe9c9",
+      "result": "fail_then_fixed",
+      "observed": "security FAIL (C2 full audit needed for script changes; 2 introduced High, 1 pre-existing High, 10 Medium, 2 Low), readiness PASS; scripts and unmeasured texts reverted, closed rules for Ask early and once-per-tree",
+      "evidence_scope": "private gate evidence for 2ffe9c9"
+    },
+    {
+      "name": "full gate suite after round-2 fixes",
+      "command": "scratchpad gates.sh gates-4 (every AGENTS.md command except autoreview and pr-wait, whose skills are unchanged from 831f565)",
+      "result": "pass",
+      "observed": "37/37 PASS; release guards under /bin/bash 3.2 also pass"
+    },
+    {
+      "name": "cross-model acceptance, round 3",
+      "command": "codex exec -s read-only -m gpt-6.2-sol (reasoning high), fresh context, on 48f322a",
+      "result": "fail",
+      "observed": "security FAIL: pre-existing High deploy.sh merge race confirmed (C9) plus text findings (fixed after the round, not re-accepted); readiness PASS; C2 delta eligibility PASS",
+      "evidence_scope": "private gate evidence for 48f322a"
+    },
+    {
+      "name": "deploy.sh merge race regression",
+      "command": "bash tools/scripts/deploy.test.sh; DEPLOY_SH=<831f565 deploy.sh> bash tools/scripts/deploy.test.sh",
+      "result": "pass",
+      "observed": "new script 78/78 (also under /bin/bash 3.2); old script 77/78, failing only case 10b (main moved after merge-tree: old publishes the combined tree, new refuses the push)"
+    },
+    {
+      "name": "cross-model acceptance, round 4",
+      "command": "codex exec -s read-only -m gpt-6.2-sol (reasoning high), fresh context, on 5037d7f",
+      "result": "fail",
+      "observed": "security FAIL: merge race and site listing resolved; one pre-existing High (PAGES-PUBLISH-BYPASS); 4 Medium + 5 Low introduced (fixed after the round); readiness PASS",
+      "evidence_scope": "private gate evidence for 5037d7f"
+    },
+    {
+      "name": "gates after round-4 fixes",
+      "command": "scratchpad gates.sh (full on 5037d7f: 38/39, autoreview 2/360 pre-existing codex sandbox failures; affected subset after the fixes: 17/17); bash tools/scripts/deploy.test.sh",
+      "result": "pass",
+      "observed": "deploy.test.sh 78/78; tools typecheck, lint and test pass. On 87a9056 the tools suite later failed 4 timing cases (150 ms budgets in lib/checks/shared.test.ts, unchanged since 831f565) while the host load average was about 198 on 18 cores"
+    },
+    {
+      "name": "cross-model acceptance, round 5",
+      "command": "codex exec -s read-only -m gpt-6.2-sol (reasoning high), fresh context, on 87a9056",
+      "result": "fail",
+      "observed": "security FAIL: waiver valid for automatic publication only, manual rollback path open; 1 Medium + 8 Low introduced, 1 Low pre-existing (all fixed after the round); readiness PASS",
+      "evidence_scope": "private gate evidence for this head"
+    },
+    {
+      "name": "round-5 fixes",
+      "command": "bash tools/scripts/deploy.test.sh; python3 tools/scripts/check-pages.test.py",
+      "result": "pass",
+      "observed": "deploy.test.sh 82/82 (adds retargeted PR, two push URLs, push not on GitHub main, empty site listing); check-pages.test.py OK with 11 rollback cases"
+    },
+    {
+      "name": "cross-model acceptance, round 6",
+      "command": "codex exec -s read-only -m gpt-6.2-sol (reasoning high), fresh context, on fe004c6",
+      "result": "fail",
+      "observed": "security FAIL: waiver VALID for automatic publication; manual rollback trusts unsigned tag text (High, pre-existing); 1 Medium + 6 Low introduced; readiness PASS",
+      "evidence_scope": "private gate evidence for this head"
+    },
+    {
+      "name": "round-6 fixes",
+      "command": "bash tools/scripts/deploy.test.sh; python3 tools/scripts/check-pages.test.py; per-guard controls (DEPLOY_SH copies and a workflow copy)",
+      "result": "pass",
+      "observed": "deploy.test.sh 84/84 (adds two origin URLs, failed site listing); check-pages.test.py OK with a real origin and a failed-fetch case; each removed guard fails exactly its own case"
+    },
+    {
+      "name": "cross-model acceptance, round 7",
+      "command": "codex exec -s read-only -m gpt-6.2-sol (reasoning high), fresh context, on a0381c4",
+      "result": "fail",
+      "observed": "security FAIL: no Critical/High open; PAGES-PUBLISH-BYPASS waiver VALID as scoped; 2 Medium + 6 Low; readiness PASS",
+      "evidence_scope": "private gate evidence for this head"
+    },
+    {
+      "name": "cross-model acceptance, round 8",
+      "command": "codex exec -s read-only -m gpt-6.2-sol (reasoning high), fresh context, on 663882e",
+      "result": "fail",
+      "observed": "security FAIL: PAGES-TIP-DISPATCH High (pre-existing); 2 Medium + 7 Low; PAGES-PUBLISH-BYPASS waiver VALID as scoped; readiness PASS",
+      "evidence_scope": "private gate evidence for this head"
+    },
+    {
+      "name": "gate suite on 663882e",
+      "command": "private gates.sh (39 gates incl. deploy.test.sh, check-pages, tools, autoreview)",
+      "result": "pass",
+      "observed": "38/39 PASS; autoreview 2/360 failures identical on base 831f565"
+    }
+  ]
+}

@@ -16,7 +16,7 @@ marked="$root/tools/node_modules/.bin/marked"
 
 # Relative links point at repo files; on Pages they must go to GitHub.
 body=$(sed -E 's#href="([^"#/][^":]*)"#href="https://github.com/mneves75/skills/blob/main/\1"#g' "$rendered" \
-  | sed -e 's/<pre>/<pre tabindex="0">/g' -e 's/<table>/<table tabindex="0">/g' \
+  | sed -e 's/<pre>/<pre tabindex="0" role="region" aria-label="Code example">/g' -e 's/<table>/<table tabindex="0">/g' \
   | perl -pe 's{<h2>([^<]+)</h2>}{my $t=$1; (my $id=lc $t) =~ s/[^a-z0-9]+/-/g; $id =~ s/^-|-$//g; "<h2 id=\"$id\">$t</h2>"}e')
 
 # marked does not sanitize: raw HTML in HOWTO.md would land on the Pages origin
@@ -50,11 +50,11 @@ cat > "$root/site/howto.html" <<HTML
 :root{color-scheme:light dark;--paper:#fff;--ink:#132236;--muted:#43556c;--rule:#d5dce5;--accent:#164bd6;--soft:#f0f5ff;--lime:#def59b;--on-lime:#203615;--code:#edf1f7;--focus:#164bd6;--display:Bricolage,Arial,sans-serif;--body:Bricolage,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 @media(prefers-color-scheme:dark){:root{--paper:#111b2b;--ink:#f1f5fc;--muted:#b6c4d8;--rule:#36465d;--accent:#abc4ff;--soft:#1b2d49;--code:#21324a;--focus:#d8ee9c}}
 *{box-sizing:border-box}
-html{scroll-padding-top:1.5rem}
-body{margin:0;background:var(--paper);color:var(--ink);font:400 17px/1.6 var(--body);-webkit-font-smoothing:antialiased}
+html{scroll-padding-top:1.5rem;scrollbar-gutter:stable}
+body{margin:0;background:var(--paper);color:var(--ink);font:400 1.0625rem/1.6 var(--body);-webkit-font-smoothing:antialiased}
 ::selection{background:var(--lime);color:var(--on-lime)}
 :focus-visible{outline:3px solid var(--focus);outline-offset:5px}
-a{color:var(--accent);text-decoration-thickness:1px;text-underline-offset:.22em}
+a{color:var(--accent);text-decoration-thickness:1px;text-underline-offset:.22em}a,button,summary{touch-action:manipulation}
 a:hover{text-decoration-thickness:2px}
 code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 code{font-size:.88em;background:var(--code);padding:.12em .3em;border-radius:3px;overflow-wrap:anywhere}
@@ -79,15 +79,15 @@ h1,h2,h3,h4{font-family:var(--display);font-weight:650;line-height:1.15;letter-s
 main h1{margin:0 0 1.25rem;font-size:clamp(2.4rem,4.6vw,3.6rem);letter-spacing:-.025em;line-height:1.1}
 main h2{margin:3rem 0 1rem;padding-top:1.5rem;border-top:1px solid var(--rule);font-size:clamp(1.6rem,2.4vw,2rem);overflow-wrap:anywhere}
 main h3{margin:2rem 0 .6rem;font-size:1.2rem}main h4{margin:1.5rem 0 .5rem;font-size:1rem}
-main p,main li,main blockquote{max-width:34em}
+main p,main li,main blockquote{max-width:34em}main p,main li{text-wrap:pretty}
 main p,main ul,main ol{margin:0 0 1rem}main li+li{margin-top:.3rem}
-pre{margin:0 0 1.25rem;padding:1rem 1.2rem;background:var(--code);border-radius:4px;font-size:.82rem;line-height:1.7;white-space:pre;overflow-x:auto;scrollbar-color:var(--muted) var(--code)}pre code{background:none;padding:0;font-size:inherit;overflow-wrap:normal}
-table{display:block;max-width:100%;overflow-x:auto;border-collapse:collapse;margin:0 0 1.25rem;font-size:.92rem}th,td{text-align:left;padding:.55rem .8rem .55rem 0;border-bottom:1px solid var(--rule);vertical-align:top}th{color:var(--muted);font-weight:600}td code,th code{white-space:nowrap;overflow-wrap:normal}
+pre{margin:0 0 1.25rem;padding:1rem 1.2rem;background:var(--code);border-radius:4px;font-size:.82rem;line-height:1.7;white-space:pre;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-color:var(--muted) var(--code)}pre code{background:none;padding:0;font-size:inherit;overflow-wrap:normal}
+table{display:block;max-width:100%;overflow-x:auto;overscroll-behavior-x:contain;border-collapse:collapse;margin:0 0 1.25rem;font-size:.92rem}th,td{text-align:left;padding:.55rem .8rem .55rem 0;border-bottom:1px solid var(--rule);vertical-align:top}th{color:var(--muted);font-weight:600}td code,th code{white-space:nowrap;overflow-wrap:normal}
 blockquote{margin:0 0 1rem;padding:.25rem 1rem;border-left:3px solid var(--rule)}hr{border:0;border-top:1px solid var(--rule);margin:2rem 0}
-.footer{display:flex;gap:1.25rem;flex-wrap:wrap;padding-block:1.5rem 2rem;border-top:1px solid var(--rule);font-size:.85rem;color:var(--muted)}
-@media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
+.footer{display:flex;gap:1.25rem;flex-wrap:wrap;padding-block:1.5rem 2rem;border-top:1px solid var(--rule);font-size:.85rem;color:var(--muted)}.footer a{display:inline-flex;align-items:center;min-height:44px}
+@media(prefers-reduced-motion:no-preference){@view-transition{navigation:auto}html{scroll-behavior:smooth}}
 @media(max-width:64rem){.guide{grid-template-columns:minmax(0,1fr);gap:0}.toc-side{display:none}.toc-inline{display:block;max-width:48rem;width:100%;margin-inline:auto;padding-top:1.5rem}.guide>main{padding-top:2rem;margin-inline:auto;width:100%}}
-@media(max-width:48rem){body{font-size:16px}.masthead{gap:1rem;flex-wrap:wrap;padding-block:1.15rem}.nav{gap:1.15rem}}
+@media(max-width:48rem){body{font-size:1rem}.masthead{gap:1rem;flex-wrap:wrap;padding-block:1.15rem}.nav{gap:1.15rem}}
 @media(max-width:36rem){.brand{font-size:1rem}.nav{gap:1rem;font-size:.88rem}}
 @media(forced-colors:active){.toc-inline details{border:1px solid ButtonText}}
 </style>

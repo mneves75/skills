@@ -58,14 +58,15 @@ product without stake, such as a static brochure site.
 1. **Baseline**: every applicable control. Required when no ledger exists, the baseline is older
    than its maximum age, the catalog version changed, the stage changes to `live`, or the delta
    cannot be computed.
-2. **Provisional** (a release's review phase): assess the working tree against the target's
-   cursor and write the plan; the release workflow fixes what its own authority covers and
+2. **Provisional** (optional, for pre-freeze planning or large refactors only; skip when a
+   release immediately freezes and binds the candidate): assess the working tree against the
+   target's cursor and write the plan; the release workflow fixes what its own authority covers and
    commits ledger changes with the release.
 3. **Binding gate run**, once per target, on the exact candidate (already pushed when the
    repository has a remote): assess the delta from the target's cursor to the candidate plus the
    always-on set, then write the record. A production record always comes from its own run,
-   never from renaming a staging record. In a repository that releases the default-branch tip,
-   the candidate is the landed commit, so the binding run follows landing.
+   never from renaming a staging record. In a repository that releases the default-branch tip, the candidate
+   is the landed commit, so the binding run follows landing.
 
 A production binding run with open blockers produces the decision packet, not a deployable
 record. When the owner grants waivers there, or a record expires while waiting, run the binding
@@ -139,10 +140,12 @@ Before writing a production record, a fresh-context verifier that did not assess
 the evidence for every `blocker` and active `contract` row that became PASS or NOT APPLICABLE
 since the last production record, and every applicability change. At launch this covers every
 such row. Use the separately installed `mneves-verify` skill when present, otherwise a fresh read-only
-subagent on a different model from the builder with the rows, the evidence and this rule. If no
-qualifying different-model verifier is available, those rows are BLOCKED until a verifier runs or
-the owner waives them. An audit or provisional assessment lists these rows as pending; the check is
-required only before a production record is written.
+subagent on a different model from the builder with the rows, the evidence and this rule. When
+`mneves-security` and `mneves-production-readiness` bind the same candidate commit for production,
+they may share one fresh distinct-model verifier session as long as each gate receives its own
+explicit, separate verdict. If no qualifying different-model verifier is available, those rows
+are BLOCKED until a verifier runs or the owner waives them. An audit or provisional assessment lists
+these rows as pending; the check is required only before a production record is written.
 
 ## Waivers
 

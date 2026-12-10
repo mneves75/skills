@@ -3,48 +3,50 @@
 Detailed procedures referenced from `../SKILL.md`. Preserve every authorization boundary,
 gate order, and live-proof assertion.
 
-## Phase 1 — Review gates (detail)
+## Phase 1 — Parallel prep & review gates (single candidate freeze)
 
-Run in order, except the security gate (item 2), which runs last; fix what each surfaces
-before moving on:
+Prepare release metadata first so the candidate freezes **once**, then parallelize independent checks:
 
-1. **`autoreview`** — pre-commit code review when installed; otherwise the repository's
-   documented independent review gate. Run automatically when its content and destination are
-   already authorized; keep it bounded to one review and one rerun after accepted corrections.
-   Unresolved actionable findings block the release.
-2. **Security gate (mandatory in both modes)** — run `mneves-security` in deploy-gate mode
-   *last*, after steps 1, 3, and 4, build gates, and Phase 2 land their changes, so it audits
-   the exact final tree hash before any deploying push, merge, or tag. Any subsequent tree edit
-   creates a new candidate requiring a fresh audit. One audit serves every target of the same
-   tree; production runs the gate's reuse pass before promotion. Put its runtime checks into
-   `scripts/verify-live.sh` (or equivalent live proof) so they pass before tagging, and record
-   the verdict in each tag message (`security gate: PASS`, or `WAIVED <IDs>`). Without
-   `mneves-security`, the release is blocked until it is installed
-   (`npx skills@latest add mneves75/skills --skill mneves-security -g -y`) or explicitly waived
-   by name by the owner; no other review substitutes for it.
-3. **`improve` (deep pass)** — for feature or structural releases (skip on patch releases) when
-   installed; otherwise a read-only survey in the main session. Land only in-scope items; record
-   the rest as named follow-ups.
-4. **`mneves-production-readiness`** — provisional readiness assessment when installed; otherwise
-   the repository's documented readiness review. Fix in-scope blockers, commit ledger updates,
-   and put open production blockers into the decision packet as named waivers.
-5. **Oversized findings** — if Phase 1 surfaces work too large for the session, use the host's
-   native task/goal workflow only when requested; otherwise report remaining work within scope.
+1. **Release metadata prep (before freeze):** bump the single version source of truth (`SemVer`),
+   update `CHANGELOG.md` in house style (one-line bullets, no prose-length hard-wrap; give the
+   released version today's date), and fix stale user-visible docs (`README.md`, `AGENTS.md`/`CLAUDE.md`).
+2. **Parallel pre-freeze quality wave:** run build, typecheck, lint, and tests concurrently with one
+   bounded **`autoreview`** pass (1 review + at most 1 rerun after accepted corrections). Do not stack
+   overlapping diff reviews (`code-review` + `autoreview` + a duplicate `autoreview` inside
+   `mneves-verify`) on the same unchanged diff. Skip `improve` unless explicitly requested.
+   Run each full check once per committed tree: record `git rev-parse HEAD^{tree}` and every other
+   input the check reads (lockfiles, toolchain versions, environment, services) beside its result,
+   and reuse a pass only when all of them are unchanged; a result from an uncommitted working tree
+   is never reused. While fixing, run only the tests for the touched code, then the full wave once
+   on the new tree.
+3. **Freeze & commit atomically:** commit on a non-deploying branch with explicit paths before running
+   the binding deploy gates, so no trailing doc/version edit invalidates the audited tree hash.
+4. **Security gate (mandatory in both modes):** run `mneves-security` in deploy-gate mode *last*
+   after all code, doc, and version edits land. Use its fail-closed **Delta Deploy Gate** when eligible
+   (or a full twelve-area audit otherwise); a later target of the same tree reuses that audit only
+   under the deploy gate's reuse rule. Put runtime checks into `scripts/verify-live.sh` so they pass before tagging, and record the
+   verdict in each tag message (`security gate: PASS`, or `WAIVED <IDs>`). Without `mneves-security`,
+   the release is blocked until installed (`npx skills@latest add mneves75/skills --skill mneves-security -g -y`)
+   or explicitly waived by name by the owner.
+5. **`mneves-production-readiness`:** bind readiness once per target on the candidate commit (no
+   separate provisional pass when freezing immediately; the production record comes from its own
+   run, never from a staging record). Production independent acceptance for `mneves-security` and
+   `mneves-production-readiness` may share one fresh distinct-model verifier session returning
+   separate explicit verdicts for each gate.
+6. **Oversized findings:** if Phase 1 surfaces work too large for the session, use the host's native
+   task/goal workflow only when requested; otherwise report remaining work within scope.
 
 Build, typecheck, lint, and tests must be green before Phase 2. If a gate cannot run locally
 (needs a DB, device, or paid service), state which one and why — never claim it passed. Inspect
 what CI actually executed rather than trusting an exit-0 summary.
 
-## Phase 2 & 3 — Version, changelog, docs, commit, and PR merge gate
+## Phase 2 & 3 — Push and PR merge gate
 
-- Bump the single version source of truth (`SemVer`: breaking → major, feature → minor, fix → patch).
-- Update `CHANGELOG.md` in house style (one-line bullets, no prose-length hard-wrap); give the
-  released version today's date and open a fresh `Unreleased` heading only *after* verification.
-- Fix stale user-visible docs (`README.md`, `AGENTS.md`/`CLAUDE.md`, status docs) before closeout.
 - Inspect push-, merge-, and tag-triggered workflows *before* choosing a destination ref. If a
   push or merge would trigger production, push a non-deploying working branch and wait for the
   owner's explicit OK for the exact candidate and target.
-- Commit atomically with Conventional Commits and explicit paths:
+- Commit atomically (if follow-ups were required after Phase 1) with Conventional Commits and explicit paths;
+  a follow-up commit changes the tree, so re-run the Phase 1 security gate on it before pushing:
   ```bash
   git commit -m "chore(release): vX.Y.Z" -- <paths you touched>
   git push
@@ -52,7 +54,8 @@ what CI actually executed rather than trusting an exit-0 summary.
 - In PR-first repos, open the PR (`gh pr create`) leading with the problem in plain words, the
   solution, and one line on how it was proved (sanitized before/after images for UI changes).
 - **Merge gate (latest head):** every PR merge requires explicit merge authorization (and when a
-  merge triggers production, explicit owner approval of the exact candidate and target); proof
+  merge triggers production, explicit owner approval of the exact candidate and target, where a
+  conditional OK counts only under **Ask early**'s rule in `SKILL.md`); proof
   covers every diff change; required checks pass on the actual candidate/merged commit; review bots finished and each finding is fixed or answered
   with a reason; no review requests changes; GitHub reports mergeable (not `BEHIND`/`DIRTY`)
   with no base commits touching PR files after the last green run. Never use `--admin` or any
@@ -108,12 +111,15 @@ Order: bind readiness → deploy pushed commit → prove live → tag. A tag nam
    `.scratch/readiness/<commit>/production.json` with `independent_acceptance: "pass"` (never
    reuse the staging record). Note persistent-state rollback limits explicitly: rolling back
    code or Worker versions does not revert D1/KV/R2/Durable Object state or destructive schema
-   migrations.
+   migrations. If the owner already answered the early packet (`SKILL.md`, **Ask early**), compare
+   this record and the staging evidence with the packet as sent; any difference other than the
+   passed staging proof and the passing production readiness record the packet named as still to come
+   voids the conditional OK, and the full packet goes again.
 
 ## Phase 5 — Production (`vX.Y.Z`) & staging teardown
 
 Enter only after explicit owner OK for the exact candidate and production target (any mismatch
-invalidates approval). Immediately before promoting (especially after resuming from an earlier
+invalidates approval; a conditional OK from the early packet counts only under **Ask early**'s rule in `SKILL.md`). Immediately before promoting (especially after resuming from an earlier
 `ship-staging` or waiting for approval), re-confirm the exact commit staging serves, verify
 staging is still healthy (reusing an unchanged healthy staging deployment rather than redeploying
 it), and confirm a valid, non-expired production security verdict and production readiness record

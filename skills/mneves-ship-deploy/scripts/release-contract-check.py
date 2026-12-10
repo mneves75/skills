@@ -857,6 +857,9 @@ def served_commit(repo: Repo, unit: Path) -> Result:
         text = repo.read(path)
         if not text:
             continue
+        low = text.lower()
+        if "app-commit" not in text and "health" not in low and "version" not in low:
+            continue
         lines = list(live_lines(text))
         for no, raw in lines:
             if meta.search(raw):
@@ -882,10 +885,17 @@ class WranglerConfig:
     path: str
     text: str
     data: dict
+    _lines: list[str] | None = None
+
+    @property
+    def lines(self) -> list[str]:
+        if self._lines is None:
+            self._lines = self.text.splitlines()
+        return self._lines
 
 
-def line_of(text: str, pattern: str, start: int = 0, end: int | None = None) -> int | None:
-    lines = text.splitlines()
+def line_of(source: str | WranglerConfig, pattern: str, start: int = 0, end: int | None = None) -> int | None:
+    lines = source.lines if isinstance(source, WranglerConfig) else source.splitlines()
     regex = re.compile(pattern)
     for index in range(start, len(lines) if end is None else min(end, len(lines))):
         if regex.search(lines[index]):
@@ -929,16 +939,16 @@ def environments(config: WranglerConfig) -> dict:
 
 
 def key_line(config: WranglerConfig, key: str, env: str | None = None) -> int | None:
-    text, toml = config.text, config.path.endswith(".toml")
-    lines = text.splitlines()
+    toml = config.path.endswith(".toml")
+    lines = config.lines
     if toml:
-        first_env = line_of(text, r"^\s*\[\[?env\.")
+        first_env = line_of(config, r"^\s*\[\[?env\.")
         if env is None:
-            return line_of(text, rf"^\s*(?:\[\[?)?{re.escape(key)}\b", 0, (first_env - 1) if first_env else None)
-        found = line_of(text, rf"^\s*\[\[?env\.{re.escape(env)}\.{re.escape(key)}\b")
+            return line_of(config, rf"^\s*(?:\[\[?)?{re.escape(key)}\b", 0, (first_env - 1) if first_env else None)
+        found = line_of(config, rf"^\s*\[\[?env\.{re.escape(env)}\.{re.escape(key)}\b")
         if found:
             return found
-        header = line_of(text, rf"^\s*\[env\.{re.escape(env)}\]")
+        header = line_of(config, rf"^\s*\[env\.{re.escape(env)}\]")
         if header:
             for index in range(header, len(lines)):
                 if re.match(r"^\s*\[", lines[index]):
@@ -946,13 +956,13 @@ def key_line(config: WranglerConfig, key: str, env: str | None = None) -> int | 
                 if re.match(rf"^\s*{re.escape(key)}\s*=", lines[index]):
                     return index + 1
         return None
-    env_start = line_of(text, r'"env"\s*:')
+    env_start = line_of(config, r'"env"\s*:')
     if env is None:
-        return line_of(text, rf'"{re.escape(key)}"\s*:', 0, (env_start - 1) if env_start else None)
+        return line_of(config, rf'"{re.escape(key)}"\s*:', 0, (env_start - 1) if env_start else None)
     if env_start is None:
         return None
-    own = line_of(text, rf'"{re.escape(env)}"\s*:', env_start - 1)
-    return line_of(text, rf'"{re.escape(key)}"\s*:', own - 1) if own else None
+    own = line_of(config, rf'"{re.escape(env)}"\s*:', env_start - 1)
+    return line_of(config, rf'"{re.escape(key)}"\s*:', own - 1) if own else None
 
 
 def env_line(config: WranglerConfig, name: str | None = None) -> int | None:

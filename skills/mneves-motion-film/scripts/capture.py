@@ -21,6 +21,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -55,10 +56,13 @@ def main() -> int:
     out = Path(options.out_dir)
     out.mkdir(parents=True, exist_ok=True)
     failures = 0
-    with tempfile.TemporaryDirectory(prefix="capture-profile-") as profile:
-        for name, width, height in SHOTS:
+    with tempfile.TemporaryDirectory(prefix="capture-profile-") as profile_root:
+        def capture_one(item: tuple[int, str, int, int | None]) -> tuple[bool, str]:
+            idx, name, width, height = item
             target = out / name
             target.unlink(missing_ok=True)
+            profile = Path(profile_root) / f"p{idx}"
+            profile.mkdir(parents=True, exist_ok=True)
             args = [
                 chrome, "--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run",
                 "--no-default-browser-check", f"--user-data-dir={profile}", "--force-device-scale-factor=2",
@@ -71,11 +75,19 @@ def main() -> int:
             # success is Chrome's own "written" line plus a non-empty file, whatever the exit code.
             written = "bytes written to file" in result.stderr and target.is_file() and target.stat().st_size > 0
             if not written:
-                print(f"FAIL {name}: exit {result.returncode}: {result.stderr.strip()[-400:]!r}", file=sys.stderr)
-                failures += 1
+                return False, f"FAIL {name}: exit {result.returncode}: {result.stderr.strip()[-400:]!r}"
+            note = f", Chrome exited {result.returncode} after writing it" if result.returncode else ""
+            return True, f"capture.py: {target} ({target.stat().st_size} bytes{note})"
+
+        items = [(i, name, width, height) for i, (name, width, height) in enumerate(SHOTS)]
+        with ThreadPoolExecutor(max_workers=len(items)) as pool:
+            results = list(pool.map(capture_one, items))
+        for ok, msg in results:
+            if ok:
+                print(msg)
             else:
-                note = f", Chrome exited {result.returncode} after writing it" if result.returncode else ""
-                print(f"capture.py: {target} ({target.stat().st_size} bytes{note})")
+                print(msg, file=sys.stderr)
+                failures += 1
     return 1 if failures else 0
 
 

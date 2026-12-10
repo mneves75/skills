@@ -54,7 +54,7 @@ def main() -> int:
         f":offset={stats['target_offset']}"
     )
     run(["ffmpeg", "-hide_banner", "-nostats", "-y", "-i", options.source, "-af", second, "-ar", "48000", "-c:a", "pcm_s16le", options.output])
-    before = measure(options.source)
+    before = (float(stats["input_i"]), float(stats["input_tp"]))
     after = measure(options.output)
     print(f"loudness.py: before {before[0]:.1f} LUFS / {before[1]:.1f} dBTP, after {after[0]:.1f} LUFS / {after[1]:.1f} dBTP")
     if abs(after[0] - options.target) > 1.0 or after[1] > options.peak:

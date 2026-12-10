@@ -26,8 +26,16 @@ class PagesGuardTests(unittest.TestCase):
                 return subprocess.check_output(["git", *args], cwd=root, text=True, stderr=subprocess.DEVNULL).strip()
 
             def commit(message):
-                git("-c", "core.hooksPath=/dev/null", "commit", "--allow-empty", "-m", message)
+                (root / "release.txt").write_text(message)
+                git("add", "release.txt")
+                git("-c", "core.hooksPath=/dev/null", "commit", "-m", message)
                 return git("rev-parse", "HEAD")
+
+            def tag(name, target, *lines):
+                if lines:
+                    git("tag", "-a", name, target, "-m", "\n".join(["Release", "", *lines]))
+                else:
+                    git("tag", name, target)
 
             git("init", "-b", "main")
             git("config", "user.name", "Pages test")
@@ -38,6 +46,25 @@ class PagesGuardTests(unittest.TestCase):
             newer = commit("Later main tip")
             git("checkout", "-b", "unmerged", tip)
             unmerged = commit("Unmerged candidate")
+            gated = [f"Security gate: WAIVED (SEC-15)", "Readiness gate: ready (waived: DEL-04)",
+                     "Gated tree: " + git("rev-parse", earlier + "^{tree}")]
+            tag("v1.0.0", earlier, *gated)
+            tag("v1.0.1", earlier)
+            tag("v1.0.2", earlier, gated[1], gated[2])
+            tag("v1.0.3", earlier, "Security gate: BLOCK", gated[1], gated[2])
+            tag("v1.0.4", earlier, gated[0], "Readiness gate: not-ready", gated[2])
+            tag("v1.0.5", earlier, gated[0], gated[1], "Gated tree: " + git("rev-parse", tip + "^{tree}"))
+            tag("v1.0.6", tip, *gated)
+            tag("v1.0.7", unmerged, gated[0], gated[1], "Gated tree: " + git("rev-parse", unmerged + "^{tree}"))
+            # The tags live on a real origin; the checkout holds only a lightweight v1.0.0, as actions/checkout
+            # can leave it, so a passing rollback proves the guard fetched the annotated tag from origin.
+            origin = root / "origin.git"
+            subprocess.check_call(["git", "init", "-q", "--bare", str(origin)])
+            git("remote", "add", "origin", str(origin))
+            git("push", "-q", "origin", "refs/tags/*:refs/tags/*")
+            for name in git("tag", "-l").split():
+                git("tag", "-d", name)
+            tag("v1.0.0", earlier)
             fake = root / "gh"
             fake.write_text(f"#!{sys.executable}\n" + textwrap.dedent('''\
                 import os
@@ -60,16 +87,29 @@ class PagesGuardTests(unittest.TestCase):
             '''))
             fake.chmod(0o755)
 
-            def case(label, event, head, allowed, conclusion="success", main=tip, sha="", reason="", approved=""):
-                return label, event, head, allowed, conclusion, main, sha, reason, approved
+            def case(label, event, head, allowed, conclusion="success", main=tip, sha="", reason="", approved="",
+                     ref="", remote=str(origin)):
+                return label, event, head, allowed, conclusion, main, sha, reason, approved, ref, remote
 
             dispatch, automatic = "workflow_dispatch", "workflow_run"
             cases = [
                 case("automatic tip", automatic, tip, True),
                 case("automatic stale commit", automatic, earlier, False),
-                case("successful rollback", dispatch, earlier, True),
-                case("unmerged dispatch", dispatch, unmerged, False),
-                *[case(f"dispatch CI {conclusion or 'missing'}", dispatch, earlier, False, conclusion)
+                case("rollback to a gated release tag", dispatch, earlier, True, ref="v1.0.0"),
+                case("rollback when origin cannot be fetched", dispatch, earlier, False, ref="v1.0.0",
+                     remote=str(root / "missing-origin.git")),
+                case("rollback to an ungated commit", dispatch, earlier, False, ref=earlier),
+                case("rollback without a ref", dispatch, earlier, False),
+                case("rollback to a lightweight tag", dispatch, earlier, False, ref="v1.0.1"),
+                case("rollback to a tag without a security verdict", dispatch, earlier, False, ref="v1.0.2"),
+                case("rollback to a blocked tag", dispatch, earlier, False, ref="v1.0.3"),
+                case("rollback to a not-ready tag", dispatch, earlier, False, ref="v1.0.4"),
+                case("rollback to a tag gating another tree", dispatch, earlier, False, ref="v1.0.5"),
+                case("rollback naming a tag of another commit", dispatch, earlier, False, ref="v1.0.6"),
+                case("rollback to a branch name", dispatch, earlier, False, ref="main"),
+                case("dispatch of the main tip", dispatch, tip, True, ref="main"),
+                case("unmerged dispatch", dispatch, unmerged, False, ref="v1.0.7"),
+                *[case(f"dispatch CI {conclusion or 'missing'}", dispatch, earlier, False, conclusion, ref="v1.0.0")
                   for conclusion in ["failure", "cancelled", "", "null", "api-error"]],
                 # The waiver: CI failed and is never asked, the run says it was waived.
                 case("approved waiver", dispatch, tip, True, "failure", sha=tip, reason=REASON, approved=tip),
@@ -101,8 +141,9 @@ class PagesGuardTests(unittest.TestCase):
                 case("automatic tip with a leftover approval", automatic, tip, True, approved=tip),
                 case("automatic stale commit with a leftover approval", automatic, earlier, False, approved=earlier),
             ]
-            for label, event, head, allowed, conclusion, main, sha, reason, approved in cases:
+            for label, event, head, allowed, conclusion, main, sha, reason, approved, ref, remote in cases:
                 with self.subTest(label):
+                    git("remote", "set-url", "origin", remote)
                     git("update-ref", "refs/remotes/origin/main", main)
                     git("checkout", "--detach", head)
                     called, summary = root / "gh-called", root / "summary.md"
@@ -111,7 +152,7 @@ class PagesGuardTests(unittest.TestCase):
                     result = subprocess.run(
                         ["bash", "-e", "-c", GUARD], cwd=root, text=True, capture_output=True,
                         env={**os.environ, "PATH": f"{root}{os.pathsep}{os.environ['PATH']}",
-                             "EVENT": event, "EXPECTED_COMMIT": head, "CI_CONCLUSION": conclusion,
+                             "EVENT": event, "REF": ref, "EXPECTED_COMMIT": head, "CI_CONCLUSION": conclusion,
                              "CI_WAIVER_SHA": sha, "CI_WAIVER_REASON": reason, "CI_WAIVER_APPROVED_SHA": approved,
                              "GH_CALLED": str(called), "GITHUB_STEP_SUMMARY": str(summary)},
                         timeout=10,
