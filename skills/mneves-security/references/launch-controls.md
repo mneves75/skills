@@ -56,8 +56,9 @@ without it, this skill still covers the security slice completely.
 - **SEC-08 Tenant isolation.** Queries, caches, search indexes, file paths and background jobs
   carry the tenant scope, enforced in one layer (with Postgres RLS backed by `ENABLE` +
   `FORCE ROW LEVEL SECURITY` and separate `NOSUPERUSER` `NOBYPASSRLS` table-owner/migrator and
-  non-owner runtime `LOGIN` roles rather than table-owner `LOGIN` + in-session `SET ROLE`)
-  and proven with a two-tenant test. Applies: multi-tenant. Area 2. `test`
+  non-owner runtime `LOGIN` roles with no direct or transitive `INHERIT`/`SET` path to table
+  ownership, rather than table-owner `LOGIN` + in-session `SET ROLE`) and proven with a
+  two-tenant test. Applies: multi-tenant. Area 2. `test`
 - **SEC-09 Support impersonation.** "Log in as this user" needs an operator role and a reason,
   is time-limited and visible, cannot change credentials or reach the most sensitive actions, and
   writes an audit event for every use. Applies: when impersonation exists. Areas 2 and 11.
