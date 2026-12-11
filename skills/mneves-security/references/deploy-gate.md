@@ -25,9 +25,10 @@ commit and target.
    source: all twelve audit areas and every applicable launch control (`SEC-01`–`SEC-23`,
    `CMP-01`–`CMP-09`). Mark each finding as introduced since the last gated release or
    pre-existing. Apply only the fixes the release task authorizes (Execution step 5); the
-   rest goes into the plan. The only exception is the **non-runtime delta re-check** under
-   [Reuse, rollbacks and urgent fixes](#reuse-rollbacks-and-urgent-fixes): a follow-up
-   commit that changes only non-runtime material carries forward the unaffected areas.
+   rest goes into the plan. Two documented exceptions carry a verdict without a fresh full
+   audit: a later target reuses the same tree's audit, and a follow-up commit that changes
+   only non-runtime material uses the **non-runtime delta re-check** — both defined under
+   [Reuse, rollbacks and urgent fixes](#reuse-rollbacks-and-urgent-fixes).
 3. **Review independently** as in Execution step 6. Production needs independent
    acceptance from a fresh context using a different model from the builder. On dev and
    staging, an unavailable reviewer is recorded as `gate:independent-acceptance` in the
