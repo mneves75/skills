@@ -1228,8 +1228,8 @@ class AutoreviewTruffleHogTests(unittest.TestCase):
 
 
 # Use the Codex CLI catalog for model-specific effort levels.
-ASTRA_MODELS = ("gpt-6-astra", "gpt-6.3-astra")
-ULTRA_MODELS = ("gpt-6.3-astra", "gpt-6.2-sol")
+ASTRA_MODELS = ("gpt-6-astra", "gpt-6.2-astra", "gpt-6.3-astra")
+ULTRA_MODELS = ("gpt-6.2-astra", "gpt-6.3-astra", "gpt-6.2-sol")
 
 
 class AutoreviewCompatibilityTests(unittest.TestCase):

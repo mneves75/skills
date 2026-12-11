@@ -16,7 +16,9 @@
     {"command": "bash tools/scripts/check-site-copy.sh <loopback-site>", "status": "pass", "widths": [390, 1440], "themes": ["light", "dark"], "clipboard": ["success", "unavailable", "rejected"]},
     {"command": "cd tools && bun run typecheck && bun run lint && bun test", "status": "pass", "tests": 107, "lint_info": 23},
     {"command": "cccc --no-cache --min 0", "version": "1.8.0", "status": "partial", "files": 5, "functions": 201, "parse_errors": 0, "excluded": ["extensionless autoreview", "shell"]},
-    {"command": "python3 tools/scripts/routing-eval.py run", "status": "private-evidence", "first_attempt": "baseline stopped on unavailable default login"},
+    {"command": "python3 tools/scripts/routing-eval.py run v2.3.4 --baseline", "status": "pass", "matched": 180, "expected_mismatches": 42, "errors": 0, "first_attempt": "stopped on unavailable default login"},
+    {"command": "python3 skills/autoreview/scripts/autoreview_test.py -k test_supported_ultra_is_passed_to_codex_exec", "status": "pass", "before_fix": "Explicit legacy model rejected ultra"},
+    {"command": "python3 tools/scripts/routing-eval.py run", "status": "private-evidence", "excluded_attempt": "superseded 4847a07, incomplete"},
     {"command": "python3 skills/mneves-ship-deploy/scripts/release-contract-check.py .", "status": "generic-contract-mismatch", "missing": ["scripts/release.sh", "scripts/verify-live.sh", "release.runtime-pin"], "repository_entry": "tools/scripts/deploy.sh"},
     {"check": "Live T3 child and multi-host installation", "status": "not-run"}
   ]

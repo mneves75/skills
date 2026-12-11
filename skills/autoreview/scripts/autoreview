@@ -453,6 +453,7 @@ CODEX_ASTRA_LEVELS = frozenset({"low", "medium", "high", "xhigh", "max"})
 CODEX_ULTRA_LEVELS = CODEX_ASTRA_LEVELS | {"ultra"}
 CODEX_THINKING_LEVELS_BY_MODEL = {
     "gpt-6-astra": CODEX_ASTRA_LEVELS,
+    "gpt-6.2-astra": CODEX_ULTRA_LEVELS,  # Explicit overrides only.
     "gpt-6.3-astra": CODEX_ULTRA_LEVELS,
     "gpt-6.2-sol": CODEX_ULTRA_LEVELS,
 }

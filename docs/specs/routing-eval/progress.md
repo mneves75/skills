@@ -58,6 +58,14 @@ The rendered prompt check failed before the change. The reviewer now asks for bo
 viewports and marks gaps. The routing checks distinguish a policy stop from lack of quota.
 The static tests check the text, not an actual T3 child or fleet deployment.
 
+The baseline met its live control on both consumers. All 180 unchanged samples
+matched and all 42 samples for changed cases differed, with zero provider errors.
+Independent review of `4847a07` found that removing an older model's effort table
+also rejected an explicit override. The command-construction test reproduced that
+failure. Restoring validation for explicit callers passed the same test. No default
+selects that model. The superseded candidate run was stopped before completion.
+Require a fresh full comparison on the corrected commit. Do not pool partial results.
+
 ### Previous checkpoints
 
 - 2026-12-11, revision 16 against the same 2.3.4 baseline. O8 names the coordinator,
