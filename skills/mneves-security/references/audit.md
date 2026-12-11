@@ -37,13 +37,14 @@ and `pg_has_role(login, owner, 'SET')` (each traverses only its own mode and mis
 chain where the login assumes an intermediate role that inherits ownership); on PostgreSQL
 15, assumability uses `'MEMBER'` instead of `'SET'`. Flag any runtime pool that
 authenticates as a login that directly owns, inherits, or can assume (`SET ROLE`)
-tenant-table ownership — or that carries or can assume a role with effective `BYPASSRLS`
-or `SUPERUSER` attributes — and drops privileges in-session via `SET ROLE <nologin>`: `SET
+tenant-table ownership — or that carries or can assume a role with `SUPERUSER` or
+effective `BYPASSRLS` — and drops privileges in-session via `SET ROLE <nologin>`: `SET
 ROLE NONE` restores `session_user` directly (`RESET ROLE` restores `session_user` whenever
 no connection-time role override is configured), and `SET ROLE` can still assume any
-reachable role — regaining owner DDL authority to alter/disable RLS or drop policies
-(bypassing non-forced RLS as owner, or bypassing even forced RLS when the effective role
-has `BYPASSRLS`/`SUPERUSER`). Check exposed schemas, views/functions (including definer
+reachable role. Ownership (direct or inherited) or `SUPERUSER` regain DDL authority to
+alter/disable RLS or drop policies, and ownership also bypasses non-forced RLS; `BYPASSRLS`
+grants no DDL but skips RLS policies — including forced RLS — on operations the role is
+already authorized to run. Check exposed schemas, views/functions (including definer
 privileges and search paths), RPCs, storage buckets, object policies and signed URLs.
 Enabled RLS alone is not a sufficient control.
 
