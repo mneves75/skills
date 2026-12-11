@@ -93,16 +93,16 @@ Operator spend (AI tokens, SMS, email, egress) a caller can drive without a cap.
 
 **Data isolation and lifecycle** (multi-tenant stores, caches, search, backups). Tenant keys
 missing from cache, search, vector or analytics keys; application DB pools connecting as a
-login that holds, inherits, or can assume (`SET ROLE`) tenant-table ownership or
-`BYPASSRLS`/`SUPERUSER` privileges and dropping privileges in-session via `SET ROLE
-<nologin>`, where `SET ROLE NONE` restores `session_user` directly (`RESET ROLE` restores
-`session_user` absent a connection-time role override) and `SET ROLE` can still assume any
-reachable role, restoring owner DDL authority to alter/disable RLS or drop policies
-(bypassing non-forced RLS as owner, or even forced RLS via `BYPASSRLS`/`SUPERUSER`); signed
-or shareable links that outlive the share; derived copies (thumbnails, exports, embeddings,
-logs) that keep data after deletion; restore and migration paths that re-enable deleted
-users or cross tenants; deletion that leaves backups, replicas or third-party copies without
-a recorded retention.
+login that owns, inherits, or can assume (`SET ROLE`) tenant-table ownership — or that
+carries or can assume a role with effective `BYPASSRLS`/`SUPERUSER` attributes — and
+dropping privileges in-session via `SET ROLE <nologin>`, where `SET ROLE NONE` restores
+`session_user` directly (`RESET ROLE` restores `session_user` absent a connection-time role
+override) and `SET ROLE` can still assume any reachable role, restoring owner DDL authority
+to alter/disable RLS or drop policies (bypassing non-forced RLS as owner, or even forced
+RLS when the effective role has `BYPASSRLS`/`SUPERUSER`); signed or shareable links that
+outlive the share; derived copies (thumbnails, exports, embeddings, logs) that keep data
+after deletion; restore and migration paths that re-enable deleted users or cross tenants;
+deletion that leaves backups, replicas or third-party copies without a recorded retention.
 
 **Desktop, mobile and local IPC** (native apps, deep links, helpers, daemons). Deep links and
 custom schemes that reach privileged actions without confirmation; webview bridges exposed to

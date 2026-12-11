@@ -60,10 +60,14 @@ commit and target.
   tree (dev -> staging -> production) reuses it: re-read advisories, assess the launch
   controls whose evidence depends on that target's environment, and run its runtime checks.
   Additionally, when a follow-up commit after a valid `PASS` or `WAIVED` full audit (within
-  90 days, same unit and target) changes **only** documentation, comments, `CHANGELOG.md`,
-  `README.md`, or test files (verified via `git diff --name-only <base>..HEAD` with zero
-  source/config/CI/dependency edits), reuse the prior full audit verdict and run a focused
-  delta re-check on the changed files instead of restarting a 12-area full audit from scratch.
+  90 days, same unit and target) changes **only** non-runtime material — comments,
+  `CHANGELOG.md`, `README.md`, standalone reference docs that do not alter shipped code or
+  agent/prompt behavior, or test files (verified by inspecting the full diff `git diff
+  <base>..HEAD`, not just filenames, with zero source, config, CI, dependency, or shipped
+  prompt/skill behavior edits) — carry forward the unaffected baseline areas and run a
+  focused delta re-check (plus fresh independent acceptance when targeting production) to
+  record a **fresh verdict bound to the new commit and tree**, instead of restarting all 12
+  areas from scratch.
 - **Rollbacks** need no new audit when the build passed the gate for that target: its
   release tag message records a `PASS` or `WAIVED` verdict, or a gate record names its
   commit. A tag whose message lacks the verdict proves nothing. Any other build,
