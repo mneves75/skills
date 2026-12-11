@@ -131,6 +131,9 @@ class AutoreviewCursorTests(unittest.TestCase):
         )
         self.assertIn(json.dumps(AUTOREVIEW.PROVIDER_SCHEMA), prompt)
         self.assertIn("independent, complete assignment", prompt)
+        self.assertIn("desktop and narrow-screen captures", prompt)
+        self.assertIn("clipping, give the width, impact and reproduction", prompt)
+        self.assertIn("missing views as coverage gaps in overall_explanation", prompt)
         self.assertIn("no shared conversation or future evidence batch", prompt)
         self.assertIn("Make the report understandable on its own", prompt)
         self.assertIn("identify the affected behavior and the conditions under which it fails", prompt)
@@ -1224,16 +1227,16 @@ class AutoreviewTruffleHogTests(unittest.TestCase):
                 self.assertEqual(sources, ["filesystem", "stdin"])
 
 
-# Codex lists neither model with none or minimal effort.
-ASTRA_MODELS = ("gpt-6-astra", "gpt-6.2-astra")
-GPT_6_2_MODELS = ("gpt-6.2-astra", "gpt-6.2-sol")
+# Use the Codex CLI catalog for model-specific effort levels.
+ASTRA_MODELS = ("gpt-6-astra", "gpt-6.3-astra")
+ULTRA_MODELS = ("gpt-6.3-astra", "gpt-6.2-sol")
 
 
 class AutoreviewCompatibilityTests(unittest.TestCase):
     def test_codex_rejects_unsupported_effort_from_cli_and_environment(self) -> None:
         cases = (
             *itertools.product(("gpt-6-astra",), ("none", "minimal", "ultra")),
-            *itertools.product(GPT_6_2_MODELS, ("none", "minimal")),
+            *itertools.product(ULTRA_MODELS, ("none", "minimal")),
         )
         with tempfile.TemporaryDirectory(prefix="autoreview-invalid-effort.") as tempdir:
             for (model, effort), source in itertools.product(
@@ -1256,14 +1259,14 @@ class AutoreviewCompatibilityTests(unittest.TestCase):
                     self.assertEqual(result.returncode, 1, result.stderr)
                     self.assertEqual(result.stdout, "")
                     valid = (
-                        "high, low, max, medium, ultra, xhigh" if model in GPT_6_2_MODELS
+                        "high, low, max, medium, ultra, xhigh" if model in ULTRA_MODELS
                         else "high, low, max, medium, xhigh"
                     )
                     self.assertEqual(result.stderr.strip(),
                                      f"invalid thinking level for codex model {model}: {effort} (valid: {valid})")
 
-    def test_gpt_6_2_ultra_is_passed_to_codex_exec(self) -> None:
-        for model in GPT_6_2_MODELS:
+    def test_supported_ultra_is_passed_to_codex_exec(self) -> None:
+        for model in ULTRA_MODELS:
             argv = ["autoreview", "--engine", "codex", "--model", model, "--thinking", "ultra"]
             with self.subTest(model=model), mock.patch.dict(os.environ, {}, clear=True), \
                     mock.patch.object(sys, "argv", argv), mock.patch.object(
@@ -2334,8 +2337,8 @@ class AutoreviewCompatibilityTests(unittest.TestCase):
 
     def test_codex_defaults_and_overrides(self) -> None:
         for options, model, thinking, fallback in (
-            ([], "gpt-6.2-sol", "high", None),
-            (["--thinking", "medium"], "gpt-6.2-sol", "medium", None),
+            ([], "gpt-6.3-astra", "high", None),
+            (["--thinking", "medium"], "gpt-6.3-astra", "medium", None),
             (["--model", "custom-model", "--thinking", "low"], "custom-model", "low", None),
         ):
             with self.subTest(options=options), mock.patch.dict(os.environ, {}, clear=True), mock.patch.object(
@@ -2353,7 +2356,7 @@ class AutoreviewCompatibilityTests(unittest.TestCase):
             codex_config=None,
             codex_speed=None,
             fallback_model="gpt-6.2-sol",
-            model="gpt-6.2-astra",
+            model="gpt-6.3-astra",
             stream_engine_output=False,
             thinking="xhigh",
             tools=True,
@@ -2375,7 +2378,7 @@ class AutoreviewCompatibilityTests(unittest.TestCase):
                     self.assertEqual(data, prompt.encode("utf-8"))
                     events.append(source)
                     code = 0
-                    if "gpt-6.2-astra" in events and source == failed_source:
+                    if "gpt-6.3-astra" in events and source == failed_source:
                         code = {"finding": AUTOREVIEW.TRUFFLEHOG_FINDINGS_EXIT_CODE, "error": 1}.get(failure, 0)
                     return subprocess.CompletedProcess(command, code, "", "")
 
@@ -2383,14 +2386,14 @@ class AutoreviewCompatibilityTests(unittest.TestCase):
                     self.assertEqual(kwargs["input_text"], prompt)
                     model = command[command.index("--model") + 1]
                     events.append(model)
-                    effort = "xhigh" if model == "gpt-6.2-astra" else "high"
+                    effort = "xhigh" if model == "gpt-6.3-astra" else "high"
                     self.assertIn(f'model_reasoning_effort="{effort}"', command)
-                    if model == "gpt-6.2-astra":
+                    if model == "gpt-6.3-astra":
                         if failure == "missing":
                             find.return_value = None
                         return subprocess.CompletedProcess(
                             command, 1, "",
-                            "The model `gpt-6.2-astra` does not exist or you do not have access to it.",
+                            "The model `gpt-6.3-astra` does not exist or you do not have access to it.",
                         )
                     output_path = Path(command[command.index("--output-last-message") + 1])
                     output_path.write_text(json.dumps({**FINAL_REPORT, "review_completion": "complete"}))
@@ -2410,7 +2413,7 @@ class AutoreviewCompatibilityTests(unittest.TestCase):
                         result = AUTOREVIEW.run_reviewer(args, Path(tmpdir), prompt, set(), [])
                         self.assertTrue(result.complete)
                         self.assertEqual(result.report["findings"], [])
-                expected = ["filesystem", "stdin", "gpt-6.2-astra"]
+                expected = ["filesystem", "stdin", "gpt-6.3-astra"]
                 if failure != "missing":
                     expected.append("filesystem")
                     if failed_source != "filesystem":
@@ -2426,7 +2429,7 @@ class AutoreviewCompatibilityTests(unittest.TestCase):
             codex_config=None,
             codex_speed=None,
             fallback_model=None,
-            model="gpt-6.2-astra",
+            model="gpt-6.3-astra",
             stream_engine_output=False,
             thinking="high",
             tools=True,
@@ -2514,7 +2517,7 @@ class AutoreviewCompatibilityTests(unittest.TestCase):
             codex_config=None,
             codex_speed=None,
             fallback_model="gpt-6.2-sol",
-            model="gpt-6.2-astra",
+            model="gpt-6.3-astra",
             stream_engine_output=False,
             thinking="high",
             tools=True,
@@ -2546,7 +2549,7 @@ class AutoreviewCompatibilityTests(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, "network timeout"):
                 AUTOREVIEW.run_codex(args, Path(tmpdir), "review")
 
-        self.assertEqual(models, ["gpt-6.2-astra"])
+        self.assertEqual(models, ["gpt-6.3-astra"])
 
     def test_codex_does_not_fallback_after_model_capacity_failure(self) -> None:
         args = argparse.Namespace(
@@ -2554,7 +2557,7 @@ class AutoreviewCompatibilityTests(unittest.TestCase):
             codex_config=None,
             codex_speed=None,
             fallback_model="gpt-6.2-sol",
-            model="gpt-6.2-astra",
+            model="gpt-6.3-astra",
             stream_engine_output=False,
             thinking="high",
             tools=True,
@@ -2568,7 +2571,7 @@ class AutoreviewCompatibilityTests(unittest.TestCase):
                 command,
                 1,
                 "",
-                "model_not_available: gpt-6.2-astra is temporarily unavailable due to capacity",
+                "model_not_available: gpt-6.3-astra is temporarily unavailable due to capacity",
             )
 
         with tempfile.TemporaryDirectory(prefix="autoreview-codex-fallback.") as tmpdir, mock.patch.object(
@@ -2591,7 +2594,7 @@ class AutoreviewCompatibilityTests(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, "temporarily unavailable"):
                 AUTOREVIEW.run_codex(args, Path(tmpdir), "review")
 
-        self.assertEqual(models, ["gpt-6.2-astra"])
+        self.assertEqual(models, ["gpt-6.3-astra"])
 
     def test_codex_access_fallback_ignores_structured_output_text(self) -> None:
         result = subprocess.CompletedProcess(

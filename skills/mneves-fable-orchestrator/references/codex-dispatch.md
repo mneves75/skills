@@ -124,8 +124,8 @@ as `CODEX_AUTO_MODEL` are deliberate exceptions, checked in the session header.
 
 ## Coding and review fallback CLI (not shipped)
 
-When no Codex account can run (not installed, out of quota, not signed in, or refused by host
-policy), the orchestrator's Defaults block routes coding and review after the Codex seat to the
+A policy denial stops the affected action. Never change providers to retry it.
+When no Codex account can run (not installed, out of quota or not signed in), the orchestrator's Defaults block routes coding and review after the Codex seat to the
 coding-fallback / first review-fallback model through Antigravity CLI (`agy`, **not shipped with
 this skill**).
 `agy-yolo` is a personal wrapper/alias for `agy --dangerously-skip-permissions` (**not shipped**;

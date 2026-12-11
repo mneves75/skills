@@ -72,6 +72,7 @@ python3 skills/mneves-teach-back-srs/tests/test_srs_db.py    # SRS helper: concu
 python3 skills/babysit-pr/tests/test_pr_wait.py              # pr-wait watcher against a fake gh (no network)
 python3 tools/scripts/routing-eval.py check   # routing-eval cases well formed, anchors still in the text: no model call
 python3 tools/scripts/routing-eval.test.py    # routing-eval checks, grader and `run` against fake claude/codex (no quota)
+python3 tools/scripts/t3-usage.test.py         # T3 per-project token coverage, synthetic SQLite only
 python3 tools/scripts/check-catalog-hygiene.py   # root-skill doc/routing coverage, link integrity, ref depth, char/line budgets
 python3 tools/scripts/check-catalog-hygiene.test.py  # planted-violation controls for the catalog hygiene guard
 python3 tools/scripts/catalog-eval.py check   # 25-case routing confusion-matrix cases valid against skills/ (no model call)
@@ -209,6 +210,10 @@ required that skill exclusively. Continue independent work; a mandatory capabili
 until satisfied by an alternative its governing rule permits or explicitly waived by the
 authority that rule names.
 Selection grants no permissions: review-only requests stay read-only, and required gates remain.
+
+Keep one coordinator per task. For authorized delegation in this checkout use the
+[orchestrator](skills/mneves-fable-orchestrator/SKILL.md), including its T3 Code route
+when applicable. The coordinator handles small work directly and owns final verification.
 
 Keep independently useful skills discoverable; group related modes inside their existing
 skill, not behind a global umbrella. An explicit-only router (`mneves-mode`) may name skills and

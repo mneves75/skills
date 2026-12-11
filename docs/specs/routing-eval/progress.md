@@ -35,6 +35,21 @@ dispatch the model and reasoning effort each seat is meant to run at? Cases live
 
 ## History
 
+- 2026-12-11, revision 16 against the same 2.3.4 baseline. O8 names the coordinator,
+  O10 the ordinary editor and O11 a read-only helper. The old text failed four
+  anchor checks including the shared O1 row. The updated text passes 37 cases and
+  102 anchors. The runner's 38 tests and the isolated lane test pass. A manual
+  independent check covered five delegation decisions and prompted an explicit
+  check for pending edits before handing off a checkout. The T3 usage reader was
+  tested against a local projection and a synthetic fixture. No live T3 delegation,
+  multi-host rollout or paid two-consumer comparison was performed.
+
+- 2026-12-11, working tree against 2.3.4. Revision 15 changes O4, O15, P19 and P20.
+  The isolated default-model check failed before the implementation. After regeneration,
+  37 cases and 102 anchors held and the 38 runner tests passed. A single read-only CLI
+  response confirms access on one route. The paid two-consumer and baseline runs remain open.
+  See the [optimization plan](optimization-plan.md) for the proposed follow-up.
+
 - **1.47.0, revisions 1 to 4 (private scratch).** Built after two independent acceptance rounds
   failed readiness AI-01 for lacking an eval of the changed model configuration.
   - Revision 1: 17 cases. A red run on the pre-fix text found Pi's panel line holding Opus at

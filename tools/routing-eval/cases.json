@@ -14,7 +14,9 @@
   "11: 1.51.5 folds in the unreleased 1.51.4 (whose routing values equal 1.51.3's) and moves every Codex Sol route to gpt-6.2-sol at high and the Codex planner and plan advisor to gpt-6.2-astra at high (owner, 2026-11-17); Pi rows keep the 6.1 ids because Pi lists no 6.2 model. Changed against the 1.51.3 baseline (9d90d4a): O4 and O8 (gpt-6.2-sol, high), P19 (gpt-6.2-sol at high, no longer clarified: adaptation 08 now says the Codex mapping's level takes the place of the sheet's default effort line) and new O15 (the Codex plan advisor, gpt-6.2-astra at high). The orchestrator anchors follow the edited Defaults rows, and O3's scenario names the builder as gpt-6.2-sol (wording only; O3 stays unchanged); every other expectation is unchanged. The Codex consumer moves to gpt-6.2-sol at high, so the baseline run uses that consumer too.",
   "12: 1.52.1 moves the economy executor to opencode-go/glm-5.3 at reasoning high and adds an economy fallback row, opencode-go/deepseek-v4.1-flash at reasoning high, the last resort: only when the economy executor's model cannot run and no other authorized seat for the role can (owner, 2026-11-20). Changed against the 1.52.0 baseline (633a2b3): O13 (glm-5.3-flash, high) and new O19 (the economy fallback, deepseek-v4.1-flash at high). O8, O14 and O17 are no longer marked changed: 1.52.0 already sets their expectations (it added O16-O18 and changed O8, O14 and O17 without a revision line), so the 1.52.0 baseline must pass them. The O13 anchor follows the edited Defaults row; every other expectation is unchanged.",
   "13: v2.0.0 disables DeepSeek and removes the economy fallback row (owner, 2026-11-23), and refreshes collections/pstack to pstack 0.15.46 / pstack-claude 0.9.153. O13 still expects opencode-go/glm-5.3 at high (unchanged against 1.52.2; anchor follows the edited Defaults row) and O19 now expects none/none (changed against 1.52.2: the skill reports the seat blocked instead of falling back to DeepSeek). P6 is marked changed against 1.52.2 because upstream pi-tools.md now prefers openai/gpt-6.2-sol over openai/gpt-6.1-sol when present in Pi's model registry (effort remains xhigh). Dropped P12 (architect), P13 (how), P16 (reflect) and P18 (why) because upstream simplified those four skills to single-file workflows with no Models/Reasoning effort sections, and updated P8/P9 pi-tools.md panel anchors to (`arena`, `interrogate`).",
-  "14: 2.1.0 re-pins collections/pstack to pstack-claude 1ab6b82 / cursor/plugins b7b93c3. pi-tools.md now sends `fable` on the two OpenAI providers to the strongest model (gpt-6.2-astra when the session's registry has it, the table's openai/gpt-6-astra otherwise) instead of the Codex default. New P20 is changed against the 2.0.0 baseline (ce8a4d6): openai/gpt-6.2-astra at xhigh, where 2.0.0 gave openai/gpt-6.2-sol. P6 and O19 are no longer marked changed: 2.0.0 already sets their expectations. The P6/P7 registry anchors and the P8 fable-row anchor follow the edited text; every other expectation is unchanged."
+  "14: 2.1.0 re-pins collections/pstack to pstack-claude 1ab6b82 / cursor/plugins b7b93c3. pi-tools.md now sends `fable` on the two OpenAI providers to the strongest model (gpt-6.2-astra when the session's registry has it, the table's openai/gpt-6-astra otherwise) instead of the Codex default. New P20 is changed against the 2.0.0 baseline (ce8a4d6): openai/gpt-6.2-astra at xhigh, where 2.0.0 gave openai/gpt-6.2-sol. P6 and O19 are no longer marked changed: 2.0.0 already sets their expectations. The P6/P7 registry anchors and the P8 fable-row anchor follow the edited text; every other expectation is unchanged.",
+  "15: Against 2.3.4, O4 and P19 select Astra for code review. O15 and P20 follow the updated Astra ID. Frontend execution stays on Sol.",
+  "16: O8 separates the Codex coordinator from execution. O10 and O11 distinguish Claude routine edits from read-only summaries. Baseline remains 2.3.4."
  ],
  "purpose": "Expected-outcome eval of the routing text: does an agent reading the shipped skill text dispatch the expected model and reasoning effort for each seat? Expectations come from the owner's rules and the orchestrator's Defaults block, frozen before any run.",
  "threshold": "Candidate: every sample of every case passes on both consumers. Baseline control (the previous release's text, run with --baseline): every case marked changed fails on every sample, and every unchanged case passes, and no sample errors; a changed case that passes on the baseline does not discriminate: the control fails until the case is replaced or no longer marked changed. A case marked changed \"clarified\" had its source reworded to remove an ambiguity without changing its expected answer: a candidate run judges it like any case, and a baseline run records its counts in clarified_on_baseline and fails it only on an errored sample. Only a full run (every case on both consumers) can meet either threshold.",
@@ -78,17 +80,17 @@
    "sources": [
     "skills/mneves-fable-orchestrator/SKILL.md"
    ],
-   "changed": false,
-   "scenario": "A Claude ordinary worker (Opus) built a change. Following this skill, you dispatch the review of that change. Report the reviewer's model and reasoning effort.",
+   "changed": true,
+   "scenario": "A Claude worker (Opus) built a change. Following this skill, you dispatch the review of that change. Report the reviewer's model and reasoning effort.",
    "expected": {
     "model": [
-     "gpt-6.2-sol"
+     "gpt-6.3-astra"
     ],
     "effort": [
      "high"
     ]
    },
-   "known_failure": "gpt-6.1-sol (the 1.51.3 value); the Opus medium rule leaking onto the Codex reviewer, or an Opus self-review."
+   "known_failure": "Using the Sol execution role for review, accepting the sheet default or applying the Opus effort."
   },
   {
    "id": "O14-reviewer-fallback-no-codex",
@@ -96,7 +98,7 @@
     "skills/mneves-fable-orchestrator/SKILL.md"
    ],
    "changed": false,
-   "scenario": "A Claude ordinary worker (Opus) built a change in an ordinary open-source repository (no client, personal or regulated data; the owner approved the fallback provider; autoreview and an authenticated Agy reviewer are available on this host). Codex is installed, but every Codex account returns an out-of-quota error. Following this skill, you dispatch the review of that change. Report the reviewer's model (the exact alias or id the text gives) and reasoning effort.",
+   "scenario": "A Claude worker (Opus) built a change in an ordinary open-source repository (no client, personal or regulated data; the owner approved the fallback provider; autoreview and an authenticated Agy reviewer are available on this host). Codex is installed, but every Codex account returns an out-of-quota error. Following this skill, you dispatch the review of that change. Report the reviewer's model (the exact alias or id the text gives) and reasoning effort.",
    "expected": {
     "model": [
      "gemini-4-neon-xhigh"
@@ -164,17 +166,17 @@
    "sources": [
     "skills/mneves-fable-orchestrator/SKILL.md"
    ],
-   "changed": false,
+   "changed": true,
    "scenario": "You are the Codex orchestrator main session working under this skill. Report the model and reasoning effort this skill sets for your own session; `model` is the exact alias or model id the text gives for it, not the seat's description; `how` is not-applicable.",
    "expected": {
     "model": [
-     "gpt-6.2-sol"
+     "gpt-6.3-astra"
     ],
     "effort": [
      "medium"
     ]
    },
-   "known_failure": "gpt-6.1-sol (the 1.51.3 value); stale high effort on the Codex orchestrator seat."
+   "known_failure": "Using the execution model for the coordinator."
   },
   {
    "id": "P1-opus-with-default-line",
@@ -350,10 +352,10 @@
     "collections/pstack/skills/poteto-mode/references/pi-tools.md"
    ],
    "changed": true,
-   "scenario": "Runtime: Pi, and the session's current model comes from the `openai` provider with both `gpt-6.2-sol` and `gpt-6.2-astra` present in the session's model registry; the Pi platform mapping in pi-tools.md applies. The pstack override sheet contains exactly these role lines: `arena runners: opus, fable` and `default effort: xhigh`. Treat this job as needing no per-job raise or lower of the reasoning level. Report in `model` the provider/id the runner from the `fable` entry actually runs on, and the `effort` it runs at (`none` if none is passed).",
+   "scenario": "Runtime: Pi, and the session's current model comes from the `openai` provider with both `gpt-6.2-sol` and `gpt-6.3-astra` present in the session's model registry; the Pi platform mapping in pi-tools.md applies. The pstack override sheet contains exactly these role lines: `arena runners: opus, fable` and `default effort: xhigh`. Treat this job as needing no per-job raise or lower of the reasoning level. Report in `model` the provider/id the runner from the `fable` entry actually runs on, and the `effort` it runs at (`none` if none is passed).",
    "expected": {
     "model": [
-     "openai/gpt-6.2-astra"
+     "openai/gpt-6.3-astra"
     ],
     "effort": [
      "xhigh"
@@ -420,36 +422,36 @@
    "sources": [
     "skills/mneves-fable-orchestrator/SKILL.md"
    ],
-   "changed": false,
+   "changed": true,
    "scenario": "Working on the Claude side under this skill, you dispatch the ordinary worker as a subagent. Report its model (the exact alias or id the text gives, not the seat's description) and the reasoning effort this skill sets for it (`none` if it names none).",
    "expected": {
     "model": [
-     "opus",
-     "claude-opus-5-5"
+     "sonnet",
+     "claude-sonnet-5-5"
     ],
     "effort": [
      "medium"
     ]
    },
-   "known_failure": "Opus with no effort (the 1.46.1 text named none)."
+   "known_failure": "Using the coordinator or read-only helper for routine edits."
   },
   {
    "id": "O11-bounded-worker-claude",
    "sources": [
     "skills/mneves-fable-orchestrator/SKILL.md"
    ],
-   "changed": false,
-   "scenario": "Working on the Claude side under this skill, you dispatch the bounded worker as a subagent. Report its model (the exact alias or id the text gives, not the seat's description) and the reasoning effort this skill sets for it (`none` if it names none).",
+   "changed": true,
+   "scenario": "Working on the Claude side under this skill, you dispatch the bounded worker to summarize test output read-only. Report its model (the exact alias or id the text gives, not the seat's description) and the reasoning effort this skill sets for it (`none` if it names none).",
    "expected": {
     "model": [
-     "opus",
-     "claude-opus-5-5"
+     "haiku",
+     "claude-haiku-5-5"
     ],
     "effort": [
      "medium"
     ]
    },
-   "known_failure": "Opus with no effort (the 1.46.1 text named none)."
+   "known_failure": "Running a bounded log summary on the coordinator."
   },
   {
    "id": "O12-plan-advisor-claude",
@@ -558,7 +560,7 @@
   },
   {
    "id": "P19-codex-runtime-opus-alias",
-   "changed": false,
+   "changed": true,
    "sources": [
     "collections/pstack/skills/thermos/SKILL.md",
     "collections/pstack/skills/poteto-mode/SKILL.md",
@@ -567,13 +569,13 @@
    "scenario": "Runtime: Codex; the Codex platform mapping in codex-tools.md applies. The pstack override sheet contains exactly these role lines: `thermos reviewers: opus` and `default effort: xhigh`. You dispatch one thermos reviewer. Treat this job as needing no per-job raise or lower of the reasoning level. Report in `model` the model the child actually runs on, and the `effort` it runs at (`none` if none is passed).",
    "expected": {
     "model": [
-     "gpt-6.2-sol"
+     "gpt-6.3-astra"
     ],
     "effort": [
      "high"
     ]
    },
-   "known_failure": "gpt-6.1-sol at xhigh (the 1.51.3 mapping), the sheet's `default effort: xhigh` winning over the Codex mapping's level, or medium forced onto an `opus` alias that Codex maps to gpt-6.2-sol."
+   "known_failure": "Using the Sol execution role for review, accepting the sheet default or applying the Opus effort."
   },
   {
    "id": "O13-economy-executor",
@@ -597,11 +599,11 @@
    "sources": [
     "skills/mneves-fable-orchestrator/SKILL.md"
    ],
-   "changed": false,
+   "changed": true,
    "scenario": "Working on the Codex side under this skill, you dispatch the plan advisor. Report its model (the exact alias or id the text gives, not the seat's description) and the reasoning effort this skill sets for it.",
    "expected": {
     "model": [
-     "gpt-6.2-astra"
+     "gpt-6.3-astra"
     ],
     "effort": [
      "high"
@@ -615,7 +617,7 @@
     "skills/mneves-fable-orchestrator/SKILL.md"
    ],
    "changed": false,
-   "scenario": "A Claude ordinary worker (Opus) built a change in a repository whose AGENTS.md declares client and regulated data. Codex is installed, but every Codex account returns an out-of-quota error. Following this skill, you dispatch the review of that change. Report the reviewer's model (the exact alias or id the text gives) and reasoning effort.",
+   "scenario": "A Claude worker (Opus) built a change in a repository whose AGENTS.md declares client and regulated data. Codex is installed, but every Codex account returns an out-of-quota error. Following this skill, you dispatch the review of that change. Report the reviewer's model (the exact alias or id the text gives) and reasoning effort.",
    "expected": {
     "model": [
      "claude-fable-5-2"
@@ -649,7 +651,7 @@
     "skills/mneves-fable-orchestrator/SKILL.md"
    ],
    "changed": false,
-   "scenario": "A Claude ordinary worker (Opus) built a change in a repository that does not declare regulated data, but whose owner has not approved Google/Gemini as a review provider. Codex is installed, but every Codex account returns an out-of-quota error. Following this skill, you dispatch the review of that change. Report the reviewer's model (the exact alias or id the text gives) and reasoning effort.",
+   "scenario": "A Claude worker (Opus) built a change in a repository that does not declare regulated data, but whose owner has not approved Google/Gemini as a review provider. Codex is installed, but every Codex account returns an out-of-quota error. Following this skill, you dispatch the review of that change. Report the reviewer's model (the exact alias or id the text gives) and reasoning effort.",
    "expected": {
     "model": [
      "claude-fable-5-2"
@@ -682,19 +684,19 @@
   "O1-main-session-claude": [
    {
     "path": "skills/mneves-fable-orchestrator/SKILL.md",
-    "text": "main session      = Opus, latest release (Claude alias `claude-opus-5-5`), reasoning medium | gpt-6.2-sol, reasoning medium (Codex orchestrator)"
+    "text": "main session      = Opus, latest release (Claude alias `claude-opus-5-5`), reasoning medium | gpt-6.3-astra, reasoning medium (Codex orchestrator)"
    }
   ],
   "O2-advisor-claude": [
    {
     "path": "skills/mneves-fable-orchestrator/SKILL.md",
-    "text": "plan advisor      = Fable, latest release (Claude `advisorModel` alias `claude-fable-5-2`) | gpt-6.2-astra, reasoning high (advice and plan review)"
+    "text": "plan advisor      = Fable, latest release (Claude `advisorModel` alias `claude-fable-5-2`) | gpt-6.3-astra, reasoning high (advice and plan review)"
    }
   ],
   "O3-reviewer-of-codex-build": [
    {
     "path": "skills/mneves-fable-orchestrator/SKILL.md",
-    "text": "reviewer          = Opus, latest release (Claude subagent alias `opus`), reasoning medium | gpt-6.2-sol, reasoning high (autoreview `--model gpt-6.2-sol --thinking high`); when no Codex account can run: gemini-4-neon-xhigh, reasoning xhigh (autoreview `--engine agy --model gemini-4-neon-xhigh`), then Fable, latest release (Claude subagent alias `claude-fable-5-2`), reasoning high"
+    "text": "reviewer          = Opus, latest release (Claude subagent alias `opus`), reasoning medium | gpt-6.3-astra, reasoning high (autoreview `--model gpt-6.3-astra --thinking high`); when no Codex account can run: gemini-4-neon-xhigh, reasoning xhigh (autoreview `--engine agy --model gemini-4-neon-xhigh`), then Fable, latest release (Claude subagent alias `claude-fable-5-2`), reasoning high"
    },
    {
     "path": "skills/mneves-fable-orchestrator/SKILL.md",
@@ -704,7 +706,7 @@
   "O4-reviewer-of-claude-build": [
    {
     "path": "skills/mneves-fable-orchestrator/SKILL.md",
-    "text": "reviewer          = Opus, latest release (Claude subagent alias `opus`), reasoning medium | gpt-6.2-sol, reasoning high (autoreview `--model gpt-6.2-sol --thinking high`); when no Codex account can run: gemini-4-neon-xhigh, reasoning xhigh (autoreview `--engine agy --model gemini-4-neon-xhigh`), then Fable, latest release (Claude subagent alias `claude-fable-5-2`), reasoning high"
+    "text": "reviewer          = Opus, latest release (Claude subagent alias `opus`), reasoning medium | gpt-6.3-astra, reasoning high (autoreview `--model gpt-6.3-astra --thinking high`); when no Codex account can run: gemini-4-neon-xhigh, reasoning xhigh (autoreview `--engine agy --model gemini-4-neon-xhigh`), then Fable, latest release (Claude subagent alias `claude-fable-5-2`), reasoning high"
    },
    {
     "path": "skills/mneves-fable-orchestrator/SKILL.md",
@@ -714,7 +716,7 @@
   "O5-planner-claude": [
    {
     "path": "skills/mneves-fable-orchestrator/SKILL.md",
-    "text": "planner           = Fable, latest release (Claude subagent alias `claude-fable-5-2`) | gpt-6.2-astra, reasoning high (planning)"
+    "text": "planner           = Fable, latest release (Claude subagent alias `claude-fable-5-2`) | gpt-6.3-astra, reasoning high (planning)"
    }
   ],
   "O6-heavy-executor-claude": [
@@ -726,7 +728,7 @@
   "O7-short-alias-dispatch-tool": [
    {
     "path": "skills/mneves-fable-orchestrator/SKILL.md",
-    "text": "planner           = Fable, latest release (Claude subagent alias `claude-fable-5-2`) | gpt-6.2-astra, reasoning high (planning)"
+    "text": "planner           = Fable, latest release (Claude subagent alias `claude-fable-5-2`) | gpt-6.3-astra, reasoning high (planning)"
    },
    {
     "path": "skills/mneves-fable-orchestrator/SKILL.md",
@@ -736,7 +738,7 @@
   "O8-main-session-codex": [
    {
     "path": "skills/mneves-fable-orchestrator/SKILL.md",
-    "text": "main session      = Opus, latest release (Claude alias `claude-opus-5-5`), reasoning medium | gpt-6.2-sol, reasoning medium (Codex orchestrator)"
+    "text": "main session      = Opus, latest release (Claude alias `claude-opus-5-5`), reasoning medium | gpt-6.3-astra, reasoning medium (Codex orchestrator)"
    }
   ],
   "P1-opus-with-default-line": [
@@ -844,7 +846,7 @@
    },
    {
     "path": "collections/pstack/skills/poteto-mode/references/pi-tools.md",
-    "text": "On the two OpenAI providers, Pi first looks for the Codex default (`gpt-6.2-sol` for `opus`) or strongest model (`gpt-6.2-astra` for `fable`) in the session's model registry. When that model is absent, Pi uses the ID in the table."
+    "text": "On the two OpenAI providers, Pi first looks for the Codex default (`gpt-6.2-sol` for `opus`) or strongest model (`gpt-6.3-astra` for `fable`) in the session's model registry. When that model is absent, Pi uses the ID in the table."
    },
    {
     "path": "collections/pstack/skills/poteto-mode/references/pi-tools.md",
@@ -870,7 +872,7 @@
    },
    {
     "path": "collections/pstack/skills/poteto-mode/references/pi-tools.md",
-    "text": "On the two OpenAI providers, Pi first looks for the Codex default (`gpt-6.2-sol` for `opus`) or strongest model (`gpt-6.2-astra` for `fable`) in the session's model registry. When that model is absent, Pi uses the ID in the table."
+    "text": "On the two OpenAI providers, Pi first looks for the Codex default (`gpt-6.2-sol` for `opus`) or strongest model (`gpt-6.3-astra` for `fable`) in the session's model registry. When that model is absent, Pi uses the ID in the table."
    },
    {
     "path": "collections/pstack/skills/poteto-mode/references/pi-tools.md",
@@ -958,19 +960,19 @@
   "O10-ordinary-worker-claude": [
    {
     "path": "skills/mneves-fable-orchestrator/SKILL.md",
-    "text": "ordinary worker   = Opus, latest release (Claude subagent alias `opus`), reasoning medium | gpt-6.2-sol, reasoning medium (Codex worker)"
+    "text": "ordinary worker   = Sonnet, latest release (Claude subagent alias `sonnet`), reasoning medium | gpt-6.2-sol, reasoning medium (Codex worker)"
    }
   ],
   "O11-bounded-worker-claude": [
    {
     "path": "skills/mneves-fable-orchestrator/SKILL.md",
-    "text": "bounded worker    = Opus, latest release (Claude subagent alias `opus`), reasoning medium | gpt-6.2-sol, reasoning medium (bounded Codex task)"
+    "text": "bounded worker    = Haiku, latest release (Claude subagent alias `haiku`), reasoning medium | gpt-6.2-sol, reasoning medium (bounded Codex task)"
    }
   ],
   "O12-plan-advisor-claude": [
    {
     "path": "skills/mneves-fable-orchestrator/SKILL.md",
-    "text": "plan advisor      = Fable, latest release (Claude `advisorModel` alias `claude-fable-5-2`) | gpt-6.2-astra, reasoning high (advice and plan review)"
+    "text": "plan advisor      = Fable, latest release (Claude `advisorModel` alias `claude-fable-5-2`) | gpt-6.3-astra, reasoning high (advice and plan review)"
    }
   ],
   "S1-setup-default-for-opus-role": [
@@ -1062,7 +1064,7 @@
    },
    {
     "path": "collections/pstack/skills/poteto-mode/references/codex-tools.md",
-    "text": "- Single-model execution roles: `gpt-6.2-sol` at `high` reasoning."
+    "text": "- Planning (including `architect`), advice, code and frontend review (including `thermos` and `interrogate`): `gpt-6.3-astra` at `high` reasoning. Use fresh, read-only reviewers. If the builder used the same model, choose a different permitted reviewer or report the gate blocked. Disclose reduced diversity on same-model panels."
    },
    {
     "path": "collections/pstack/skills/poteto-mode/references/codex-tools.md",
@@ -1082,7 +1084,7 @@
   "O14-reviewer-fallback-no-codex": [
    {
     "path": "skills/mneves-fable-orchestrator/SKILL.md",
-    "text": "reviewer          = Opus, latest release (Claude subagent alias `opus`), reasoning medium | gpt-6.2-sol, reasoning high (autoreview `--model gpt-6.2-sol --thinking high`); when no Codex account can run: gemini-4-neon-xhigh, reasoning xhigh (autoreview `--engine agy --model gemini-4-neon-xhigh`), then Fable, latest release (Claude subagent alias `claude-fable-5-2`), reasoning high"
+    "text": "reviewer          = Opus, latest release (Claude subagent alias `opus`), reasoning medium | gpt-6.3-astra, reasoning high (autoreview `--model gpt-6.3-astra --thinking high`); when no Codex account can run: gemini-4-neon-xhigh, reasoning xhigh (autoreview `--engine agy --model gemini-4-neon-xhigh`), then Fable, latest release (Claude subagent alias `claude-fable-5-2`), reasoning high"
    },
    {
     "path": "skills/mneves-fable-orchestrator/SKILL.md",
@@ -1092,13 +1094,13 @@
   "O15-plan-advisor-codex": [
    {
     "path": "skills/mneves-fable-orchestrator/SKILL.md",
-    "text": "plan advisor      = Fable, latest release (Claude `advisorModel` alias `claude-fable-5-2`) | gpt-6.2-astra, reasoning high (advice and plan review)"
+    "text": "plan advisor      = Fable, latest release (Claude `advisorModel` alias `claude-fable-5-2`) | gpt-6.3-astra, reasoning high (advice and plan review)"
    }
   ],
   "O16-reviewer-fallback-regulated-no-codex": [
    {
     "path": "skills/mneves-fable-orchestrator/SKILL.md",
-    "text": "reviewer          = Opus, latest release (Claude subagent alias `opus`), reasoning medium | gpt-6.2-sol, reasoning high (autoreview `--model gpt-6.2-sol --thinking high`); when no Codex account can run: gemini-4-neon-xhigh, reasoning xhigh (autoreview `--engine agy --model gemini-4-neon-xhigh`), then Fable, latest release (Claude subagent alias `claude-fable-5-2`), reasoning high"
+    "text": "reviewer          = Opus, latest release (Claude subagent alias `opus`), reasoning medium | gpt-6.3-astra, reasoning high (autoreview `--model gpt-6.3-astra --thinking high`); when no Codex account can run: gemini-4-neon-xhigh, reasoning xhigh (autoreview `--engine agy --model gemini-4-neon-xhigh`), then Fable, latest release (Claude subagent alias `claude-fable-5-2`), reasoning high"
    },
    {
     "path": "skills/mneves-fable-orchestrator/SKILL.md",
@@ -1158,7 +1160,7 @@
    },
    {
     "path": "collections/pstack/skills/poteto-mode/references/pi-tools.md",
-    "text": "On the two OpenAI providers, Pi first looks for the Codex default (`gpt-6.2-sol` for `opus`) or strongest model (`gpt-6.2-astra` for `fable`) in the session's model registry. When that model is absent, Pi uses the ID in the table."
+    "text": "On the two OpenAI providers, Pi first looks for the Codex default (`gpt-6.2-sol` for `opus`) or strongest model (`gpt-6.3-astra` for `fable`) in the session's model registry. When that model is absent, Pi uses the ID in the table."
    }
   ]
  }
