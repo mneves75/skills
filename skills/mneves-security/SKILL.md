@@ -135,7 +135,9 @@ In **deploy-gate mode**, follow [Deploy gate and reproduction](references/deploy
 in full: freeze the exact candidate tree hash, audit all twelve areas + applicable launch
 controls, require independent acceptance for production, and write the private verdict
 record (`<unit>/.scratch/security-gate/<commit>/<target>.json` + `.md`) outside the
-tracked tree. **Blocking rules:** any open confirmed Critical/High finding or uninspected
+tracked tree. A follow-up commit that changes only non-runtime material may use the
+file's **non-runtime delta re-check** instead of re-auditing all twelve areas.
+**Blocking rules:** any open confirmed Critical/High finding or uninspected
 source blocks every target; any non-`Yes` applicable launch control or unpassed
 independent acceptance also blocks production. Only a fix, disproving evidence, or an
 owner's named waiver (`owner`, `reason`, `expires`) clears a block (`WAIVED`). Record the

@@ -92,13 +92,17 @@ value the caller controls. Failure paths that retry forever, hold locks or drop 
 Operator spend (AI tokens, SMS, email, egress) a caller can drive without a cap.
 
 **Data isolation and lifecycle** (multi-tenant stores, caches, search, backups). Tenant keys
-missing from cache, search, vector or analytics keys; application DB pools connecting as the
-table owner (or a role inheriting table ownership) and dropping privileges in-session via
-`SET ROLE <nologin>`, where `RESET ROLE` falls back to `session_user` (absent a configured
-connection-time role), restoring table-owner DDL authority to alter/disable RLS or drop
-policies (and bypassing non-forced RLS directly); signed or shareable links that outlive
-the share; derived copies (thumbnails, exports, embeddings, logs) that keep data after
-deletion; restore and migration paths that re-enable deleted users or cross tenants;
+missing from cache, search, vector or analytics keys; application DB pools connecting as a
+login that owns, inherits, or can assume (`SET ROLE`) tenant-table ownership — or that
+carries or can assume a role with `SUPERUSER` or effective `BYPASSRLS` — and
+dropping privileges in-session via `SET ROLE <nologin>`, where `SET ROLE NONE` restores
+`session_user` directly (`RESET ROLE` restores `session_user` absent a connection-time role
+override) and `SET ROLE` can still assume any reachable role: ownership (direct or
+inherited) or `SUPERUSER` restores DDL authority to alter/disable RLS or drop policies, and
+ownership also bypasses non-forced RLS, while `BYPASSRLS` grants no DDL but skips RLS
+policies — including forced RLS — on already-authorized operations; signed or shareable
+links that outlive the share; derived copies (thumbnails, exports, embeddings, logs) that keep data
+after deletion; restore and migration paths that re-enable deleted users or cross tenants;
 deletion that leaves backups, replicas or third-party copies without a recorded retention.
 
 **Desktop, mobile and local IPC** (native apps, deep links, helpers, daemons). Deep links and
