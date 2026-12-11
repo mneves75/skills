@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-11
+
+### Added
+- Coordinate T3 Code work from one session and measure complete main-agent usage by workspace.
+  The read-only `tools/scripts/t3-usage.py` reports coverage separately from token counts and
+  excludes partial turns. Child usage is outside those totals.
+
+### Changed
+- Use GPT-6.3 Astra for Codex coordination, planning, advice, code review and frontend review.
+  Keep Sol for implementation, Sonnet for routine Claude edits and Haiku for read-only summaries.
+  Preserve caller overrides. Independent review requires a model other than the builder.
+- Align the pstack Codex and Pi mappings, portable review command and routing controls.
+  Review prompts ask for missing viewport evidence and reproducible clipping reports.
+  A policy denial stops the action even if another provider is available.
+
 ## [2.3.4] - 2026-12-10
 
 ### Changed

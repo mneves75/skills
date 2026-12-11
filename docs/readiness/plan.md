@@ -1,5 +1,12 @@
 # Production readiness plan
 
+For 2.4.0, start from the 2.3.4 production cursor `6b724d1`. Reassess the shipped
+routing instructions, changed review command, CI and SQLite usage reader. Require
+literal workspace isolation, missing-counter controls, regeneration of the vendored
+references and live routing against both texts. The static site is the only hosted
+artifact. The private production records and annotated release tag hold binding results.
+The previous assessment expired on 2026-12-11 at 13:39:30 UTC.
+
 > Historical note: the original 2026-10-18 plan predates the retirement of the two SRE candidate
 > skills into `docs/sre-guides/`. Where it names the seven-file skill manifest or the follow-up,
 > it describes the candidate as it was then; it was not re-run on the guides-only candidate.

@@ -35,6 +35,31 @@ dispatch the model and reasoning effort each seat is meant to run at? Cases live
 
 ## History
 
+### 2.4.0 candidate verification
+
+The [test record](tests.json) covers local checks. The binding live comparison,
+independent acceptance and deployment records stay private per CONTRIBUTING.md.
+The first baseline attempt stopped after the default Claude login expired. The
+configured subscription launcher provided a working route for the full comparison.
+The first collection regeneration lacked three pinned component commits. Fetching the
+exact pins let the sync validate all 43 generated skills. The existing init script suffices.
+
+#### Standards
+
+The review reproduced a mismatch between an exact workspace string and a normalized
+path. The new CLI fixture returned null before the fix. It now selects only the saved
+root, including a trailing slash and a lexical parent segment. The reader still opens
+the database read-only.
+
+#### Spec
+
+The review found conflicting fallback instructions and missing visual-evidence rules.
+The rendered prompt check failed before the change. The reviewer now asks for both
+viewports and marks gaps. The routing checks distinguish a policy stop from lack of quota.
+The static tests check the text, not an actual T3 child or fleet deployment.
+
+### Previous checkpoints
+
 - 2026-12-11, revision 16 against the same 2.3.4 baseline. O8 names the coordinator,
   O10 the ordinary editor and O11 a read-only helper. The old text failed four
   anchor checks including the shared O1 row. The updated text passes 37 cases and
