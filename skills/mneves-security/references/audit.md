@@ -26,19 +26,24 @@ For Supabase/Postgres, inspect migrations/schema, grants, RLS enablement (`ENABL
 `FORCE ROW LEVEL SECURITY`) and policies for SELECT/INSERT/UPDATE/DELETE, including
 USING and WITH CHECK, ownership/tenant mutation, role escalation and permissive policy
 combinations. Verify that both the DDL/table-owner migrator `LOGIN` role and the
-application runtime `LOGIN` role are `NOSUPERUSER` and `NOBYPASSRLS`: the runtime role
-must not own tenant tables, must have no direct or transitive path to any table-owner
-role via privilege inheritance (`INHERIT` / `pg_has_role(..., 'USAGE')`) or a `SET`
-role-grant chain (`pg_has_role(..., 'SET')`), and must bind tenant context per
-transaction (`set_config(..., true)`). Flag any runtime pool that authenticates as the
-table owner (or as a login with a direct or transitive `INHERIT` or `SET` path to table
-ownership) and drops privileges in-session via `SET ROLE <nologin>`: `RESET ROLE`
-restores `session_user` whenever no connection-time role override is set, and `SET ROLE`
-can still assume `session_user` or any table-owner role along its `SET` grant chain —
-regaining DDL authority to alter/disable RLS or drop policies (and bypassing RLS directly
-whenever `FORCE ROW LEVEL SECURITY` is absent). Check exposed schemas, views/functions
-(including definer privileges and search paths), RPCs, storage buckets, object policies
-and signed URLs. Enabled RLS alone is not a sufficient control.
+application runtime `LOGIN` role — together with every role the runtime login can assume
+via `SET ROLE` (directly or transitively) — are `NOSUPERUSER` and `NOBYPASSRLS`, that
+neither the runtime login nor any role it can assume directly owns or inherits ownership
+of tenant tables, and that the runtime binds tenant context per transaction
+(`set_config(..., true)`). On PostgreSQL 16+, verify direct and inherited ownership
+(`pg_has_role(..., 'USAGE')`) for the runtime login and every role it can assume
+(`pg_has_role(..., 'SET')`), rather than checking only single-hop `pg_has_role(login,
+owner, 'USAGE'|'SET')` (which misses assuming an intermediate role that inherits
+ownership); on PostgreSQL 15, assumability uses `'MEMBER'` instead of `'SET'`. Flag any
+runtime pool that authenticates as a login holding, inheriting, or able to assume
+(`SET ROLE`) tenant-table ownership or `BYPASSRLS`/`SUPERUSER` privileges and drops
+privileges in-session via `SET ROLE <nologin>`: `SET ROLE NONE` restores `session_user`
+directly (`RESET ROLE` restores `session_user` whenever no connection-time role override
+is configured), and `SET ROLE` can still assume any reachable role — regaining owner DDL
+authority to alter/disable RLS or drop policies (bypassing non-forced RLS as owner, or
+bypassing even forced RLS via `BYPASSRLS`/`SUPERUSER`). Check exposed schemas,
+views/functions (including definer privileges and search paths), RPCs, storage buckets,
+object policies and signed URLs. Enabled RLS alone is not a sufficient control.
 
 Privileged/service-role clients bypass ordinary enforcement; trace server authorization
 before every privileged read/write. For other stores, inspect the equivalent resource
