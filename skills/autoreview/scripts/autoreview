@@ -457,9 +457,9 @@ CODEX_THINKING_LEVELS_BY_MODEL = {
     "gpt-6.3-astra": CODEX_ULTRA_LEVELS,
     "gpt-6.2-sol": CODEX_ULTRA_LEVELS,
 }
-# An Opus reviewer runs at medium effort unless an effort is given; other Claude models keep
+# An Opus reviewer runs at high effort unless an effort is given; other Claude models keep
 # the CLI's own default.
-CLAUDE_OPUS_DEFAULT_THINKING = "medium"
+CLAUDE_OPUS_DEFAULT_THINKING = "high"
 THINKING_LEVELS_BY_ENGINE = {
     "amp": set(AMP_THINKING_VALUES),
     "codex": {"none", "minimal", "low", "medium", "high", "xhigh", "max"},
@@ -7633,7 +7633,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--model",
         action="append",
-        help="Model override or engine=model. Repeatable. Defaults: codex=gpt-6.3-astra (high reasoning; no model fallback), claude=claude-opus-5-5 (medium effort), amp=openai/gpt-6.1-sol (xhigh reasoning), agy=gemini-4-neon-xhigh.",
+        help="Model override or engine=model. Repeatable. Defaults: codex=gpt-6.3-astra (high reasoning; no model fallback), claude=claude-opus-5-5 (high effort), amp=openai/gpt-6.1-sol (xhigh reasoning), agy=gemini-4-neon-xhigh.",
     )
     parser.add_argument(
         "--thinking", action="append",
@@ -7794,7 +7794,7 @@ def claude_model_is_opus(model: str | None) -> bool:
 
 
 def claude_chain_default_thinking(models: list[str]) -> str | None:
-    """The effort for a Claude chain with no explicit one: medium for Opus, the CLI's own otherwise.
+    """The effort for a Claude chain with no explicit one: high for Opus, the CLI's own otherwise.
 
     One --effort covers the whole invocation, so a chain that mixes Opus with another model
     has no default that keeps both, and needs the caller to choose.

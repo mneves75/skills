@@ -1320,13 +1320,13 @@ class AutoreviewCompatibilityTests(unittest.TestCase):
                 with self.assertRaisesRegex(SystemExit, f"invalid thinking level for codex model {re.escape(astra)}: {effort}"):
                     AUTOREVIEW.reviewer_args(AUTOREVIEW.parse_args())
 
-    def test_claude_opus_reviews_default_to_medium_effort(self) -> None:
+    def test_claude_opus_reviews_default_to_high_effort(self) -> None:
         cases = (
-            ([], {}, "claude-opus-5-5", "medium"),
-            (["--model", "opus"], {}, "opus", "medium"),
-            (["--model", "opus[1m]"], {}, "opus[1m]", "medium"),
-            (["--model", "claude-opus-5-5[1m]"], {}, "claude-opus-5-5[1m]", "medium"),
-            (["--fallback-model", "claude-opus-5"], {}, "claude-opus-5-5", "medium"),
+            ([], {}, "claude-opus-5-5", "high"),
+            (["--model", "opus"], {}, "opus", "high"),
+            (["--model", "opus[1m]"], {}, "opus[1m]", "high"),
+            (["--model", "claude-opus-5-5[1m]"], {}, "claude-opus-5-5[1m]", "high"),
+            (["--fallback-model", "claude-opus-5"], {}, "claude-opus-5-5", "high"),
             (["--model", "claude-opus-5-5", "--thinking", "high"], {}, "claude-opus-5-5", "high"),
             ([], {"AUTOREVIEW_CLAUDE_THINKING": "xhigh"}, "claude-opus-5-5", "xhigh"),
             (["--model", "claude-fable-5-2"], {}, "claude-fable-5-2", None),
@@ -1341,7 +1341,7 @@ class AutoreviewCompatibilityTests(unittest.TestCase):
 
     def test_claude_mixed_opus_fallback_chain_needs_an_explicit_effort(self) -> None:
         # One --effort covers the whole Claude invocation, so a chain that mixes Opus with
-        # another model has no default that keeps Opus at medium and the other at its own.
+        # another model has no default that keeps Opus at high and the other at its own.
         for overrides in (
             ["--fallback-model", "claude-fable-5-2"],
             ["--model", "claude-fable-5-2", "--fallback-model", "opus"],
