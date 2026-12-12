@@ -36,6 +36,8 @@ before it can perform ordinary implementation.
 Keep simple plans in the main session. Use the planner for difficult plans that need dedicated
 analysis.
 
+Before dispatch, read `~/.claude/reference/model-routing.md` when present. Its Phase routing table governs orchestrated implementation, coordination, independent review, fixes and delivery. For these phases it supersedes the portable defaults, column rules and fallback order below. Preserve independence, sandboxing and provider restrictions.
+
 ### Defaults
 
 The only place this skill names models. Edit this block on a model release; nothing else.
