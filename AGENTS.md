@@ -159,7 +159,8 @@ Release closeout follows [CONTRIBUTING.md#preparing-a-release](CONTRIBUTING.md#p
 Release-record rewrites preserve the original audit origin and same-commit optional-field forms;
 the operator contract and CLI regression cases live in CONTRIBUTING and `tools/scripts/deploy.test.sh`.
 Merging to `main` triggers production publication after CI, so a green PR alone is not the
-security/readiness gate. Keep the exact-candidate records private and retain them during
+security/readiness gate. Use the repository owner account for manual Pages publication.
+Keep the exact-candidate records private and retain them during
 scratch cleanup; owner waivers require their named controls, owner, reason and expiry.
 
 Always include adversarial review of code changes. Use local `cccc` for supported changed

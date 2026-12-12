@@ -166,6 +166,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). Security reports: [SECURITY.md](SECURITY
 Publishing follows [Preparing a Release](CONTRIBUTING.md#preparing-a-release): merging to
 `main` publishes the site after CI succeeds. Security and readiness gates remain separate
 from CI and merge approval; their current tracked assessment is in [the readiness ledger](docs/readiness/ledger.md).
+The current Pages workflow requires the repository owner for manual publication, including rollbacks.
 
 ## License
 

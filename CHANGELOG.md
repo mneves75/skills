@@ -22,6 +22,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Review prompts ask for missing viewport evidence and reproducible clipping reports.
   A policy denial stops the action even if another provider is available.
 
+### Fixed
+- Restrict manual GitHub Pages publications and their reruns to the repository owner.
+
 ## [2.3.4] - 2026-12-10
 
 ### Changed

@@ -178,3 +178,8 @@ blocks forms and base-URL changes, plus a `strict-origin-when-cross-origin` refe
 HSTS, `X-Content-Type-Options` and frame protection need response headers, which this hosting
 cannot send, and `github.io` is not on the browsers' HSTS preload list (checked 2026-10-28). The site holds no accounts,
 cookies, forms or state-changing actions.
+
+The current Pages workflow requires the repository owner as both the original actor and the actor
+who triggered a manual publication, including rollback and CI-waiver dispatches. Historical reruns
+use the workflow revision from the original run. Automatic publication still follows a successful CI
+push run for the current `main` tip.
