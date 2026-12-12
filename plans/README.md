@@ -9,6 +9,7 @@
 | [Complexity integration](cccc-review-integration.md) | P1 | Released in 1.32.0 |
 | [004: Release 1.45.0 closeout and the closeout script](004-release-1-45-closeout.md) | P1 | 1.45.0 closeout executed; 1.45.1 folded its binding run and fixed `deploy.sh`'s record and tag-message defects; closeout script not built |
 | [006: Preserve release audit origins](006-release-audit-provenance.md) | P1 | Released in 1.46.1; exact-candidate acceptance and binding results remain in private release records |
+| [007: Verify routing and T3 accounting](007-t3-routing.md) | P1 | Repository changes implemented for 2.4.0. Host rollout requires separate verification. |
 
 The existing complexity-integration plan on main is preserved.
 Each plan records its own scope, acceptance criteria and release boundaries.

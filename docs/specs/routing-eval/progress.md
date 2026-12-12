@@ -35,6 +35,54 @@ dispatch the model and reasoning effort each seat is meant to run at? Cases live
 
 ## History
 
+### 2.4.0 candidate verification
+
+The [test record](tests.json) covers local checks. The binding live comparison,
+independent acceptance and deployment records stay private per CONTRIBUTING.md.
+The first baseline attempt stopped after the default Claude login expired. The
+configured subscription launcher provided a working route for the full comparison.
+The first collection regeneration lacked three pinned component commits. Fetching the
+exact pins let the sync validate all 43 generated skills. The existing init script suffices.
+
+#### Standards
+
+The review reproduced a mismatch between an exact workspace string and a normalized
+path. The new CLI fixture returned null before the fix. It now selects only the saved
+root, including a trailing slash and a lexical parent segment. The reader still opens
+the database read-only.
+
+#### Spec
+
+The review found conflicting fallback instructions and missing visual-evidence rules.
+The rendered prompt check failed before the change. The reviewer now asks for both
+viewports and marks gaps. The routing checks distinguish a policy stop from lack of quota.
+The static tests check the text, not an actual T3 child or fleet deployment.
+
+The baseline met its live control on both consumers. All 180 unchanged samples
+matched and all 42 samples for changed cases differed, with zero provider errors.
+Independent review of `4847a07` found that removing an older model's effort table
+also rejected an explicit override. The command-construction test reproduced that
+failure. Restoring validation for explicit callers passed the same test. No default
+selects that model. The superseded candidate run was stopped before completion.
+Require a fresh full comparison on the corrected commit. Do not pool partial results.
+
+### Previous checkpoints
+
+- 2026-12-11, revision 16 against the same 2.3.4 baseline. O8 names the coordinator,
+  O10 the ordinary editor and O11 a read-only helper. The old text failed four
+  anchor checks including the shared O1 row. The updated text passes 37 cases and
+  102 anchors. The runner's 38 tests and the isolated lane test pass. A manual
+  independent check covered five delegation decisions and prompted an explicit
+  check for pending edits before handing off a checkout. The T3 usage reader was
+  tested against a local projection and a synthetic fixture. No live T3 delegation,
+  multi-host rollout or paid two-consumer comparison was performed.
+
+- 2026-12-11, working tree against 2.3.4. Revision 15 changes O4, O15, P19 and P20.
+  The isolated default-model check failed before the implementation. After regeneration,
+  37 cases and 102 anchors held and the 38 runner tests passed. A single read-only CLI
+  response confirms access on one route. The paid two-consumer and baseline runs remain open.
+  See the [optimization plan](optimization-plan.md) for the proposed follow-up.
+
 - **1.47.0, revisions 1 to 4 (private scratch).** Built after two independent acceptance rounds
   failed readiness AI-01 for lacking an eval of the changed model configuration.
   - Revision 1: 17 cases. A red run on the pre-fix text found Pi's panel line holding Opus at

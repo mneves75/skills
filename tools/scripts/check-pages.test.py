@@ -60,14 +60,22 @@ class PagesGuardTests(unittest.TestCase):
             '''))
             fake.chmod(0o755)
 
-            def case(label, event, head, allowed, conclusion="success", main=tip, sha="", reason="", approved=""):
-                return label, event, head, allowed, conclusion, main, sha, reason, approved
+            def case(label, event, head, allowed, conclusion="success", main=tip, sha="", reason="", approved="",
+                     actor_id="101", triggering_actor="pages-owner"):
+                return label, event, head, allowed, conclusion, main, sha, reason, approved, actor_id, triggering_actor
 
             dispatch, automatic = "workflow_dispatch", "workflow_run"
             cases = [
-                case("automatic tip", automatic, tip, True),
+                case("automatic tip", automatic, tip, True, actor_id="202", triggering_actor="contributor"),
                 case("automatic stale commit", automatic, earlier, False),
                 case("successful rollback", dispatch, earlier, True),
+                case("non-owner dispatch of main", dispatch, tip, False, actor_id="202"),
+                case("non-owner rollback", dispatch, earlier, False, actor_id="202"),
+                case("non-owner rerun of owner's dispatch", dispatch, tip, False, triggering_actor="contributor"),
+                case("unresolved initiator", dispatch, tip, False, actor_id=""),
+                case("missing rerun actor", dispatch, tip, False, triggering_actor=""),
+                case("non-owner with approved waiver", dispatch, tip, False, sha=tip, reason=REASON,
+                     approved=tip, actor_id="202"),
                 case("unmerged dispatch", dispatch, unmerged, False),
                 *[case(f"dispatch CI {conclusion or 'missing'}", dispatch, earlier, False, conclusion)
                   for conclusion in ["failure", "cancelled", "", "null", "api-error"]],
@@ -101,7 +109,7 @@ class PagesGuardTests(unittest.TestCase):
                 case("automatic tip with a leftover approval", automatic, tip, True, approved=tip),
                 case("automatic stale commit with a leftover approval", automatic, earlier, False, approved=earlier),
             ]
-            for label, event, head, allowed, conclusion, main, sha, reason, approved in cases:
+            for label, event, head, allowed, conclusion, main, sha, reason, approved, actor_id, triggering_actor in cases:
                 with self.subTest(label):
                     git("update-ref", "refs/remotes/origin/main", main)
                     git("checkout", "--detach", head)
@@ -112,6 +120,8 @@ class PagesGuardTests(unittest.TestCase):
                         ["bash", "-e", "-c", GUARD], cwd=root, text=True, capture_output=True,
                         env={**os.environ, "PATH": f"{root}{os.pathsep}{os.environ['PATH']}",
                              "EVENT": event, "EXPECTED_COMMIT": head, "CI_CONCLUSION": conclusion,
+                             "ACTOR_ID": actor_id, "REPOSITORY_OWNER_ID": "101",
+                             "TRIGGERING_ACTOR": triggering_actor, "REPOSITORY_OWNER": "pages-owner",
                              "CI_WAIVER_SHA": sha, "CI_WAIVER_REASON": reason, "CI_WAIVER_APPROVED_SHA": approved,
                              "GH_CALLED": str(called), "GITHUB_STEP_SUMMARY": str(summary)},
                         timeout=10,
@@ -119,6 +129,8 @@ class PagesGuardTests(unittest.TestCase):
                     output = result.stdout + result.stderr
                     self.assertEqual(result.returncode == 0, allowed, output)
                     waived = summary.read_text()
+                    if event == dispatch and (actor_id != "101" or triggering_actor != "pages-owner"):
+                        self.assertFalse(called.exists(), "Unauthorized manual publication must stop before checking CI")
                     if sha or reason:
                         self.assertFalse(called.exists(), "A waiver request must never query or fall back to CI")
                     if allowed and sha:
@@ -138,17 +150,31 @@ class PagesGuardTests(unittest.TestCase):
         self.assertNotIn("${{", GUARD, "Never interpolate expressions into the guard's shell code")
         step = WORKFLOW.split("      - name: Publish only", 1)[1].split("        run: |\n", 1)[0]
         bindings = {
+            "ACTOR_ID": "github.actor_id",
+            "REPOSITORY_OWNER_ID": "github.repository_owner_id",
+            "TRIGGERING_ACTOR": "github.triggering_actor",
+            "REPOSITORY_OWNER": "github.repository_owner",
             "CI_WAIVER_SHA": "inputs.ci_waiver_sha",
             "CI_WAIVER_REASON": "inputs.ci_waiver_reason",
             "CI_WAIVER_APPROVED_SHA": "vars.CI_WAIVER_APPROVED_SHA",
         }
         for variable, expression in bindings.items():
             self.assertIn(f"\n          {variable}: ${{{{ {expression} }}}}\n", step)
-            self.assertEqual(WORKFLOW.count(expression), 1, f"{expression} is used only as guard data")
+            self.assertEqual(WORKFLOW.count(f"${{{{ {expression} }}}}"), 1, f"{expression} is used only as guard data")
         self.assertEqual(re.findall(r"\$\{\{[^}]*\bvars\.", WORKFLOW), ["${{ vars."],
                          "The guard reads the approval only through this one vars expression; its scope is "
                          "proved by the publisher's operator gate (CONTRIBUTING.md), not by the workflow")
         self.assertIn("    environment:\n      name: github-pages\n", WORKFLOW)
+
+    def test_manual_admission_runs_before_the_shared_deployment_queue(self):
+        self.assertNotRegex(WORKFLOW, r"(?m)^concurrency:")
+        admission = WORKFLOW.split("  deploy:\n", 1)[1].split("    concurrency:\n", 1)[0]
+        self.assertIn("github.event_name == 'workflow_dispatch'", admission)
+        self.assertIn("github.actor_id == github.repository_owner_id", admission)
+        self.assertIn("github.triggering_actor == github.repository_owner", admission)
+        self.assertIn("github.event_name == 'workflow_run'", admission)
+        self.assertIn("github.event.workflow_run.conclusion == 'success'", admission)
+        self.assertIn("    concurrency:\n      group: pages\n      cancel-in-progress: false\n", WORKFLOW)
 
 
 if __name__ == "__main__":

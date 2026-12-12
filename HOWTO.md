@@ -807,7 +807,8 @@ the loop ends. Findings map to *fixed*, *disproved* or *blocked*, nothing else.
 
 ## mneves-fable-orchestrator
 
-**What it does.** Splits non-trivial work between a main session that plans, advises and
+**What it does.** One coordinator handles small tasks directly. It splits larger work
+between a main session that plans, advises and
 reviews and the executors it dispatches. The main session writes the spec, reads what comes back
 and accepts it; workers, a heavy executor or a low-cost economy executor build substantial,
 independent, checkable work, and the main session makes smaller changes itself and may keep the
@@ -816,7 +817,14 @@ reviewing run on different seats: code review runs on the other host's reviewer 
 Claude-built work, Claude reviews Codex-built work), so the model that built a change never
 reviews it. The concrete
 models and reasoning tiers live only in the skill's Defaults block.
-When no Codex account can run, the skill's Defaults block names an explicit coding fallback and an
+For T3 Code, follow the [dispatch guide](skills/mneves-fable-orchestrator/references/t3-dispatch.md).
+Assign one owner per result, check the requested model against the destination catalog and
+reuse a child for corrections. A reviewer needs the builder's identity and the fixed diff.
+For visible changes, supply desktop and narrow-screen captures. Record missing views as gaps.
+The [local usage reader](docs/usage-efficiency.md#check-local-t3-coverage) reports main-agent
+coverage only. Include child calls separately when comparing cost per accepted task.
+
+A policy denial stops the action. When no Codex account can run due to availability, the skill's Defaults block names an explicit coding fallback and an
 ordered review fallback (skipping the first fallback on client, personal or regulated data), records
 why each skipped seat could not run, and never lets a fallback review a change its own model built.
 If the economy executor's model cannot run and no other authorized seat for the role can, the seat is

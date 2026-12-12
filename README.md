@@ -1,6 +1,6 @@
 # Skills
 
-![Version](https://img.shields.io/badge/version-2.3.4-blue)
+![Version](https://img.shields.io/badge/version-2.4.0-blue)
 ![License](https://img.shields.io/badge/license-Apache--2.0%20%2B%20MIT-green)
 ![CI](https://github.com/mneves75/skills/actions/workflows/ci.yml/badge.svg)
 ![Claude Code](https://img.shields.io/badge/Claude%20Code-compatible-purple)
@@ -42,7 +42,7 @@ artifacts.
 | [mneves-security](skills/mneves-security/) | Evidence-backed security/privacy audit and vulnerability hunting (candidates must name a crossed boundary and survive a fresh disprover), ordered remediation, authorized safe fixes and the mandatory gate before every staging or production deploy, using current OWASP guidance, adversarial review and independent acceptance |
 | [security-audit](skills/security-audit/) | Six-phase, coverage-led source audit with independent candidate and final verification, three finding verdicts, a schema-checked ledger and machine-readable findings; ships its Node validators and tests, and is not a deploy gate |
 | [mneves-production-readiness](skills/mneves-production-readiness/) | Gate staging and production deploys on production readiness: a ledger of evidence-backed controls (data, recovery, money, operations, ownership), a verdict per target and a detailed fix plan; security rows delegate to `mneves-security` |
-| [mneves-fable-orchestrator](skills/mneves-fable-orchestrator/) | The main session plans, advises and reviews; executors build from a written spec. Models live in one Defaults block, including an economy executor seat; ships [`codex-lane`](skills/mneves-fable-orchestrator/tools/codex-lane) |
+| [mneves-fable-orchestrator](skills/mneves-fable-orchestrator/) | One coordinator assigns independent tasks, keeps reviewers separate from builders and verifies results. Includes [T3 Code dispatch](skills/mneves-fable-orchestrator/references/t3-dispatch.md) and [usage measurement](docs/usage-efficiency.md#check-local-t3-coverage). Ships [`codex-lane`](skills/mneves-fable-orchestrator/tools/codex-lane) |
 | [mneves-ship-deploy](skills/mneves-ship-deploy/) | Deploy the pushed commit, prove it live, then tag, through dev (when present) and staging without redundant confirmation; explicit approval of the exact candidate before production; ships a release-contract check |
 | [mneves-teach-back-srs](skills/mneves-teach-back-srs/) | Spaced-repetition learning through codebase teach-back sessions (SM-2 + SQLite) |
 | [mneves-verify](skills/mneves-verify/) | Independent verification before done/fixed/shipped: fresh context checks the artifact against criteria, PASS/FAIL/BLOCKED |
@@ -166,6 +166,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). Security reports: [SECURITY.md](SECURITY
 Publishing follows [Preparing a Release](CONTRIBUTING.md#preparing-a-release): merging to
 `main` publishes the site after CI succeeds. Security and readiness gates remain separate
 from CI and merge approval; their current tracked assessment is in [the readiness ledger](docs/readiness/ledger.md).
+The current Pages workflow requires the repository owner for manual publication, including rollbacks.
 
 ## License
 
