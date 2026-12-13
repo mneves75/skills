@@ -1,7 +1,7 @@
 Adaptation 01-model-routing-and-autonomy
 
 Claude-side roles run on Opus and Fable only (Fable at xhigh effort; patch 07 runs Opus at medium),
-Codex on Sol at high; planning and advice take the host's advisor route. Pi's `fable` row keeps
+Codex on gpt-6.3-astra at high; planning and advice take the host's advisor route. Pi's `fable` row keeps
 the extension's Astra resolution. poteto-mode works without asking only on the local machine and pauses before push,
 deploy, publish, send, any external write, credentials or scope expansion. Updated for pstack 0.15.46 /
 pstack-claude 0.9.153 where architect, how, reflect and why no longer carry separate Models sections.
@@ -109,10 +109,10 @@ index 89dea8a..4df5018 100644
 -- Roles that default to the Claude worker model (`feature, refactoring`): your fast Codex code model (for example `gpt-6.2-sol`).
 -- Roles that default to the strongest Claude model (`strongest judgment`): your strongest Codex model (for example `gpt-6.2-astra`).
 -- Diverse-model panels (`arena`, `interrogate`): the adversarial signal comes from model diversity, so use the distinct Codex models available to you. A good default panel on ChatGPT is `gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6.1-terra`, `gpt-6-luna`. If only one model family is reachable, or `spawn_agent` exposes no `model` field, vary reasoning effort where the schema has `reasoning_effort`, and note in the verdict that diversity was reduced.
-+- Single-model execution roles: `gpt-6.2-sol` at `high` reasoning.
-+- Roles that default to the Claude worker model (`feature, refactoring`): `gpt-6.2-sol` at `high` reasoning.
-+- Roles that default to the strongest Claude model (`strongest judgment`): `gpt-6.2-sol` at `high` reasoning.
-+- Execution and review panels (`arena`, `interrogate`): use `gpt-6.2-sol` at `high` reasoning. Note reduced model diversity when every participant uses the same model or the spawn schema exposes no `model` field; independent contexts do not provide cross-model independence.
++- Single-model execution roles: `gpt-6.3-astra` at `high` reasoning.
++- Roles that default to the Claude worker model (`feature, refactoring`): `gpt-6.3-astra` at `high` reasoning.
++- Roles that default to the strongest Claude model (`strongest judgment`): `gpt-6.3-astra` at `high` reasoning.
++- Execution and review panels (`arena`, `interrogate`): use `gpt-6.3-astra` at `high` reasoning. Note reduced model diversity when every participant uses the same model or the spawn schema exposes no `model` field; independent contexts do not provide cross-model independence.
 +- Planning (`architect`) and read-only advice: select the host's dedicated planning/advisor route and its effort, rather than an execution alias. Never use that route for implementation or code review.
  
  `/setup-pstack` writes the configured model list. On Codex, set it to your Codex model slugs.

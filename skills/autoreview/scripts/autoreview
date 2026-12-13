@@ -437,7 +437,7 @@ AGY_CREDENTIAL_PATH_ENV_KEYS = {
 }
 DEFAULT_MODEL_BY_ENGINE = {
     "amp": "openai/gpt-6.1-sol",
-    "codex": "gpt-6.2-sol",
+    "codex": "gpt-6.3-astra",
     "claude": "claude-opus-5-5",
     "agy": "gemini-4-neon-xhigh",
 }
@@ -455,6 +455,7 @@ CODEX_THINKING_LEVELS_BY_MODEL = {
     "gpt-6-astra": CODEX_ASTRA_LEVELS,
     "gpt-6.2-astra": CODEX_GPT_6_2_LEVELS,
     "gpt-6.2-sol": CODEX_GPT_6_2_LEVELS,
+    "gpt-6.3-astra": CODEX_GPT_6_2_LEVELS,
 }
 # An Opus reviewer runs at medium effort unless an effort is given; other Claude models keep
 # the CLI's own default.
@@ -7629,13 +7630,13 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--model",
         action="append",
-        help="Model override or engine=model. Repeatable. Defaults: codex=gpt-6.2-sol (high reasoning; no model fallback), claude=claude-opus-5-5 (medium effort), amp=openai/gpt-6.1-sol (xhigh reasoning), agy=gemini-4-neon-xhigh.",
+        help="Model override or engine=model. Repeatable. Defaults: codex=gpt-6.3-astra (high reasoning; no model fallback), claude=claude-opus-5-5 (medium effort), amp=openai/gpt-6.1-sol (xhigh reasoning), agy=gemini-4-neon-xhigh.",
     )
     parser.add_argument(
         "--thinking", action="append",
         help="Thinking/effort override or engine=level. Repeatable. "
         "Codex: none, minimal, low, medium, high, xhigh, max. "
-        "gpt-6-astra requires low through max. gpt-6.2-astra and gpt-6.2-sol support low through ultra. "
+        "gpt-6-astra requires low through max. gpt-6.2-astra, gpt-6.2-sol, and gpt-6.3-astra support low through ultra. "
         "Claude: low, medium, high, xhigh, max. Amp: none, low, medium, high, xhigh, max. "
         "Pi: off, minimal, low, medium, high, xhigh. Kimi: off, on. "
         "Agy: low, medium, high, xhigh, max (tier-suffixed models such as gemini-4-neon-xhigh fix their tier).",

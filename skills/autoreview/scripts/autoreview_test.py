@@ -2334,8 +2334,8 @@ class AutoreviewCompatibilityTests(unittest.TestCase):
 
     def test_codex_defaults_and_overrides(self) -> None:
         for options, model, thinking, fallback in (
-            ([], "gpt-6.2-sol", "high", None),
-            (["--thinking", "medium"], "gpt-6.2-sol", "medium", None),
+            ([], "gpt-6.3-astra", "high", None),
+            (["--thinking", "medium"], "gpt-6.3-astra", "medium", None),
             (["--model", "custom-model", "--thinking", "low"], "custom-model", "low", None),
         ):
             with self.subTest(options=options), mock.patch.dict(os.environ, {}, clear=True), mock.patch.object(

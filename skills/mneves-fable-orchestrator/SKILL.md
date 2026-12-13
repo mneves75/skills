@@ -42,16 +42,16 @@ analysis.
 The only place this skill names models. Edit this block on a model release; nothing else.
 
 ```
-main session      = Opus, latest release (Claude alias `claude-opus-5-5`), reasoning medium | gpt-6.2-sol, reasoning medium (Codex orchestrator)
-frontend subagent = Opus, latest release (Claude subagent alias `opus`), reasoning medium | gpt-6.2-sol, reasoning high (Codex worker)
-ordinary worker   = Opus, latest release (Claude subagent alias `opus`), reasoning medium | gpt-6.2-sol, reasoning medium (Codex worker)
-bounded worker    = Opus, latest release (Claude subagent alias `opus`), reasoning medium | gpt-6.2-sol, reasoning medium (bounded Codex task)
-heavy executor    = Opus, latest release (Claude subagent alias `opus`), reasoning medium | gpt-6.2-sol, reasoning high (Codex worker)
-coding fallback   = gemini-4-neon-xhigh, reasoning xhigh (after gpt-6.2-sol, via `agy-yolo --model gemini-4-neon-xhigh` inside an enclosing container)
-reviewer          = Opus, latest release (Claude subagent alias `opus`), reasoning medium | gpt-6.2-sol, reasoning high (autoreview `--model gpt-6.2-sol --thinking high`); when no Codex account can run: gemini-4-neon-xhigh, reasoning xhigh (autoreview `--engine agy --model gemini-4-neon-xhigh`), then Fable, latest release (Claude subagent alias `claude-fable-5-2`), reasoning high
-planner           = Fable, latest release (Claude subagent alias `claude-fable-5-2`) | gpt-6.2-astra, reasoning high (planning)
-plan advisor      = Fable, latest release (Claude `advisorModel` alias `claude-fable-5-2`) | gpt-6.2-astra, reasoning high (advice and plan review)
-specialist        = gpt-6.2-sol, reasoning high (specialist execution; a specialist review takes the reviewer seat)
+main session      = Opus, latest release (Claude alias `claude-opus-5-5`), reasoning medium | gpt-6.3-astra, reasoning medium (Codex orchestrator)
+frontend subagent = Opus, latest release (Claude subagent alias `opus`), reasoning medium | gpt-6.3-astra, reasoning high (Codex worker)
+ordinary worker   = Opus, latest release (Claude subagent alias `opus`), reasoning medium | gpt-6.3-astra, reasoning medium (Codex worker)
+bounded worker    = Opus, latest release (Claude subagent alias `opus`), reasoning medium | gpt-6.3-astra, reasoning medium (bounded Codex task)
+heavy executor    = Opus, latest release (Claude subagent alias `opus`), reasoning medium | gpt-6.3-astra, reasoning high (Codex worker)
+coding fallback   = gemini-4-neon-xhigh, reasoning xhigh (after gpt-6.3-astra, via `agy-yolo --model gemini-4-neon-xhigh` inside an enclosing container)
+reviewer          = Opus, latest release (Claude subagent alias `opus`), reasoning medium | gpt-6.3-astra, reasoning high (autoreview `--model gpt-6.3-astra --thinking high`); when no Codex account can run: gemini-4-neon-xhigh, reasoning xhigh (autoreview `--engine agy --model gemini-4-neon-xhigh`), then Fable, latest release (Claude subagent alias `claude-fable-5-2`), reasoning high
+planner           = Fable, latest release (Claude subagent alias `claude-fable-5-2`) | gpt-6.3-astra, reasoning high (planning)
+plan advisor      = Fable, latest release (Claude `advisorModel` alias `claude-fable-5-2`) | gpt-6.3-astra, reasoning high (advice and plan review)
+specialist        = gpt-6.3-astra, reasoning high (specialist execution; a specialist review takes the reviewer seat)
 economy executor  = opencode-go/glm-5.3, reasoning high (pi on any host; the only substitute when no Claude, Codex, or coding fallback seat for that role can run)
 ```
 
@@ -88,7 +88,7 @@ Planning and plan advice run only on their own seats. Crossing means the change 
 other provider: authorize that disclosure as you would for any review provider before dispatching
 it.
 
-Verified against the vendor model lists on 2026-12-10; a release re-verifies every id above and
+Verified against the vendor model lists on 2026-12-13; a release re-verifies every id above and
 updates this date (CI requires it to match the release date, and that the values named above
 appear nowhere else in this file). A seat that names a versioned alias stays on that release
 when the host's short alias moves; check what each short alias resolves to on every release.

@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.3.5] - 2026-12-13
+
+### Changed
+- Codex seats move to `gpt-6.3-astra` (owner, 2026-12-13): the `mneves-fable-orchestrator` Defaults block (main session, workers, heavy executor, reviewer, planner, plan advisor, specialist), the pstack Codex mapping in `poteto-mode/references/codex-tools.md` (through adaptations 01, 08 and 11), autoreview's default Codex model, and the Codex consumers of the routing, catalog and baseline-delta evals. Every reasoning effort stays as in 2.3.4, and the Codex-unavailable fallbacks (`gemini-4-neon-xhigh` through Agy) are unchanged.
+- autoreview accepts `ultra` for `gpt-6.3-astra`, as the Codex model catalog lists it. The Amp default (`openai/gpt-6.1-sol`) and the pstack Pi table (6.1 ids, Pi registry preference for the 6.2 ids) are unchanged.
+- Routing eval revision 15 marks O4, O8, O15 and P19 changed against the 2.3.4 baseline. Orchestrator Defaults re-verified against the vendor model lists on 2026-12-13.
+
 ## [2.3.4] - 2026-12-10
 
 ### Changed

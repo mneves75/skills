@@ -132,7 +132,7 @@ the adaptation.
 10. **Codex prompt guidance** (`10`). Adds standalone Codex dispatch brief guidance and prefix
     continuity notes to `codex-tools.md` and `poteto-help/references/prompting.md`.
 11. **Agy fallback** (`11`). Documents the `gemini-4-neon-xhigh` coding and isolated review
-    fallback after `gpt-6.2-sol` in `codex-tools.md` with container and data-disclosure bounds.
+    fallback after `gpt-6.3-astra` in `codex-tools.md` with container and data-disclosure bounds.
 12. **`/reframe` invocation and catalog hygiene** (`12`). Keeps `/reframe` explicit-only (the
     port now ships the skill itself), drops references to excluded `dsh-tools.md` (DeepSeek disabled),
     tightens `typescript-best-practices` and `how` descriptions against false triggers, and
