@@ -13,7 +13,8 @@ Boundary (the same one autoreview's agy engine uses):
 - an empty workspace and an isolated HOME holding only a link to the macOS login Keychains, so no
   user hooks, plugins, MCP servers, global rules or repository instructions load. No credential
   file is read or copied.
-A reply is accepted only if the stream starts in strict mode, no tool step completed, no denied
+A reply is accepted only if every init is strict, every tool or subagent step ends denied by the
+permission check (anything else, including an execution error, is a breach), no denied
 action cut the turn short, and the final status is SUCCESS with a non-empty response.
 Exit codes: 0 ok, 2 boundary violation or unusable reply, 3 agy failed or timed out.
 """
@@ -88,7 +89,9 @@ def main():
         print(f"agy: saiu com {proc.returncode}", file=sys.stderr)
         return 3
 
-    estrito, final, violacoes, ferramentas = False, None, [], []
+    estrito, viu_init, final, violacoes, ferramentas = True, False, None, [], []
+    etapas = {}  # step_index -> (rótulo, estado final, mensagem de erro)
+    sintetico = -1
     for linha in out.splitlines():
         if not linha.strip():
             continue
@@ -97,21 +100,39 @@ def main():
         except json.JSONDecodeError:
             print(f"agy: linha não JSON: {linha[:200]}", file=sys.stderr)
             return 2
+        if not isinstance(ev, dict):
+            print("agy: evento com formato inesperado", file=sys.stderr)
+            return 2
         tipo = ev.get("event")
         if tipo == "init":
-            estrito = (ev.get("init") or {}).get("permission_mode") == "strict"
+            viu_init = True
+            estrito = estrito and (ev.get("init") or {}).get("permission_mode") == "strict"
         elif tipo == "step_update":
             st = ev.get("step_update") or {}
-            if st.get("step_type") == "subagent" or st.get("subagent_info") is not None:
-                violacoes.append(f"subagent:{st.get('state')}")
-            elif st.get("step_type") == "tool":
-                nome, estado = st.get("tool_name"), st.get("state")
+            e_sub = st.get("step_type") == "subagent" or st.get("subagent_info") is not None
+            if e_sub or st.get("step_type") == "tool":
+                nome = "subagent" if e_sub else st.get("tool_name")
+                estado = st.get("state")
+                if not isinstance(nome, str) or not isinstance(estado, str):
+                    print("agy: etapa de ferramenta malformada", file=sys.stderr)
+                    return 2
+                info = st.get("tool_info") if isinstance(st.get("tool_info"), dict) else {}
+                erro = info.get("error") if isinstance(info.get("error"), dict) else (st.get("error") or {})
+                msg = erro.get("message") if isinstance(erro, dict) else ""
+                idx = st.get("step_index")
+                if not isinstance(idx, int) or isinstance(idx, bool):
+                    idx, sintetico = sintetico, sintetico - 1
+                etapas[idx] = (nome, estado, msg if isinstance(msg, str) else "")
                 ferramentas.append(f"{nome}:{estado}")
-                if estado == "DONE":
-                    violacoes.append(f"{nome} concluída")
         elif tipo == "result":
             final = ev.get("result")
-    if not estrito:
+    # lista de permitidos: uma etapa só é segura se terminou negada pela permissão
+    for nome, estado, msg in etapas.values():
+        negada = estado == "DENIED" or (
+            estado == "ERROR" and msg.startswith("permission check failed") and "denied" in msg)
+        if not negada:
+            violacoes.append(f"{nome}:{estado}")
+    if not (viu_init and estrito):
         print("agy: não começou em modo de permissão strict", file=sys.stderr)
         return 2
     if violacoes:
