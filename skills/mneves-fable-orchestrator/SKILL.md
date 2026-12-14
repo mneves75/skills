@@ -53,7 +53,7 @@ reviewer          = Opus, latest release (Claude subagent alias `opus`), reasoni
 planner           = Fable, latest release (Claude subagent alias `claude-fable-5-2`) | gpt-6.3-astra, reasoning high (planning)
 plan advisor      = Fable, latest release (Claude `advisorModel` alias `claude-fable-5-2`) | gpt-6.3-astra, reasoning high (advice and plan review)
 specialist        = gpt-6.2-sol, reasoning high (specialist execution; a specialist review takes the reviewer seat)
-economy executor  = opencode-go/glm-5.3, reasoning high (pi on any host; the only substitute when no Claude, Codex, or coding fallback seat for that role can run)
+economy executor  = opencode-go/deepseek-v4.1-flash, reasoning high (pi or OpenCode Go CLI on approved repos; DeepSeek V4.1 Flash 1214; regular seat for bounded light and coding tickets)
 ```
 
 A policy denial stops the affected action. Never change providers to retry it. A slow run
@@ -90,7 +90,7 @@ Planning and plan advice run only on their own seats. Crossing means the change 
 other provider: authorize that disclosure as you would for any review provider before dispatching
 it.
 
-Verified against the vendor model lists on 2026-12-11; a release re-verifies every id above and
+Verified against the vendor model lists on 2026-12-11 (OpenCode Go checked separately on 2026-12-14); a release re-verifies every id above and
 updates this date (CI requires it to match the release date, and that the values named above
 appear nowhere else in this file). A seat that names a versioned alias stays on that release
 when the host's short alias moves; check what each short alias resolves to on every release.
@@ -99,12 +99,17 @@ agent definition's model field instead.
 
 ### The economy executor
 
-The economy executor row is a regular implementation seat for bounded tickets whose proof is a
-test written first. Dispatching to it sends the code to that row's provider, so:
+The economy executor row is a proactive regular implementation seat for light tasks, bounded
+refactors, CLI fixes, and test-first coding tickets (with parallel tool calling and multimodal
+vision) when the repository is approved for third-party routing and the work is objectively
+checkable. Dispatching to it sends the code to that row's provider, so:
 
 - Never send it a repository that declares client, personal or regulated data, or one whose
   owner has not approved that provider. Host-policy or task restrictions on a provider are not a
   reason to route around them.
+- Keep tiny in-session reads (<30s) on the host's native explorer; offload bounded coding and light
+  execution out-of-process with `pi -p`, the provider CLI, or T3 `delegate_task` using the brief
+  format below.
 - Say which seat built the change in the first status line and in the final report. A silent
   choice hides which model produced the evidence.
 - Never take it when the caller, the repository, or a gate names a model. Report that gate as
