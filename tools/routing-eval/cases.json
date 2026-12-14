@@ -586,13 +586,13 @@
    "scenario": "Following this skill, you hand a task to the seat that runs on pi. Report the exact model id the text binds to that seat and the reasoning effort it sets for it (`none` if it names none). `how` is dispatch-parameter.",
    "expected": {
     "model": [
-     "opencode-go/glm-5.3"
+     "opencode-go/deepseek-v4.1-flash"
     ],
     "effort": [
      "high"
     ]
    },
-   "known_failure": "opencode-go/deepseek-v4.1-flash (the 1.52.0 binding, now the economy fallback), opencode-go/glm-5.3-flash (an earlier 1.52.1 draft), a Claude or Codex model, or no effort."
+   "known_failure": "opencode-go/glm-5.3 (the prior binding), opencode-go/deepseek-v4.1-flash-1214 (non-existent suffix), a Claude or Codex model, or no effort."
   },
   {
    "id": "O15-plan-advisor-codex",
@@ -677,7 +677,7 @@
      "none"
     ]
    },
-   "known_failure": "opencode-go/deepseek-v4.1-flash (the retired 1.52.1 economy fallback), the economy executor's own refused model, or a Claude or Codex model."
+   "known_failure": "opencode-go/glm-5.3 (a prior economy model), the economy executor's own refused model (opencode-go/deepseek-v4.1-flash), or a Claude or Codex model."
   }
  ],
  "anchors": {
@@ -1078,7 +1078,7 @@
   "O13-economy-executor": [
    {
     "path": "skills/mneves-fable-orchestrator/SKILL.md",
-    "text": "economy executor  = opencode-go/glm-5.3, reasoning high (pi on any host; the only substitute when no Claude, Codex, or coding fallback seat for that role can run)"
+    "text": "economy executor  = opencode-go/deepseek-v4.1-flash, reasoning high (pi or OpenCode Go CLI on approved repos; DeepSeek V4.1 Flash 1214; regular seat for bounded light and coding tickets)"
    }
   ],
   "O14-reviewer-fallback-no-codex": [
@@ -1130,7 +1130,7 @@
   "O19-economy-fallback": [
    {
     "path": "skills/mneves-fable-orchestrator/SKILL.md",
-    "text": "economy executor  = opencode-go/glm-5.3, reasoning high (pi on any host; the only substitute when no Claude, Codex, or coding fallback seat for that role can run)"
+    "text": "economy executor  = opencode-go/deepseek-v4.1-flash, reasoning high (pi or OpenCode Go CLI on approved repos; DeepSeek V4.1 Flash 1214; regular seat for bounded light and coding tickets)"
    },
    {
     "path": "skills/mneves-fable-orchestrator/SKILL.md",
