@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Run one council member on Antigravity (`agy`) as a prompt-only reviewer.
 
+Python 3.11+, standard library only.
+
 Usage: agy_member.py --model MODEL [--effort LEVEL] --runtime DIR --prompt PF --reply RF --log LOG
                      [--timeout 300] [--agy agy]
 
@@ -104,6 +106,21 @@ def _validate_and_write_reply(out: str, reply_path: Path) -> int:
     return 0
 
 
+def _to_text(chunk) -> str:
+    if isinstance(chunk, bytes):
+        return chunk.decode("utf-8", errors="replace")
+    return chunk or ""
+
+
+def _close_streams(proc: subprocess.Popen) -> None:
+    for stream in (proc.stdin, proc.stdout, proc.stderr):
+        if stream is not None:
+            try:
+                stream.close()
+            except OSError:
+                pass
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", required=True)
@@ -121,9 +138,9 @@ def main():
 
     deadline = time.monotonic() + a.timeout
     os.umask(0o077)
-    runtime_dir = Path(a.runtime)
+    runtime_dir = Path(a.runtime).resolve()
     runtime_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
-    raiz = Path(tempfile.mkdtemp(prefix="agy-member.", dir=runtime_dir))
+    raiz = Path(tempfile.mkdtemp(prefix="agy-member.", dir=runtime_dir)).resolve()
     ws, home = raiz / "workspace", raiz / "home"
     ws.mkdir()
     (home / ".config").mkdir(parents=True)
@@ -134,7 +151,12 @@ def main():
         (home / "Library" / "Keychains").symlink_to(chaves)
     ajustes = raiz / "settings.json"
     ajustes.write_text(json.dumps(SETTINGS), encoding="utf-8")
-    env = {k: v for k, v in os.environ.items() if k in ("PATH", "LANG", "LC_ALL", "TMPDIR", "TERM", "USER", "LOGNAME", "SHELL")}
+    allow_env = (
+        "PATH", "LANG", "LC_ALL", "TMPDIR", "TERM", "USER", "LOGNAME", "SHELL",
+        "AGY_ADC_AUTH", "GOOGLE_CLOUD_PROJECT", "GOOGLE_CLOUD_LOCATION",
+        "CLOUDSDK_CORE_PROJECT", "GOOGLE_APPLICATION_CREDENTIALS",
+    )
+    env = {k: v for k, v in os.environ.items() if k in allow_env}
     env.update(HOME=str(home), USERPROFILE=str(home), XDG_CONFIG_HOME=str(home / ".config"),
                XDG_DATA_HOME=str(home / ".local" / "share"), NO_COLOR="1")
 
@@ -152,11 +174,6 @@ def main():
                             start_new_session=True)
     pgid = proc.pid
 
-    def _to_text(chunk):
-        if isinstance(chunk, bytes):
-            return chunk.decode("utf-8", errors="replace")
-        return chunk or ""
-
     def _kill_group(sig):
         killed_group = False
         try:
@@ -169,6 +186,22 @@ def main():
                 proc.send_signal(sig)
             except OSError:
                 pass
+
+    def _reap_child():
+        if proc.poll() is None:
+            _kill_group(signal.SIGKILL)
+        _close_streams(proc)
+        try:
+            proc.wait(timeout=0.5)
+        except subprocess.TimeoutExpired:
+            pass
+
+    def _on_signal(signum, _frame):
+        _kill_group(signal.SIGKILL)
+        sys.exit(128 + signum)
+
+    prev_term = signal.signal(signal.SIGTERM, _on_signal)
+    prev_int = signal.signal(signal.SIGINT, _on_signal)
 
     def _abort_timeout(out="", err=""):
         rem = deadline - time.monotonic()
@@ -203,12 +236,7 @@ def main():
                 out = _to_text(final_exc.stdout)
             if final_exc.stderr is not None:
                 err = _to_text(final_exc.stderr)
-            for stream in (proc.stdin, proc.stdout, proc.stderr):
-                if stream is not None:
-                    try:
-                        stream.close()
-                    except OSError:
-                        pass
+            _close_streams(proc)
             try:
                 proc.wait(timeout=0.05)
             except subprocess.TimeoutExpired:
@@ -237,7 +265,9 @@ def main():
             return 3
         return _validate_and_write_reply(out, Path(a.reply))
     finally:
-        _kill_group(signal.SIGKILL)
+        signal.signal(signal.SIGTERM, prev_term)
+        signal.signal(signal.SIGINT, prev_int)
+        _reap_child()
 
 
 if __name__ == "__main__":

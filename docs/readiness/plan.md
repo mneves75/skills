@@ -1,6 +1,6 @@
 # Production readiness plan
 
-For 2.4.0, start from the 2.3.4 production cursor `6b724d1`. Reassess the shipped
+For 2.5.0, start from `a6356e5` on `main` (v2.4.0; 2.3.4 ledger cursor `6b724d1`). Reassess the shipped
 routing instructions, changed review command, CI and SQLite usage reader. Require
 literal workspace isolation, missing-counter controls, regeneration of the vendored
 references and live routing against both texts. Verify that manual Pages publication

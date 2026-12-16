@@ -88,6 +88,11 @@ blockquote{margin:0 0 1rem;padding:.25rem 1rem;border-left:3px solid var(--rule)
 <li><a href="#mneves-ship-deploy">mneves-ship-deploy</a></li>
 <li><a href="#mneves-chatgpt-search">mneves-chatgpt-search</a></li>
 <li><a href="#mneves-mode">mneves-mode</a></li>
+<li><a href="#mneves-youtube-decision-system">mneves-youtube-decision-system</a></li>
+<li><a href="#mneves-openbot-routine-pre-wake-checks">mneves-openbot-routine-pre-wake-checks</a></li>
+<li><a href="#mneves-explainer-documentary">mneves-explainer-documentary</a></li>
+<li><a href="#mneves-shorts-2d-in-3d">mneves-shorts-2d-in-3d</a></li>
+<li><a href="#mneves-shorts-mechanism-inside">mneves-shorts-mechanism-inside</a></li>
 <li><a href="#pstack-collection">pstack collection</a></li>
 <li><a href="#combining-them">Combining them</a></li>
 </ol></nav>
@@ -116,6 +121,11 @@ blockquote{margin:0 0 1rem;padding:.25rem 1rem;border-left:3px solid var(--rule)
 <li><a href="#mneves-ship-deploy">mneves-ship-deploy</a></li>
 <li><a href="#mneves-chatgpt-search">mneves-chatgpt-search</a></li>
 <li><a href="#mneves-mode">mneves-mode</a></li>
+<li><a href="#mneves-youtube-decision-system">mneves-youtube-decision-system</a></li>
+<li><a href="#mneves-openbot-routine-pre-wake-checks">mneves-openbot-routine-pre-wake-checks</a></li>
+<li><a href="#mneves-explainer-documentary">mneves-explainer-documentary</a></li>
+<li><a href="#mneves-shorts-2d-in-3d">mneves-shorts-2d-in-3d</a></li>
+<li><a href="#mneves-shorts-mechanism-inside">mneves-shorts-mechanism-inside</a></li>
 <li><a href="#pstack-collection">pstack collection</a></li>
 <li><a href="#combining-them">Combining them</a></li>
 </ol></details></nav>
@@ -272,6 +282,31 @@ collection does not automatically change those instructions in other projects.</
 <td><a href="#mneves-ship-deploy"><code>mneves-ship-deploy</code></a></td>
 <td>prepare verified staging, then approve the exact candidate before production</td>
 <td>&quot;ship-staging&quot; or &quot;ship-prod&quot;</td>
+</tr>
+<tr>
+<td><a href="#mneves-youtube-decision-system"><code>mneves-youtube-decision-system</code></a></td>
+<td>research, package, hook, script, and diagnose YouTube long-form or Shorts</td>
+<td>&quot;plan and script a YouTube video using revealed-preference research and the 4 Ps hook&quot;</td>
+</tr>
+<tr>
+<td><a href="#mneves-openbot-routine-pre-wake-checks"><code>mneves-openbot-routine-pre-wake-checks</code></a></td>
+<td>gate scheduled OpenBot routines with fail-open compiled Go pre-wake checks and code-mode batching</td>
+<td>&quot;add compiled Go pre-wake checkScripts to my active OpenBot routines&quot;</td>
+</tr>
+<tr>
+<td><a href="#mneves-explainer-documentary"><code>mneves-explainer-documentary</code></a></td>
+<td>script a Vox-style journalistic explainer documentary from primary sources</td>
+<td>&quot;script a 90-second explainer documentary on why two meshed gears turn at different rates&quot;</td>
+</tr>
+<tr>
+<td><a href="#mneves-shorts-2d-in-3d"><code>mneves-shorts-2d-in-3d</code></a></td>
+<td>direct a 50-62s vertical 2D-in-3D micro-story Short with a cross-section reveal</td>
+<td>&quot;direct a 55-second 2D-in-3D Short explaining why a pinhole projects an image upside down&quot;</td>
+</tr>
+<tr>
+<td><a href="#mneves-shorts-mechanism-inside"><code>mneves-shorts-mechanism-inside</code></a></td>
+<td>direct a 28-32s retro-3D engineering Short with stepped slow-motion and seamless loop</td>
+<td>&quot;direct a 32-second retro-3D engineering Short showing how an LLM predicts the next token&quot;</td>
 </tr>
 </tbody></table>
 <hr>
@@ -1159,6 +1194,57 @@ ordinary request, and it grants no merge, deploy or destructive permission.</p>
 <p><strong>Illustrative request:</strong></p>
 <pre tabindex="0"><code class="language-text">/mneves-mode add rate limiting to POST /api/login, review the diff adversarially, and verify it before opening a PR.
 </code></pre>
+<hr>
+<h2 id="mneves-youtube-decision-system">mneves-youtube-decision-system</h2>
+<p><strong>What it does.</strong> Treats YouTube production as a six-stage series reliability system (<strong>Research -&gt; Idea -&gt; Packaging -&gt; Hook -&gt; Delivery/Editing -&gt; Post-Publish Diagnosis</strong>), where every stage is a single point of failure. Requires live platform research, floor/ceiling revealed-preference validation and demand stacking, anti-overfitting packaging, the 4 Ps hook (<strong>Promise, Proof, Plan, Persona</strong>), acceptance-criteria scripting prioritizing viewer satisfaction over raw retention, and contextual post-publish analytics diagnosis.</p>
+<p><strong>When to use it.</strong> Choosing topics, writing titles and thumbnail briefs, scripting long-form videos or YouTube Shorts, aligning editing style to click expectation, or auditing post-publish channel metrics.</p>
+<p><strong>Prerequisites.</strong> Markdown only; no shipped executables. Live YouTube research uses whatever browser or search tools are available, and unverified metrics are marked <code>[TO CONFIRM]</code>.</p>
+<p><strong>Example</strong> (illustrative; not an observed run).</p>
+<pre tabindex="0"><code class="language-text">Use mneves-youtube-decision-system to research, package, and script a 10-minute YouTube video explaining practical AI workflows for small businesses.
+</code></pre>
+<p>Procedure: <a href="https://github.com/mneves75/skills/blob/main/skills/mneves-youtube-decision-system/SKILL.md">SKILL.md</a>.
+Reference and diagnostics: <a href="https://github.com/mneves75/skills/blob/main/skills/mneves-youtube-decision-system/references/reference-and-diagnostics.md">reference-and-diagnostics.md</a>.</p>
+<hr>
+<h2 id="mneves-openbot-routine-pre-wake-checks">mneves-openbot-routine-pre-wake-checks</h2>
+<p><strong>What it does.</strong> Audits active scheduled OpenBot routines, builds read-only compiled Go <code>checkScript</code> binaries that survive the scheduler&#39;s stripped environment (<code>env -i</code>), prints <code>{&quot;wakeAgent&quot;: false}</code> only when zero pending work is proven (failing open on any error), batches multi-step tool calls through <code>executor.execute</code>, tests against clean/wake/error fixtures, and verifies routine bindings.</p>
+<p><strong>When to use it.</strong> Cutting idle token spend on recurring OpenBot routines, gating schedules safely, or coordinating a fleet-wide code-mode rollout across OpenBot teammates.</p>
+<p><strong>Prerequisites.</strong> OpenBot routine tools (<code>openbot.list_routines</code>, <code>openbot.update_routine</code>, <code>openbot.list_agents</code>) and a local Go toolchain when compiling check binaries. Markdown only.</p>
+<p><strong>Example</strong> (illustrative; not an observed run).</p>
+<pre tabindex="0"><code class="language-text">Use mneves-openbot-routine-pre-wake-checks to audit my active routines and add fail-open compiled Go pre-wake checkScripts where safe.
+</code></pre>
+<p>Procedure: <a href="https://github.com/mneves75/skills/blob/main/skills/mneves-openbot-routine-pre-wake-checks/SKILL.md">SKILL.md</a>.</p>
+<hr>
+<h2 id="mneves-explainer-documentary">mneves-explainer-documentary</h2>
+<p><strong>What it does.</strong> Plans and scripts journalistic explainer documentaries (Vox editorial style) anchored in a verifiable question, primary-source claim table, subject-matched visual spine (maps with timelines, annotated photographs into vector diagrams, or sourced data charts), 2.5D archive collages, 2.5–5s visual cadence, and ducked layered audio pacing.</p>
+<p><strong>When to use it.</strong> History, geopolitics, technology, engineering, or science explainers that require primary-source reporting, two-column audiovisual scripting, and shot-level graphic direction.</p>
+<p><strong>Prerequisites.</strong> Markdown only; uses <code>ffmpeg</code> only when verifying an exported MP4 render.</p>
+<p><strong>Example</strong> (illustrative; not an observed run).</p>
+<pre tabindex="0"><code class="language-text">Use mneves-explainer-documentary to script a 90-second 16:9 explainer on why two meshed gears complete different numbers of turns.
+</code></pre>
+<p>Procedure: <a href="https://github.com/mneves75/skills/blob/main/skills/mneves-explainer-documentary/SKILL.md">SKILL.md</a>.
+Worked script: <a href="https://github.com/mneves75/skills/blob/main/skills/mneves-explainer-documentary/references/gears-example.md">gears-example.md</a>.
+Reference study: <a href="https://github.com/mneves75/skills/blob/main/skills/mneves-explainer-documentary/references/reference-study.md">reference-study.md</a>.</p>
+<hr>
+<h2 id="mneves-shorts-2d-in-3d">mneves-shorts-2d-in-3d</h2>
+<p><strong>What it does.</strong> Directs 50–62s vertical (9:16) micro-stories pairing expressive bold-outlined 2D cutout characters with textured 3D environments, diegetic displays, fast 1.5–3s cuts, word-by-word captions, dense comic SFX, and a mid-story spatial cross-section reveal on a deterministic timeline <code>t</code>.</p>
+<p><strong>When to use it.</strong> Turning curiosities, paradoxes, or true micro-stories into vertical Shorts/Reels scripts, Three.js or deterministic-renderer prompts, and post-render verification checklists.</p>
+<p><strong>Prerequisites.</strong> Markdown only; uses <code>ffmpeg</code> only when verifying an exported MP4 render.</p>
+<p><strong>Example</strong> (illustrative; not an observed run).</p>
+<pre tabindex="0"><code class="language-text">Use mneves-shorts-2d-in-3d to direct a 55-second vertical Short explaining why a pinhole camera projects an outside tree upside down.
+</code></pre>
+<p>Procedure: <a href="https://github.com/mneves75/skills/blob/main/skills/mneves-shorts-2d-in-3d/SKILL.md">SKILL.md</a>.
+Prompt template and worked example: <a href="https://github.com/mneves75/skills/blob/main/skills/mneves-shorts-2d-in-3d/references/threejs-prompt-and-example.md">threejs-prompt-and-example.md</a>.</p>
+<hr>
+<h2 id="mneves-shorts-mechanism-inside">mneves-shorts-mechanism-inside</h2>
+<p><strong>What it does.</strong> Directs 28–32s visual-first vertical (9:16) retro-3D engineering Shorts (PS1/arcade crisp) structured in 6 acts: <code>REAL SPEED</code> hook, stepped slow-motion dive into translucent Fresnel X-ray, numbered 5–6 stage tour with 3D leader lines and live HUD, full-machine X-ray overview, exponential speed-ramp climax, and a seamless loop back to frame <code>0.00s</code>.</p>
+<p><strong>When to use it.</strong> Explaining how a physical mechanism, machine, or software/AI system works inside in ~30 seconds without mandatory spoken narration.</p>
+<p><strong>Prerequisites.</strong> Markdown only; uses <code>ffmpeg</code> only when verifying an exported MP4 render.</p>
+<p><strong>Example</strong> (illustrative; not an observed run).</p>
+<pre tabindex="0"><code class="language-text">Use mneves-shorts-mechanism-inside to direct a 32-second retro-3D Short showing how an LLM generates text one token at a time.
+</code></pre>
+<p>Procedure: <a href="https://github.com/mneves75/skills/blob/main/skills/mneves-shorts-mechanism-inside/SKILL.md">SKILL.md</a>.
+Physical mechanism template: <a href="https://github.com/mneves75/skills/blob/main/skills/mneves-shorts-mechanism-inside/references/stamp-example.md">stamp-example.md</a>.
+Software/AI template: <a href="https://github.com/mneves75/skills/blob/main/skills/mneves-shorts-mechanism-inside/references/llm-engine-example.md">llm-engine-example.md</a>.</p>
 <hr>
 <h2 id="pstack-collection">pstack collection</h2>
 <p><a href="https://github.com/mneves75/skills/blob/main/collections/pstack/"><code>collections/pstack</code></a> adds 43 skills from Lauren Tan&#39;s pstack. It is not
