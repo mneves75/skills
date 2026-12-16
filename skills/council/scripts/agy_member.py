@@ -169,32 +169,34 @@ def main():
     if a.effort:
         cmd += ["--effort", a.effort]
     cmd += ["--print", ""]
-    proc = subprocess.Popen(cmd, cwd=ws, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                            stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
-                            start_new_session=True)
-    pgid = proc.pid
+    proc = None
+    pgid = None
 
     def _kill_group(sig):
+        if pgid is None:
+            return
         killed_group = False
         try:
             os.killpg(pgid, sig)
             killed_group = True
         except (ProcessLookupError, PermissionError):
             pass
-        if not killed_group and proc.poll() is None:
+        if not killed_group and proc is not None and proc.poll() is None:
             try:
                 proc.send_signal(sig)
             except OSError:
                 pass
 
     def _reap_child():
-        if proc.poll() is None:
-            _kill_group(signal.SIGKILL)
+        if proc is None:
+            return
+        _kill_group(signal.SIGKILL)
         _close_streams(proc)
-        try:
-            proc.wait(timeout=0.5)
-        except subprocess.TimeoutExpired:
-            pass
+        if proc.poll() is None:
+            try:
+                proc.wait(timeout=0.5)
+            except subprocess.TimeoutExpired:
+                pass
 
     def _on_signal(signum, _frame):
         _kill_group(signal.SIGKILL)
@@ -202,6 +204,7 @@ def main():
 
     prev_term = signal.signal(signal.SIGTERM, _on_signal)
     prev_int = signal.signal(signal.SIGINT, _on_signal)
+    prev_hup = signal.signal(signal.SIGHUP, _on_signal) if hasattr(signal, "SIGHUP") else None
 
     def _abort_timeout(out="", err=""):
         rem = deadline - time.monotonic()
@@ -246,6 +249,10 @@ def main():
         return 3
 
     try:
+        proc = subprocess.Popen(cmd, cwd=ws, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
+                                start_new_session=True)
+        pgid = proc.pid
         rem_after_launch = deadline - time.monotonic()
         if rem_after_launch <= 0:
             return _abort_timeout()
@@ -265,9 +272,11 @@ def main():
             return 3
         return _validate_and_write_reply(out, Path(a.reply))
     finally:
+        _reap_child()
         signal.signal(signal.SIGTERM, prev_term)
         signal.signal(signal.SIGINT, prev_int)
-        _reap_child()
+        if prev_hup is not None:
+            signal.signal(signal.SIGHUP, prev_hup)
 
 
 if __name__ == "__main__":
