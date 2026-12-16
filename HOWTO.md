@@ -557,7 +557,7 @@ a second opinion before I commit to this design", "council review this PR". Not 
 delegation or verification — those have their own skills.
 
 **Prerequisites.** Bash, a private writable directory for the session, at least one authenticated
-member CLI among Claude, Codex and pi, and your authorization to send the task and the
+member CLI among Claude, Codex, pi and agy (prompt-only Gemini), and your authorization to send the task and the
 selected context to those providers. Members are capability-checked first: a missing binary, a
 missing flag, or an untrusted workspace is a skip, not a reason to add a bypass flag. When no
 member survives the check, the skill says so and returns your solo plan marked **un-counciled**
