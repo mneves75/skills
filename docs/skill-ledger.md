@@ -13,13 +13,16 @@ the skill; every collection skill is generated from the pinned sources in
 [`sources.json`](../collections/pstack/sources.json) and passes the Agent Skills reference
 validator inside the sync.
 
-The current root catalog has 23 skills: the 23 recorded in the historical refresh plus
-`untangle-codebase` (1.46.0), `mneves-socratic-tutor` (1.47.0), and `mneves-mode` (2.0.0), minus
-the three empirically negative-lift skills retired in 2.0.0 (`mneves-eli5`,
-`mneves-socratic-tutor`, `mneves-superaudit`).
+The current root catalog has 28 skills: the 23 recorded in the historical refresh plus
+`untangle-codebase` (1.46.0), `mneves-socratic-tutor` (1.47.0), `mneves-mode` (2.0.0), and the
+five OpenBot-originated skills added in 2.4.0 (`mneves-youtube-decision-system`,
+`mneves-openbot-routine-pre-wake-checks`, `mneves-explainer-documentary`,
+`mneves-shorts-2d-in-3d`, `mneves-shorts-mechanism-inside`), minus the three empirically
+negative-lift skills retired in 2.0.0 (`mneves-eli5`, `mneves-socratic-tutor`,
+`mneves-superaudit`).
 The opening counts describe the historical refresh inventory.
 
-## Root skills (23)
+## Root skills (28)
 
 | Skill | Disposition | Reason and kept controls |
 |---|---|---|
@@ -46,6 +49,11 @@ The opening counts describe the historical refresh inventory.
 | `security-audit` | retained | Owns the six-phase source methodology, the coverage and findings schemas and their Node validators; already says it never claims a deploy gate. Validators unchanged. |
 | `takeover` | retained | Finishing someone else's work with credit kept; no overlap. |
 | `untangle-codebase` | changed | Adapted from caldoai/skills (`442c2991`, MIT). Owns bounded structural refactoring with observed baselines, contract/safety preservation, and independent acceptance. 2.0.0 extracts checklists and decision-log templates into `references/checklists.md`. |
+| `mneves-youtube-decision-system` | added | Added in 2.4.0. Six-stage YouTube decision-engineering workflow (revealed-preference research, floor/ceiling + demand stacking, anti-overfitting packaging, 4 Ps hook, acceptance-criteria scripting, post-publish diagnosis) with `references/reference-and-diagnostics.md`. |
+| `mneves-openbot-routine-pre-wake-checks` | added | Added in 2.4.0. Fail-open compiled Go `checkScript` and Executor code-mode batching workflow for scheduled OpenBot routines so idle cycles skip at zero tokens. |
+| `mneves-explainer-documentary` | added | Added in 2.4.0. Vox-style journalistic explainer documentary workflow (verifiable question, primary sources, 2.5D archive collages, maps/diagrams, ducked audio pacing) with `references/gears-example.md` and `references/reference-study.md`. |
+| `mneves-shorts-2d-in-3d` | added | Added in 2.4.0. 50–62s vertical 9:16 micro-story direction pairing 2D cutout characters with textured 3D worlds and cross-section reveals, with `references/threejs-prompt-and-example.md`. |
+| `mneves-shorts-mechanism-inside` | added | Added in 2.4.0. 28–32s retro-3D arcade-style engineering Shorts with stepped slow-motion, Fresnel X-ray views, live HUD, exponential speed ramp, and seamless loop, with `references/stamp-example.md` and `references/llm-engine-example.md`. |
 
 ### Retired root skills (2.0.0)
 
