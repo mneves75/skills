@@ -41,7 +41,8 @@ Users install with `npx skills@latest add mneves75/skills` or a plain `git clone
 │   ├── mneves-openbot-routine-pre-wake-checks/  # Fail-open compiled Go pre-wake checkScripts & code-mode batching for OpenBot routines
 │   ├── mneves-explainer-documentary/            # Vox-style journalistic explainer documentary workflow (+ references/)
 │   ├── mneves-shorts-2d-in-3d/                  # 50-62s 2D-in-3D vertical micro-story Shorts workflow (+ references/)
-│   └── mneves-shorts-mechanism-inside/          # 28-32s retro-3D engineering Shorts workflow (+ references/)
+│   ├── mneves-shorts-mechanism-inside/          # 28-32s retro-3D engineering Shorts workflow (+ references/)
+│   └── mneves-bot-mncode-bridge/            # mncode thread <-> OpenBot notice and approved-reply bridge
 ├── collections/pstack/       # 43 vendored pstack skills (MIT); sources.json + adaptations/ -> tools/scripts/sync-pstack.sh
 ├── tools/                    # Readiness assessor (Bun + TypeScript): readiness-check.ts + lib/
 │   ├── routing-eval/         # cases.json: frozen routing-eval cases and the anchors that decide them

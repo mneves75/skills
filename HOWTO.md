@@ -1226,6 +1226,24 @@ Software/AI template: [llm-engine-example.md](skills/mneves-shorts-mechanism-ins
 
 ---
 
+## mneves-bot-mncode-bridge
+
+**What it does.** Links mncode threads and OpenBot agent chats: outbound notices carry the originating thread id (`mncode origin: thread <id>`), and an OpenBot reply the user asks to send returns to that same thread with `mncode thread send`. Covers idle queues, busy-thread loss, and parallel `/btw` side chats.
+
+**When to use it.** Handling a notice that includes an mncode thread origin line, or sending a user-approved OpenBot reply back into an mncode thread.
+
+**Prerequisites.** Markdown only; uses the mncode CLI (`mncode thread send`, `mncode thread show`) and an OpenBot notification route. A host wrapper such as `openbot-send` is optional; without it, append the origin line yourself.
+
+**Example** (illustrative; not an observed run).
+
+```text
+Use mneves-bot-mncode-bridge to send this update to my OpenBot agent and bring its approved reply back to this mncode thread.
+```
+
+Procedure: [SKILL.md](skills/mneves-bot-mncode-bridge/SKILL.md).
+
+---
+
 ## pstack collection
 
 [`collections/pstack`](collections/pstack/) adds 43 skills from Lauren Tan's pstack. It is not
