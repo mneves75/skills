@@ -52,7 +52,9 @@ def main():
     a = ap.parse_args()
 
     os.umask(0o077)
-    raiz = Path(tempfile.mkdtemp(prefix="agy-member.", dir=a.runtime))
+    runtime_dir = Path(a.runtime).resolve()
+    runtime_dir.mkdir(parents=True, exist_ok=True)
+    raiz = Path(tempfile.mkdtemp(prefix="agy-member.", dir=runtime_dir)).resolve()
     ws, home = raiz / "workspace", raiz / "home"
     ws.mkdir()
     (home / ".config").mkdir(parents=True)
