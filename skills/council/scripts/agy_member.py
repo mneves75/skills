@@ -84,6 +84,7 @@ def main():
     proc = subprocess.Popen(cmd, cwd=ws, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                             stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
                             start_new_session=True)
+    pgid = proc.pid
 
     def _to_text(chunk):
         if isinstance(chunk, bytes):
@@ -91,20 +92,19 @@ def main():
         return chunk or ""
 
     def _kill_group(sig):
+        killed_group = False
         try:
-            os.killpg(proc.pid, sig)
+            os.killpg(pgid, sig)
+            killed_group = True
         except (ProcessLookupError, PermissionError):
+            pass
+        if not killed_group:
             try:
                 proc.send_signal(sig)
             except OSError:
                 pass
 
     def _abort_timeout(out="", err=""):
-        if proc.stdin is not None:
-            try:
-                proc.stdin.close()
-            except OSError:
-                pass
         rem = deadline - time.monotonic()
         _kill_group(signal.SIGTERM)
         if rem > 0.02:
@@ -115,6 +115,7 @@ def main():
                     out = _to_text(more_out)
                 if more_err is not None:
                     err = _to_text(more_err)
+                _kill_group(signal.SIGKILL)
                 Path(a.log).write_text(out + "\n--- stderr\n" + err, encoding="utf-8")
                 print("agy: tempo esgotado", file=sys.stderr)
                 return 3
@@ -160,6 +161,7 @@ def main():
     except subprocess.TimeoutExpired as exc:
         return _abort_timeout(_to_text(exc.stdout), _to_text(exc.stderr))
     if time.monotonic() > deadline:
+        _kill_group(signal.SIGKILL)
         Path(a.log).write_text(out + "\n--- stderr\n" + err, encoding="utf-8")
         print("agy: tempo esgotado", file=sys.stderr)
         return 3
