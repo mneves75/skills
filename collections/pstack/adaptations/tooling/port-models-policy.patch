@@ -44,10 +44,10 @@ index 7318e044016c8a43fa797ad96f2a874ed9286cb2..10e969a8eea19a4ed289eb74698368a9
 -    "strongest": "gpt-6-astra",
 -    "worker": "gpt-6.1-sol",
 -    "panel": ["gpt-6-astra", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-luna"]
-+    "default": "gpt-6.2-sol",
-+    "strongest": "gpt-6.2-sol",
-+    "worker": "gpt-6.2-sol",
-+    "panel": ["gpt-6.2-sol"]
++    "default": "gpt-6.3-astra",
++    "strongest": "gpt-6.3-astra",
++    "worker": "gpt-6.3-astra",
++    "panel": ["gpt-6.3-astra"]
    },
    "pi": {
      "fallback": "anthropic",
