@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **`council`** (`SKILL.md`, `references/invocations-and-prompts.md`, `scripts/agy_member.py`): adds a prompt-only Gemini member through Antigravity `agy`, defaulting to `gemini-4-neon-high`.
+  - **How it runs:** the prompt goes in as stream-json on stdin, and `agy` runs with `--sandbox --disable-slash-commands` and session-only strict settings that deny every tool, from an empty workspace. Its isolated HOME links only the macOS Keychains, so no hooks, plugins, MCP, global rules or repository instructions load and no credential file is copied.
+  - **When a reply counts:** only in strict mode, with no tool step completed and no denied action cutting the turn short.
+  - **Why prompt-only:** agy 1.5.30 denies `read_file` even when it is allowed, so prompts must carry every file.
+  - **Verified:** in a neutral probe, the valid case came back right with no tool calls. A prompt that asked for tools had read, command and write all denied, and no file was created.
+
 ## [2.3.5] - 2026-12-13
 
 ### Changed
