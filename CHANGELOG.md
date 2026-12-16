@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.5.0] - 2026-12-16
+
+### Added
+- **`mneves-bot-mncode-bridge`** (`SKILL.md`): bidirectional notice bridge between mncode threads and OpenBot conversations. Outbound notices carry the originating thread id (`mncode origin: thread <id>`) so user-approved OpenBot replies can return to the same thread with `mncode thread send`, including `/btw` side-chat behaviour when the thread is busy.
+
+### Changed
+- Site catalog (`site/index.html`, `site/howto.html`), `README.md`, `HOWTO.md`, `AGENTS.md`, `docs/skill-ledger.md`, `docs/skill-routing.md`, and `tools/install-profiles.json` updated for 29 root skills.
+
 ## [2.4.0] - 2026-12-16
 
 ### Added
