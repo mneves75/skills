@@ -38,8 +38,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Preserve `autoreview` effort validation for explicit model overrides.
 - **`council`** (`scripts/agy_member.py`): validate positive `--timeout`, enforce a monotonic
   overall deadline across launch and `communicate()`, bound `--print-timeout` within `--timeout`,
-  close subprocess streams safely on Python 3.11 timeout races, and guarantee unconditional
-  process-group `SIGKILL` cleanup on normal return, timeout, error, and signal termination (`SIGTERM`, `SIGINT`, `SIGHUP`).
+  close subprocess streams safely on Python 3.11 timeout races, and send process-group `SIGKILL`
+  cleanup in `finally` on normal return, timeout, error, and handled signal termination (`SIGTERM`, `SIGINT`, `SIGHUP`, preserving `SIG_IGN` for `SIGHUP`).
 
 ## [2.5.0] - 2026-12-16
 

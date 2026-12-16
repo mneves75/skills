@@ -173,11 +173,12 @@ def main():
     pgid = None
 
     def _kill_group(sig):
-        if pgid is None:
+        target_pgid = pgid if pgid is not None else (proc.pid if proc is not None else None)
+        if target_pgid is None:
             return
         killed_group = False
         try:
-            os.killpg(pgid, sig)
+            os.killpg(target_pgid, sig)
             killed_group = True
         except (ProcessLookupError, PermissionError):
             pass
@@ -204,7 +205,9 @@ def main():
 
     prev_term = signal.signal(signal.SIGTERM, _on_signal)
     prev_int = signal.signal(signal.SIGINT, _on_signal)
-    prev_hup = signal.signal(signal.SIGHUP, _on_signal) if hasattr(signal, "SIGHUP") else None
+    prev_hup = None
+    if hasattr(signal, "SIGHUP") and signal.getsignal(signal.SIGHUP) is not signal.SIG_IGN:
+        prev_hup = signal.signal(signal.SIGHUP, _on_signal)
 
     def _abort_timeout(out="", err=""):
         rem = deadline - time.monotonic()
@@ -273,8 +276,10 @@ def main():
         return _validate_and_write_reply(out, Path(a.reply))
     finally:
         _reap_child()
-        signal.signal(signal.SIGTERM, prev_term)
-        signal.signal(signal.SIGINT, prev_int)
+        if prev_term is not None:
+            signal.signal(signal.SIGTERM, prev_term)
+        if prev_int is not None:
+            signal.signal(signal.SIGINT, prev_int)
         if prev_hup is not None:
             signal.signal(signal.SIGHUP, prev_hup)
 
