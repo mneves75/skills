@@ -1242,9 +1242,9 @@ Physical mechanism template: <a href="https://github.com/mneves75/skills/blob/ma
 Software/AI template: <a href="https://github.com/mneves75/skills/blob/main/skills/mneves-shorts-mechanism-inside/references/llm-engine-example.md">llm-engine-example.md</a>.</p>
 <hr>
 <h2 id="mneves-bot-mncode-bridge">mneves-bot-mncode-bridge</h2>
-<p><strong>What it does.</strong> Links mncode threads and OpenBot agent chats: outbound notices carry the originating thread id (<code>mncode origin: thread &lt;id&gt;</code>), and an OpenBot reply the user asks to send returns to that same thread with <code>mncode thread send</code>. Covers idle queues, busy-thread loss, and parallel <code>/btw</code> side chats.</p>
-<p><strong>When to use it.</strong> Handling a notice that includes an mncode thread origin line, or sending a user-approved OpenBot reply back into an mncode thread.</p>
-<p><strong>Prerequisites.</strong> Markdown only; uses the mncode CLI (<code>mncode thread send</code>, <code>mncode thread show</code>) and an OpenBot notification route. A host wrapper such as <code>openbot-send</code> is optional; without it, append the origin line yourself.</p>
+<p><strong>What it does.</strong> Sends notices to a configured OpenBot agent and routes approved replies to the originating mncode host and thread. A queue receipt alone does not prove delivery.</p>
+<p><strong>When to use it.</strong> A local installation or several trusted machines share an inbox. Use the exact notice and verify the return in its source thread.</p>
+<p><strong>Prerequisites.</strong> Python 3.9+, mncode, OpenBot CLI and, for remote use, already verified SSH aliases in both directions. Run <code>python3 test_bridge.py -v</code> from the skill folder. Follow the <a href="https://github.com/mneves75/skills/blob/main/skills/mneves-bot-mncode-bridge/README.md">setup guide</a>. The sender reads <code>MNCODE_THREAD_ID</code> or requires a verified <code>--thread</code> value.</p>
 <p><strong>Example</strong> (illustrative; not an observed run).</p>
 <pre tabindex="0"><code class="language-text">Use mneves-bot-mncode-bridge to send this update to my OpenBot agent and bring its approved reply back to this mncode thread.
 </code></pre>

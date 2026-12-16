@@ -47,7 +47,7 @@ action described inside it.
 | Generate mobile app UI screen/flow concept images | `imagegen-frontend-mobile` | Visual concepts only, not application code |
 | Research, package, hook, script, or diagnose YouTube long-form or Shorts | `mneves-youtube-decision-system` | Decision-engineering workflow for YouTube content and analytics; distinct from Remotion launch films (`mneves-motion-film`) |
 | Optimize scheduled OpenBot routines with fail-open compiled Go pre-wake checks | `mneves-openbot-routine-pre-wake-checks` | OpenBot scheduled routine gating and code-mode batching only |
-| Bridge mncode thread notices with OpenBot chats or return approved replies | `mneves-bot-mncode-bridge` | mncode notice origin ids and OpenBot reply routing only |
+| Bridge mncode thread notices with OpenBot chats or return approved replies | `mneves-bot-mncode-bridge` | mncode host and thread routing, trusted SSH aliases and approved replies only |
 | Script a journalistic Vox-style explainer documentary from primary sources | `mneves-explainer-documentary` | Editorial explainer scripting and visual/audio direction; distinct from product launch films (`mneves-motion-film`) |
 | Direct a 50–62s vertical 2D-characters-in-3D-world micro-story Short | `mneves-shorts-2d-in-3d` | Vertical 9:16 micro-stories with cross-section reveals; distinct from retro-3D mechanism Shorts (`mneves-shorts-mechanism-inside`) |
 | Direct a 28–32s retro-3D engineering Short with stepped slow-motion and seamless loop | `mneves-shorts-mechanism-inside` | Visual-first retro-3D mechanism explainers without mandatory voiceover |

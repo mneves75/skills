@@ -1228,11 +1228,11 @@ Software/AI template: [llm-engine-example.md](skills/mneves-shorts-mechanism-ins
 
 ## mneves-bot-mncode-bridge
 
-**What it does.** Links mncode threads and OpenBot agent chats: outbound notices carry the originating thread id (`mncode origin: thread <id>`), and an OpenBot reply the user asks to send returns to that same thread with `mncode thread send`. Covers idle queues, busy-thread loss, and parallel `/btw` side chats.
+**What it does.** Sends notices to a configured OpenBot agent and routes approved replies to the originating mncode host and thread. A queue receipt alone does not prove delivery.
 
-**When to use it.** Handling a notice that includes an mncode thread origin line, or sending a user-approved OpenBot reply back into an mncode thread.
+**When to use it.** A local installation or several trusted machines share an inbox. Use the exact notice and verify the return in its source thread.
 
-**Prerequisites.** Markdown only; uses the mncode CLI (`mncode thread send`, `mncode thread show`) and an OpenBot notification route. A host wrapper such as `openbot-send` is optional; without it, append the origin line yourself.
+**Prerequisites.** Python 3.9+, mncode, OpenBot CLI and, for remote use, already verified SSH aliases in both directions. Run `python3 test_bridge.py -v` from the skill folder. Follow the [setup guide](skills/mneves-bot-mncode-bridge/README.md). The sender reads `MNCODE_THREAD_ID` or requires a verified `--thread` value.
 
 **Example** (illustrative; not an observed run).
 
