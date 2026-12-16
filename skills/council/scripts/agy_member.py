@@ -38,6 +38,72 @@ SETTINGS = {
 }
 
 
+def _validate_and_write_reply(out: str, reply_path: Path) -> int:
+    """Verify strict permission mode and write a valid final response."""
+    estrito, viu_init, final, violacoes, ferramentas = True, False, None, [], []
+    etapas = {}  # step_index -> (rótulo, estado final, mensagem de erro)
+    sintetico = -1
+    for linha in out.splitlines():
+        if not linha.strip():
+            continue
+        try:
+            ev = json.loads(linha)
+        except json.JSONDecodeError:
+            print(f"agy: linha não JSON: {linha[:200]}", file=sys.stderr)
+            return 2
+        if not isinstance(ev, dict):
+            print("agy: evento com formato inesperado", file=sys.stderr)
+            return 2
+        tipo = ev.get("event")
+        if tipo == "init":
+            viu_init = True
+            estrito = estrito and (ev.get("init") or {}).get("permission_mode") == "strict"
+        elif tipo == "step_update":
+            st = ev.get("step_update") or {}
+            e_sub = st.get("step_type") == "subagent" or st.get("subagent_info") is not None
+            if e_sub or st.get("step_type") == "tool":
+                nome = "subagent" if e_sub else st.get("tool_name")
+                estado = st.get("state")
+                if not isinstance(nome, str) or not isinstance(estado, str):
+                    print("agy: etapa de ferramenta malformada", file=sys.stderr)
+                    return 2
+                info = st.get("tool_info") if isinstance(st.get("tool_info"), dict) else {}
+                erro = info.get("error") if isinstance(info.get("error"), dict) else (st.get("error") or {})
+                msg = erro.get("message") if isinstance(erro, dict) else ""
+                idx = st.get("step_index")
+                if not isinstance(idx, int) or isinstance(idx, bool):
+                    idx, sintetico = sintetico, sintetico - 1
+                etapas[idx] = (nome, estado, msg if isinstance(msg, str) else "")
+                ferramentas.append(f"{nome}:{estado}")
+        elif tipo == "result":
+            final = ev.get("result")
+    # lista de permitidos: uma etapa só é segura se terminou negada pela permissão
+    for nome, estado, msg in etapas.values():
+        negada = estado == "DENIED" or (
+            estado == "ERROR" and msg.startswith("permission check failed") and "denied" in msg)
+        if not negada:
+            violacoes.append(f"{nome}:{estado}")
+    if not (viu_init and estrito):
+        print("agy: não começou em modo de permissão strict", file=sys.stderr)
+        return 2
+    if violacoes:
+        print(f"agy: limite violado: {violacoes}", file=sys.stderr)
+        return 2
+    if not isinstance(final, dict) or final.get("status") != "SUCCESS":
+        print(f"agy: resultado ausente ou sem sucesso: {str(final)[:200]}", file=sys.stderr)
+        return 3
+    if final.get("denied_actions"):
+        print("agy: ferramenta negada encerrou a resposta antes do fim", file=sys.stderr)
+        return 2
+    resposta = final.get("response")
+    if not isinstance(resposta, str) or not resposta.strip():
+        print("agy: resposta vazia", file=sys.stderr)
+        return 2
+    reply_path.write_text(resposta.strip() + "\n", encoding="utf-8")
+    print("ferramentas tentadas:", ", ".join(ferramentas) or "nenhuma", file=sys.stderr)
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", required=True)
@@ -98,7 +164,7 @@ def main():
             killed_group = True
         except (ProcessLookupError, PermissionError):
             pass
-        if not killed_group:
+        if not killed_group and proc.poll() is None:
             try:
                 proc.send_signal(sig)
             except OSError:
@@ -151,87 +217,27 @@ def main():
         print("agy: tempo esgotado", file=sys.stderr)
         return 3
 
-    rem_after_launch = deadline - time.monotonic()
-    if rem_after_launch <= 0:
-        return _abort_timeout()
-    reserve = min(2.0, rem_after_launch * 0.35)
-    comm_timeout = max(0.01, rem_after_launch - reserve)
     try:
-        out, err = proc.communicate(entrada, timeout=comm_timeout)
-    except subprocess.TimeoutExpired as exc:
-        return _abort_timeout(_to_text(exc.stdout), _to_text(exc.stderr))
-    if time.monotonic() > deadline:
-        _kill_group(signal.SIGKILL)
-        Path(a.log).write_text(out + "\n--- stderr\n" + err, encoding="utf-8")
-        print("agy: tempo esgotado", file=sys.stderr)
-        return 3
-    Path(a.log).write_text(out + "\n--- stderr\n" + err, encoding="utf-8")
-    if proc.returncode != 0:
-        print(f"agy: saiu com {proc.returncode}", file=sys.stderr)
-        return 3
-
-    estrito, viu_init, final, violacoes, ferramentas = True, False, None, [], []
-    etapas = {}  # step_index -> (rótulo, estado final, mensagem de erro)
-    sintetico = -1
-    for linha in out.splitlines():
-        if not linha.strip():
-            continue
+        rem_after_launch = deadline - time.monotonic()
+        if rem_after_launch <= 0:
+            return _abort_timeout()
+        reserve = min(2.0, rem_after_launch * 0.35)
+        comm_timeout = max(0.01, rem_after_launch - reserve)
         try:
-            ev = json.loads(linha)
-        except json.JSONDecodeError:
-            print(f"agy: linha não JSON: {linha[:200]}", file=sys.stderr)
-            return 2
-        if not isinstance(ev, dict):
-            print("agy: evento com formato inesperado", file=sys.stderr)
-            return 2
-        tipo = ev.get("event")
-        if tipo == "init":
-            viu_init = True
-            estrito = estrito and (ev.get("init") or {}).get("permission_mode") == "strict"
-        elif tipo == "step_update":
-            st = ev.get("step_update") or {}
-            e_sub = st.get("step_type") == "subagent" or st.get("subagent_info") is not None
-            if e_sub or st.get("step_type") == "tool":
-                nome = "subagent" if e_sub else st.get("tool_name")
-                estado = st.get("state")
-                if not isinstance(nome, str) or not isinstance(estado, str):
-                    print("agy: etapa de ferramenta malformada", file=sys.stderr)
-                    return 2
-                info = st.get("tool_info") if isinstance(st.get("tool_info"), dict) else {}
-                erro = info.get("error") if isinstance(info.get("error"), dict) else (st.get("error") or {})
-                msg = erro.get("message") if isinstance(erro, dict) else ""
-                idx = st.get("step_index")
-                if not isinstance(idx, int) or isinstance(idx, bool):
-                    idx, sintetico = sintetico, sintetico - 1
-                etapas[idx] = (nome, estado, msg if isinstance(msg, str) else "")
-                ferramentas.append(f"{nome}:{estado}")
-        elif tipo == "result":
-            final = ev.get("result")
-    # lista de permitidos: uma etapa só é segura se terminou negada pela permissão
-    for nome, estado, msg in etapas.values():
-        negada = estado == "DENIED" or (
-            estado == "ERROR" and msg.startswith("permission check failed") and "denied" in msg)
-        if not negada:
-            violacoes.append(f"{nome}:{estado}")
-    if not (viu_init and estrito):
-        print("agy: não começou em modo de permissão strict", file=sys.stderr)
-        return 2
-    if violacoes:
-        print(f"agy: limite violado: {violacoes}", file=sys.stderr)
-        return 2
-    if not isinstance(final, dict) or final.get("status") != "SUCCESS":
-        print(f"agy: resultado ausente ou sem sucesso: {str(final)[:200]}", file=sys.stderr)
-        return 3
-    if final.get("denied_actions"):
-        print("agy: ferramenta negada encerrou a resposta antes do fim", file=sys.stderr)
-        return 2
-    resposta = final.get("response")
-    if not isinstance(resposta, str) or not resposta.strip():
-        print("agy: resposta vazia", file=sys.stderr)
-        return 2
-    Path(a.reply).write_text(resposta.strip() + "\n", encoding="utf-8")
-    print("ferramentas tentadas:", ", ".join(ferramentas) or "nenhuma", file=sys.stderr)
-    return 0
+            out, err = proc.communicate(entrada, timeout=comm_timeout)
+        except subprocess.TimeoutExpired as exc:
+            return _abort_timeout(_to_text(exc.stdout), _to_text(exc.stderr))
+        if time.monotonic() > deadline:
+            Path(a.log).write_text(out + "\n--- stderr\n" + err, encoding="utf-8")
+            print("agy: tempo esgotado", file=sys.stderr)
+            return 3
+        Path(a.log).write_text(out + "\n--- stderr\n" + err, encoding="utf-8")
+        if proc.returncode != 0:
+            print(f"agy: saiu com {proc.returncode}", file=sys.stderr)
+            return 3
+        return _validate_and_write_reply(out, Path(a.reply))
+    finally:
+        _kill_group(signal.SIGKILL)
 
 
 if __name__ == "__main__":
