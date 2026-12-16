@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Run one council member on Antigravity (`agy`) as a prompt-only reviewer.
 
+Python 3.11+, standard library only.
+
 Usage: agy_member.py --model MODEL [--effort LEVEL] --runtime DIR --prompt PF --reply RF --log LOG
                      [--timeout 300] [--agy agy]
 

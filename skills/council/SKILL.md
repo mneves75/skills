@@ -2,6 +2,7 @@
 name: council
 description: Convene independent coding-agent CLIs for bounded, multi-round plan deliberation or scored change review; use for council, second opinions, or explicit deliberation.
 license: MIT
+compatibility: Needs bash, python3 (3.11+) for scripts/agy_member.py, and at least one authenticated supported CLI (claude, codex, pi, or agy).
 ---
 
 # Council
@@ -40,7 +41,7 @@ For each requested or default supported member (`claude`, `codex`, `pi`, `agy`):
 1. Resolve with `command -v`, require `--version` within 15 seconds, and check current `--help` for every required flag in [references/invocations-and-prompts.md](references/invocations-and-prompts.md). Missing binary, flag, auth, or version marks the member unavailable.
 2. Exclude `SELF` when known (do not exclude a different CLI merely for sharing a model).
 3. Confirm user authorization for the provider and context mode. Never read credential files or print env vars to test auth.
-4. Record member name, version, context mode, and skip reasons. Gemini joins only through `agy` (Antigravity CLI >= 1.5.12, default model `gemini-4-neon-high`, the independent-review seat in `~/.claude/reference/model-routing.md`) via [scripts/agy_member.py](scripts/agy_member.py). The Gemini `gemini` CLI, Cursor, Grok, and OpenCode remain intentionally disabled because their non-interactive read-only boundaries were not established to this bar. Report them unavailable rather than substituting an unreviewed command. Gemini also follows the routing provider restrictions: send it a client, personal, or regulated repository only when the user has authorized disclosure to Gemini for that repository.
+4. Record member name, version, context mode, and skip reasons. Gemini joins only through `agy` (Antigravity CLI >= 1.5.12, default model `gemini-4-neon-high`) via [scripts/agy_member.py](scripts/agy_member.py). The Gemini `gemini` CLI, Cursor, Grok, and OpenCode remain intentionally disabled because their non-interactive read-only boundaries were not established to this bar. Report them unavailable rather than substituting an unreviewed command. Gemini also follows the routing provider restrictions: send it a client, personal, or regulated repository only when the user has authorized disclosure to Gemini for that repository.
 
 If no real member remains, return the lead's solo plan marked **un-counciled**. Never fabricate replies or consensus.
 
