@@ -36,7 +36,12 @@ Users install with `npx skills@latest add mneves75/skills` or a plain `git clone
 │   ├── mneves-fable-orchestrator/ # Model routing; Codex reference + tools/codex-lane (+ its test)
 │   ├── mneves-ship-deploy/        # Deploy, prove live, then tag (+ references/, contract check, reference release scripts)
 │   ├── mneves-teach-back-srs/     # Spaced-repetition teach-back (+ scripts/srs_db.py)
-│   └── mneves-verify/             # Independent verification before done/fixed/shipped
+│   ├── mneves-verify/             # Independent verification before done/fixed/shipped
+│   ├── mneves-youtube-decision-system/          # YouTube long-form & Shorts decision-engineering workflow (+ references/)
+│   ├── mneves-openbot-routine-pre-wake-checks/  # Fail-open compiled Go pre-wake checkScripts & code-mode batching for OpenBot routines
+│   ├── mneves-explainer-documentary/            # Vox-style journalistic explainer documentary workflow (+ references/)
+│   ├── mneves-shorts-2d-in-3d/                  # 50-62s 2D-in-3D vertical micro-story Shorts workflow (+ references/)
+│   └── mneves-shorts-mechanism-inside/          # 28-32s retro-3D engineering Shorts workflow (+ references/)
 ├── collections/pstack/       # 43 vendored pstack skills (MIT); sources.json + adaptations/ -> tools/scripts/sync-pstack.sh
 ├── tools/                    # Readiness assessor (Bun + TypeScript): readiness-check.ts + lib/
 │   ├── routing-eval/         # cases.json: frozen routing-eval cases and the anchors that decide them
@@ -119,7 +124,7 @@ bash tools/scripts/statechart-runner.test   # adapted statechart runner with fak
 - Skills are Markdown-first. Shipped executables are `bash` + `set -euo pipefail`, `bash -n`
   clean when written in Bash. Python helpers use Python 3.11+ and the standard library;
   each helper states its own floor and that claim must match the syntax it actually uses.
-  Executable skills are `autoreview`, `babysit-pr`, `mneves-fable-orchestrator`, `mneves-motion-film`,
+  Executable skills are `autoreview`, `babysit-pr`, `council`, `mneves-fable-orchestrator`, `mneves-motion-film`,
   `mneves-ship-deploy`, `mneves-teach-back-srs`, `security-audit`, and `mneves-render`; `security-audit`'s executables
   are dependency-free Node validators that need Node.js, not Python. The repository copy is
   canonical and each ships its relevant verification procedure

@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Run one council member on Antigravity (`agy`) as a prompt-only reviewer.
 
+Python 3.11+, standard library only.
+
 Usage: agy_member.py --model MODEL [--effort LEVEL] --runtime DIR --prompt PF --reply RF --log LOG
                      [--timeout 300] [--agy agy]
 
@@ -50,7 +52,9 @@ def main():
     a = ap.parse_args()
 
     os.umask(0o077)
-    raiz = Path(tempfile.mkdtemp(prefix="agy-member.", dir=a.runtime))
+    runtime_dir = Path(a.runtime).resolve()
+    runtime_dir.mkdir(parents=True, exist_ok=True)
+    raiz = Path(tempfile.mkdtemp(prefix="agy-member.", dir=runtime_dir)).resolve()
     ws, home = raiz / "workspace", raiz / "home"
     ws.mkdir()
     (home / ".config").mkdir(parents=True)
@@ -61,7 +65,12 @@ def main():
         (home / "Library" / "Keychains").symlink_to(chaves)
     ajustes = raiz / "settings.json"
     ajustes.write_text(json.dumps(SETTINGS), encoding="utf-8")
-    env = {k: v for k, v in os.environ.items() if k in ("PATH", "LANG", "LC_ALL", "TMPDIR", "TERM", "USER", "LOGNAME", "SHELL")}
+    allow_env = (
+        "PATH", "LANG", "LC_ALL", "TMPDIR", "TERM", "USER", "LOGNAME", "SHELL",
+        "AGY_ADC_AUTH", "GOOGLE_CLOUD_PROJECT", "GOOGLE_CLOUD_LOCATION",
+        "CLOUDSDK_CORE_PROJECT", "GOOGLE_APPLICATION_CREDENTIALS",
+    )
+    env = {k: v for k, v in os.environ.items() if k in allow_env}
     env.update(HOME=str(home), USERPROFILE=str(home), XDG_CONFIG_HOME=str(home / ".config"),
                XDG_DATA_HOME=str(home / ".local" / "share"), NO_COLOR="1")
 
@@ -76,6 +85,21 @@ def main():
     proc = subprocess.Popen(cmd, cwd=ws, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                             stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
                             start_new_session=True)
+    def _reap_child():
+        if proc.poll() is None:
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            try:
+                proc.communicate(timeout=5)
+            except Exception:
+                pass
+    def _on_signal(signum, _frame):
+        _reap_child()
+        sys.exit(128 + signum)
+    prev_term = signal.signal(signal.SIGTERM, _on_signal)
+    prev_int = signal.signal(signal.SIGINT, _on_signal)
     try:
         out, err = proc.communicate(entrada, timeout=a.timeout + 15)
     except subprocess.TimeoutExpired:
@@ -84,6 +108,10 @@ def main():
         Path(a.log).write_text(out + "\n--- stderr\n" + err, encoding="utf-8")
         print("agy: tempo esgotado", file=sys.stderr)
         return 3
+    finally:
+        signal.signal(signal.SIGTERM, prev_term)
+        signal.signal(signal.SIGINT, prev_int)
+        _reap_child()
     Path(a.log).write_text(out + "\n--- stderr\n" + err, encoding="utf-8")
     if proc.returncode != 0:
         print(f"agy: saiu com {proc.returncode}", file=sys.stderr)
