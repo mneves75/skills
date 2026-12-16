@@ -1281,6 +1281,14 @@ class AutoreviewCompatibilityTests(unittest.TestCase):
                 self.assertEqual(command[command.index("--model") + 1], model)
                 self.assertIn('model_reasoning_effort="ultra"', command[:command.index("exec")])
 
+    def test_help_lists_all_ultra_models(self) -> None:
+        result = subprocess.run([sys.executable, str(SCRIPT_PATH), "--help"],
+                                text=True, capture_output=True, timeout=30, check=True)
+        normalized = " ".join(result.stdout.split())
+        for model in ULTRA_MODELS:
+            self.assertIn(model, normalized)
+        self.assertIn("low through ultra", normalized)
+
     def test_astra_validation_uses_effective_cli_overrides(self) -> None:
         cases = [
             case

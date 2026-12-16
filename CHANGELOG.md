@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [Unreleased]
+
+### Added
+- **`council`** (`SKILL.md`, `references/invocations-and-prompts.md`, `scripts/agy_member.py`): adds a prompt-only Gemini member through Antigravity `agy`, defaulting to `gemini-4-neon-high`, creating a missing `--runtime` dir (`0o700`) and bounding `--print-timeout` and process-group cleanup within `--timeout`.
+  - **How it runs:** the prompt goes in as stream-json on stdin, and `agy` runs with `--sandbox --disable-slash-commands` and session-only strict settings that deny every tool, from an empty workspace. Its isolated HOME links only the macOS Keychains, so no hooks, plugins, MCP, global rules or repository instructions load and no credential file is copied.
+  - **When a reply counts:** only in strict mode, with no tool step completed and no denied action cutting the turn short.
+  - **Why prompt-only:** agy 1.5.30 denies `read_file` even when it is allowed, so prompts must carry every file.
+  - **Verified:** in a neutral probe, the valid case came back right with no tool calls. A prompt that asked for tools had read, command and write all denied, and no file was created.
+
 ## [2.4.0] - 2026-12-11
 
 ### Added
@@ -18,6 +27,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Use GPT-6.3 Astra for Codex coordination, planning, advice, code review and frontend review.
   Keep Sol for implementation, Sonnet for routine Claude edits and Haiku for read-only summaries.
   Preserve caller overrides. Independent review requires a model other than the builder.
+- Switch the economy executor seat to DeepSeek V4.1 Flash 1214 (`opencode-go/deepseek-v4.1-flash`,
+  `high` reasoning) via `pi`, OpenCode Go CLI, or T3 delegation on approved repositories without
+  Berlin, client, personal, or regulated data.
 - Align the pstack Codex and Pi mappings, portable review command and routing controls.
   Review prompts ask for missing viewport evidence and reproducible clipping reports.
   A policy denial stops the action even if another provider is available.

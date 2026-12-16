@@ -90,6 +90,13 @@ lane log. Common classes:
 - **Unsupported sandbox policy**: retry once with the CLI's documented safer alternative. Never
   bypass the sandbox because a run failed; full access needs the same authorization as any other
   consequential action.
+- **macOS Seatbelt + Chrome (`SIGABRT` in `HIServices:_RegisterApplication`)**: `codex exec -s workspace-write`
+  denies Mach lookups to `com.apple.coreservices.launchservicesd`, so full system Chrome
+  (`chromium.launch({ channel: 'chrome' })`) aborts immediately on startup and triggers macOS CrashReporter
+  popups (and `chrome-headless-shell --single-process` under WebGPU/SwiftShader `SIGTRAP`s). Keep
+  sandboxed Codex workers on build/lint/unit checks and run system-Chrome / WebGPU Playwright gates from
+  the unsandboxed host coordinator instead; never switch to `-s danger-full-access` without explicit
+  authorization.
 - **Real zero-work response**: the spec was already satisfied or misread; fix the brief.
 
 A long run is healthy while its specific log or CPU time continues to advance. A live process
