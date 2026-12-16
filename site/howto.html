@@ -93,6 +93,7 @@ blockquote{margin:0 0 1rem;padding:.25rem 1rem;border-left:3px solid var(--rule)
 <li><a href="#mneves-explainer-documentary">mneves-explainer-documentary</a></li>
 <li><a href="#mneves-shorts-2d-in-3d">mneves-shorts-2d-in-3d</a></li>
 <li><a href="#mneves-shorts-mechanism-inside">mneves-shorts-mechanism-inside</a></li>
+<li><a href="#mneves-bot-mncode-bridge">mneves-bot-mncode-bridge</a></li>
 <li><a href="#pstack-collection">pstack collection</a></li>
 <li><a href="#combining-them">Combining them</a></li>
 </ol></nav>
@@ -126,6 +127,7 @@ blockquote{margin:0 0 1rem;padding:.25rem 1rem;border-left:3px solid var(--rule)
 <li><a href="#mneves-explainer-documentary">mneves-explainer-documentary</a></li>
 <li><a href="#mneves-shorts-2d-in-3d">mneves-shorts-2d-in-3d</a></li>
 <li><a href="#mneves-shorts-mechanism-inside">mneves-shorts-mechanism-inside</a></li>
+<li><a href="#mneves-bot-mncode-bridge">mneves-bot-mncode-bridge</a></li>
 <li><a href="#pstack-collection">pstack collection</a></li>
 <li><a href="#combining-them">Combining them</a></li>
 </ol></details></nav>
@@ -1245,6 +1247,15 @@ Prompt template and worked example: <a href="https://github.com/mneves75/skills/
 <p>Procedure: <a href="https://github.com/mneves75/skills/blob/main/skills/mneves-shorts-mechanism-inside/SKILL.md">SKILL.md</a>.
 Physical mechanism template: <a href="https://github.com/mneves75/skills/blob/main/skills/mneves-shorts-mechanism-inside/references/stamp-example.md">stamp-example.md</a>.
 Software/AI template: <a href="https://github.com/mneves75/skills/blob/main/skills/mneves-shorts-mechanism-inside/references/llm-engine-example.md">llm-engine-example.md</a>.</p>
+<hr>
+<h2 id="mneves-bot-mncode-bridge">mneves-bot-mncode-bridge</h2>
+<p><strong>What it does.</strong> Links mncode threads and OpenBot agent chats: outbound notices carry the originating thread id (<code>mncode origin: thread &lt;id&gt;</code>), and an OpenBot reply the user asks to send returns to that same thread with <code>mncode thread send</code>. Covers idle queues, busy-thread loss, and parallel <code>/btw</code> side chats.</p>
+<p><strong>When to use it.</strong> Handling a notice that includes an mncode thread origin line, or sending a user-approved OpenBot reply back into an mncode thread.</p>
+<p><strong>Prerequisites.</strong> Markdown only; uses the mncode CLI (<code>mncode thread send</code>, <code>mncode thread show</code>) and an OpenBot notification route. A host wrapper such as <code>openbot-send</code> is optional; without it, append the origin line yourself.</p>
+<p><strong>Example</strong> (illustrative; not an observed run).</p>
+<pre tabindex="0"><code class="language-text">Use mneves-bot-mncode-bridge to send this update to my OpenBot agent and bring its approved reply back to this mncode thread.
+</code></pre>
+<p>Procedure: <a href="https://github.com/mneves75/skills/blob/main/skills/mneves-bot-mncode-bridge/SKILL.md">SKILL.md</a>.</p>
 <hr>
 <h2 id="pstack-collection">pstack collection</h2>
 <p><a href="https://github.com/mneves75/skills/blob/main/collections/pstack/"><code>collections/pstack</code></a> adds 43 skills from Lauren Tan&#39;s pstack. It is not

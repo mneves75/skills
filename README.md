@@ -1,6 +1,6 @@
 # Skills
 
-![Version](https://img.shields.io/badge/version-2.5.0-blue)
+![Version](https://img.shields.io/badge/version-2.6.0-blue)
 ![License](https://img.shields.io/badge/license-Apache--2.0%20%2B%20MIT-green)
 ![CI](https://github.com/mneves75/skills/actions/workflows/ci.yml/badge.svg)
 ![Claude Code](https://img.shields.io/badge/Claude%20Code-compatible-purple)
@@ -48,6 +48,7 @@ artifacts.
 | [mneves-verify](skills/mneves-verify/) | Independent verification before done/fixed/shipped: fresh context checks the artifact against criteria, PASS/FAIL/BLOCKED |
 | [mneves-youtube-decision-system](skills/mneves-youtube-decision-system/) | Decision-engineering workflow for YouTube long-form and Shorts: revealed-preference research, packaging, 4 Ps hook, acceptance-criteria scripting, and post-publish diagnosis |
 | [mneves-openbot-routine-pre-wake-checks](skills/mneves-openbot-routine-pre-wake-checks/) | Add fail-open compiled Go pre-wake checkScripts and Executor code-mode batching to scheduled OpenBot routines so idle cycles skip at zero tokens |
+| [mneves-bot-mncode-bridge](skills/mneves-bot-mncode-bridge/) | Bridge mncode threads and OpenBot agent chats: notices carry the originating thread id, and user-approved OpenBot replies return to the same mncode thread |
 | [mneves-explainer-documentary](skills/mneves-explainer-documentary/) | Plan and script Vox-style journalistic explainer documentaries from a verifiable question with 2.5D archive collages, maps, diagrams, and audio pacing |
 | [mneves-shorts-2d-in-3d](skills/mneves-shorts-2d-in-3d/) | Direct 50-62s vertical 9:16 micro-stories with expressive 2D characters in textured 3D worlds, word-by-word captions, and cross-section reveals |
 | [mneves-shorts-mechanism-inside](skills/mneves-shorts-mechanism-inside/) | Direct 28-32s retro-3D arcade-style vertical engineering Shorts with stepped slow-motion, numbered cards, X-ray views, speed ramp, and seamless loop |

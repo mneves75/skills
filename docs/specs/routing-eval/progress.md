@@ -35,7 +35,7 @@ dispatch the model and reasoning effort each seat is meant to run at? Cases live
 
 ## History
 
-### 2.5.0 candidate verification
+### 2.6.0 candidate verification
 
 The [test record](tests.json) covers local checks. The binding live comparison,
 independent acceptance and deployment records stay private per CONTRIBUTING.md.
