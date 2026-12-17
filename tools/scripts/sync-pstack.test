@@ -213,7 +213,7 @@ p=$(case_port retired-name); printf '\nRun the gone skill first.\n' >> "$p/plugi
 check "naming a retired skill is refused" 'refuses retired-name "$p" "$official" "$d" "names retired skill gone"'
 p=$(case_port retired-dir); skill "$p/plugins/pstack/skills" principle-y "" "another principle"; d=$(with_port retired-dir "$p")
 check "a retired skill the patches leave in place is refused" 'refuses retired-dir "$p" "$official" "$d" "principle-y: retired"'
-p=$(case_port home-path); printf '\nSee /Users/mneves/dev/thing.\n' >> "$p/plugins/pstack/skills/kitty/SKILL.md"; d=$(with_port home-path "$p")
+p=$(case_port home-path); printf '\nSee /Users/alex/dev/thing.\n' >> "$p/plugins/pstack/skills/kitty/SKILL.md"; d=$(with_port home-path "$p")
 check "an absolute home path is refused" 'refuses home-path "$p" "$official" "$d" "absolute home path"'
 p=$(case_port code-anchor); printf '\n## No `as` casts\n\n[casts](#no-as-casts) and `[inline](../nowhere.md)`\n' >> "$p/plugins/pstack/skills/kitty/SKILL.md"; d=$(with_port code-anchor "$p")
 bash "$sync" "$p" "$official" "$d" >/dev/null

@@ -1,0 +1,25 @@
+{
+  "version": "2.4.0",
+  "baseline": "6b724d1188dd23a57c55ad00f7aa976f9e5dc07b",
+  "implementation": "07ca921",
+  "scope": "Local release preparation. Binding results belong to private candidate records and the release tag.",
+  "checks": [
+    {"command": "python3 tools/scripts/t3-usage.test.py", "status": "pass", "tests": 3, "before_fix": "Literal root returned null"},
+    {"command": "python3 skills/autoreview/scripts/autoreview_test.py -k provider_schema_keeps", "status": "pass", "before_fix": "Missing viewport evidence instructions"},
+    {"command": "python3 tools/scripts/routing-eval.py check", "status": "pass", "cases": 37, "anchors": 102},
+    {"command": "python3 tools/scripts/routing-eval.test.py", "status": "pass", "tests": 39},
+    {"command": "python3 tools/scripts/check-readiness-catalog.py", "status": "pass", "controls": 136},
+    {"command": "python3 tools/scripts/check-catalog-hygiene.py", "status": "pass", "skills": 23, "warnings": 0},
+    {"command": "agentskills validate", "status": "pass", "root": 23, "collection": 43},
+    {"command": "tools/scripts/check-defaults-block.sh", "status": "pass"},
+    {"command": "bash tools/scripts/build-site.test", "status": "pass"},
+    {"command": "bash tools/scripts/check-site-copy.sh <loopback-site>", "status": "pass", "widths": [390, 1440], "themes": ["light", "dark"], "clipboard": ["success", "unavailable", "rejected"]},
+    {"command": "cd tools && bun run typecheck && bun run lint && bun test", "status": "pass", "tests": 107, "lint_info": 23},
+    {"command": "cccc --no-cache --min 0", "version": "1.8.0", "status": "partial", "files": 5, "functions": 201, "parse_errors": 0, "excluded": ["extensionless autoreview", "shell"]},
+    {"command": "python3 tools/scripts/routing-eval.py run v2.3.4 --baseline", "status": "pass", "matched": 180, "expected_mismatches": 42, "errors": 0, "first_attempt": "stopped on unavailable default login"},
+    {"command": "python3 skills/autoreview/scripts/autoreview_test.py -k test_supported_ultra_is_passed_to_codex_exec", "status": "pass", "before_fix": "Explicit legacy model rejected ultra"},
+    {"command": "python3 tools/scripts/routing-eval.py run", "status": "private-evidence", "excluded_attempt": "superseded 4847a07, incomplete"},
+    {"command": "python3 skills/mneves-ship-deploy/scripts/release-contract-check.py .", "status": "generic-contract-mismatch", "missing": ["scripts/release.sh", "scripts/verify-live.sh", "release.runtime-pin"], "repository_entry": "tools/scripts/deploy.sh"},
+    {"check": "Live T3 child and multi-host installation", "status": "not-run"}
+  ]
+}

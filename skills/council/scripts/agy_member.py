@@ -27,6 +27,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 SETTINGS = {
@@ -39,84 +40,8 @@ SETTINGS = {
 }
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--model", required=True)
-    ap.add_argument("--effort")
-    ap.add_argument("--runtime", required=True, help="private dir for the empty workspace and HOME")
-    ap.add_argument("--prompt", required=True)
-    ap.add_argument("--reply", required=True)
-    ap.add_argument("--log", required=True)
-    ap.add_argument("--timeout", type=int, default=300)
-    ap.add_argument("--agy", default="agy")
-    a = ap.parse_args()
-
-    os.umask(0o077)
-    runtime_dir = Path(a.runtime).resolve()
-    runtime_dir.mkdir(parents=True, exist_ok=True)
-    raiz = Path(tempfile.mkdtemp(prefix="agy-member.", dir=runtime_dir)).resolve()
-    ws, home = raiz / "workspace", raiz / "home"
-    ws.mkdir()
-    (home / ".config").mkdir(parents=True)
-    (home / ".local" / "share").mkdir(parents=True)
-    chaves = Path.home() / "Library" / "Keychains"
-    if sys.platform == "darwin" and chaves.is_dir():
-        (home / "Library").mkdir()
-        (home / "Library" / "Keychains").symlink_to(chaves)
-    ajustes = raiz / "settings.json"
-    ajustes.write_text(json.dumps(SETTINGS), encoding="utf-8")
-    allow_env = (
-        "PATH", "LANG", "LC_ALL", "TMPDIR", "TERM", "USER", "LOGNAME", "SHELL",
-        "AGY_ADC_AUTH", "GOOGLE_CLOUD_PROJECT", "GOOGLE_CLOUD_LOCATION",
-        "CLOUDSDK_CORE_PROJECT", "GOOGLE_APPLICATION_CREDENTIALS",
-    )
-    env = {k: v for k, v in os.environ.items() if k in allow_env}
-    env.update(HOME=str(home), USERPROFILE=str(home), XDG_CONFIG_HOME=str(home / ".config"),
-               XDG_DATA_HOME=str(home / ".local" / "share"), NO_COLOR="1")
-
-    texto = Path(a.prompt).read_text(encoding="utf-8")
-    entrada = json.dumps({"event": "user", "message": {"content": texto}}, separators=(",", ":")) + "\n"
-    cmd = [a.agy, "--disable-slash-commands", "--sandbox", "--settings", str(ajustes),
-           "--input-format", "stream-json", "--output-format", "stream-json",
-           "--model", a.model, "--print-timeout", f"{a.timeout}s"]
-    if a.effort:
-        cmd += ["--effort", a.effort]
-    cmd += ["--print", ""]
-    proc = subprocess.Popen(cmd, cwd=ws, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                            stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
-                            start_new_session=True)
-    def _reap_child():
-        if proc.poll() is None:
-            try:
-                os.killpg(proc.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-            try:
-                proc.communicate(timeout=5)
-            except Exception:
-                pass
-    def _on_signal(signum, _frame):
-        _reap_child()
-        sys.exit(128 + signum)
-    prev_term = signal.signal(signal.SIGTERM, _on_signal)
-    prev_int = signal.signal(signal.SIGINT, _on_signal)
-    try:
-        out, err = proc.communicate(entrada, timeout=a.timeout + 15)
-    except subprocess.TimeoutExpired:
-        os.killpg(proc.pid, signal.SIGKILL)
-        out, err = proc.communicate()
-        Path(a.log).write_text(out + "\n--- stderr\n" + err, encoding="utf-8")
-        print("agy: tempo esgotado", file=sys.stderr)
-        return 3
-    finally:
-        signal.signal(signal.SIGTERM, prev_term)
-        signal.signal(signal.SIGINT, prev_int)
-        _reap_child()
-    Path(a.log).write_text(out + "\n--- stderr\n" + err, encoding="utf-8")
-    if proc.returncode != 0:
-        print(f"agy: saiu com {proc.returncode}", file=sys.stderr)
-        return 3
-
+def _validate_and_write_reply(out: str, reply_path: Path) -> int:
+    """Verify strict permission mode and write a valid final response."""
     estrito, viu_init, final, violacoes, ferramentas = True, False, None, [], []
     etapas = {}  # step_index -> (rótulo, estado final, mensagem de erro)
     sintetico = -1
@@ -176,9 +101,187 @@ def main():
     if not isinstance(resposta, str) or not resposta.strip():
         print("agy: resposta vazia", file=sys.stderr)
         return 2
-    Path(a.reply).write_text(resposta.strip() + "\n", encoding="utf-8")
+    reply_path.write_text(resposta.strip() + "\n", encoding="utf-8")
     print("ferramentas tentadas:", ", ".join(ferramentas) or "nenhuma", file=sys.stderr)
     return 0
+
+
+def _to_text(chunk) -> str:
+    if isinstance(chunk, bytes):
+        return chunk.decode("utf-8", errors="replace")
+    return chunk or ""
+
+
+def _close_streams(proc: subprocess.Popen) -> None:
+    for stream in (proc.stdin, proc.stdout, proc.stderr):
+        if stream is not None:
+            try:
+                stream.close()
+            except OSError:
+                pass
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--model", required=True)
+    ap.add_argument("--effort")
+    ap.add_argument("--runtime", required=True, help="private dir for the empty workspace and HOME")
+    ap.add_argument("--prompt", required=True)
+    ap.add_argument("--reply", required=True)
+    ap.add_argument("--log", required=True)
+    ap.add_argument("--timeout", type=int, default=300)
+    ap.add_argument("--agy", default="agy")
+    a = ap.parse_args()
+    if a.timeout <= 0:
+        print("agy: timeout inválido", file=sys.stderr)
+        return 2
+
+    deadline = time.monotonic() + a.timeout
+    os.umask(0o077)
+    runtime_dir = Path(a.runtime).resolve()
+    runtime_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    raiz = Path(tempfile.mkdtemp(prefix="agy-member.", dir=runtime_dir)).resolve()
+    ws, home = raiz / "workspace", raiz / "home"
+    ws.mkdir()
+    (home / ".config").mkdir(parents=True)
+    (home / ".local" / "share").mkdir(parents=True)
+    chaves = Path.home() / "Library" / "Keychains"
+    if sys.platform == "darwin" and chaves.is_dir():
+        (home / "Library").mkdir()
+        (home / "Library" / "Keychains").symlink_to(chaves)
+    ajustes = raiz / "settings.json"
+    ajustes.write_text(json.dumps(SETTINGS), encoding="utf-8")
+    allow_env = (
+        "PATH", "LANG", "LC_ALL", "TMPDIR", "TERM", "USER", "LOGNAME", "SHELL",
+        "AGY_ADC_AUTH", "GOOGLE_CLOUD_PROJECT", "GOOGLE_CLOUD_LOCATION",
+        "CLOUDSDK_CORE_PROJECT", "GOOGLE_APPLICATION_CREDENTIALS",
+    )
+    env = {k: v for k, v in os.environ.items() if k in allow_env}
+    env.update(HOME=str(home), USERPROFILE=str(home), XDG_CONFIG_HOME=str(home / ".config"),
+               XDG_DATA_HOME=str(home / ".local" / "share"), NO_COLOR="1")
+
+    texto = Path(a.prompt).read_text(encoding="utf-8")
+    entrada = json.dumps({"event": "user", "message": {"content": texto}}, separators=(",", ":")) + "\n"
+    print_timeout = max(1, a.timeout - 10) if a.timeout > 1 else 1
+    cmd = [a.agy, "--disable-slash-commands", "--sandbox", "--settings", str(ajustes),
+           "--input-format", "stream-json", "--output-format", "stream-json",
+           "--model", a.model, "--print-timeout", f"{print_timeout}s"]
+    if a.effort:
+        cmd += ["--effort", a.effort]
+    cmd += ["--print", ""]
+    proc = None
+    pgid = None
+
+    def _kill_group(sig):
+        target_pgid = pgid if pgid is not None else (proc.pid if proc is not None else None)
+        if target_pgid is None:
+            return
+        killed_group = False
+        try:
+            os.killpg(target_pgid, sig)
+            killed_group = True
+        except (ProcessLookupError, PermissionError):
+            pass
+        if not killed_group and proc is not None and proc.poll() is None:
+            try:
+                proc.send_signal(sig)
+            except OSError:
+                pass
+
+    def _reap_child():
+        if proc is None:
+            return
+        _kill_group(signal.SIGKILL)
+        _close_streams(proc)
+        if proc.poll() is None:
+            try:
+                proc.wait(timeout=0.5)
+            except subprocess.TimeoutExpired:
+                pass
+
+    def _on_signal(signum, _frame):
+        _kill_group(signal.SIGKILL)
+        sys.exit(128 + signum)
+
+    prev_term = signal.signal(signal.SIGTERM, _on_signal)
+    prev_int = signal.signal(signal.SIGINT, _on_signal)
+    prev_hup = None
+    if hasattr(signal, "SIGHUP") and signal.getsignal(signal.SIGHUP) is not signal.SIG_IGN:
+        prev_hup = signal.signal(signal.SIGHUP, _on_signal)
+
+    def _abort_timeout(out="", err=""):
+        rem = deadline - time.monotonic()
+        _kill_group(signal.SIGTERM)
+        if rem > 0.02:
+            grace_timeout = max(0.01, min(1.0, rem * 0.6))
+            try:
+                more_out, more_err = proc.communicate(timeout=grace_timeout)
+                if more_out is not None:
+                    out = _to_text(more_out)
+                if more_err is not None:
+                    err = _to_text(more_err)
+                _kill_group(signal.SIGKILL)
+                Path(a.log).write_text(out + "\n--- stderr\n" + err, encoding="utf-8")
+                print("agy: tempo esgotado", file=sys.stderr)
+                return 3
+            except subprocess.TimeoutExpired as grace_exc:
+                if grace_exc.stdout is not None:
+                    out = _to_text(grace_exc.stdout)
+                if grace_exc.stderr is not None:
+                    err = _to_text(grace_exc.stderr)
+        _kill_group(signal.SIGKILL)
+        final_wait = max(0.01, deadline - time.monotonic())
+        try:
+            tail_out, tail_err = proc.communicate(timeout=final_wait)
+            if tail_out is not None:
+                out = _to_text(tail_out)
+            if tail_err is not None:
+                err = _to_text(tail_err)
+        except subprocess.TimeoutExpired as final_exc:
+            if final_exc.stdout is not None:
+                out = _to_text(final_exc.stdout)
+            if final_exc.stderr is not None:
+                err = _to_text(final_exc.stderr)
+            _close_streams(proc)
+            try:
+                proc.wait(timeout=0.05)
+            except subprocess.TimeoutExpired:
+                pass
+        Path(a.log).write_text(out + "\n--- stderr\n" + err, encoding="utf-8")
+        print("agy: tempo esgotado", file=sys.stderr)
+        return 3
+
+    try:
+        proc = subprocess.Popen(cmd, cwd=ws, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
+                                start_new_session=True)
+        pgid = proc.pid
+        rem_after_launch = deadline - time.monotonic()
+        if rem_after_launch <= 0:
+            return _abort_timeout()
+        reserve = min(2.0, rem_after_launch * 0.35)
+        comm_timeout = max(0.01, rem_after_launch - reserve)
+        try:
+            out, err = proc.communicate(entrada, timeout=comm_timeout)
+        except subprocess.TimeoutExpired as exc:
+            return _abort_timeout(_to_text(exc.stdout), _to_text(exc.stderr))
+        if time.monotonic() > deadline:
+            Path(a.log).write_text(out + "\n--- stderr\n" + err, encoding="utf-8")
+            print("agy: tempo esgotado", file=sys.stderr)
+            return 3
+        Path(a.log).write_text(out + "\n--- stderr\n" + err, encoding="utf-8")
+        if proc.returncode != 0:
+            print(f"agy: saiu com {proc.returncode}", file=sys.stderr)
+            return 3
+        return _validate_and_write_reply(out, Path(a.reply))
+    finally:
+        _reap_child()
+        if prev_term is not None:
+            signal.signal(signal.SIGTERM, prev_term)
+        if prev_int is not None:
+            signal.signal(signal.SIGINT, prev_int)
+        if prev_hup is not None:
+            signal.signal(signal.SIGHUP, prev_hup)
 
 
 if __name__ == "__main__":

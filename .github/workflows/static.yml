@@ -1,5 +1,6 @@
 # Deploy site/ (landing page, HOWTO, sample report) to GitHub Pages, only after CI passes on
-# the same main commit. Roll back: gh workflow run static.yml -f ref=<earlier tag or commit>
+# the same main commit. The repository owner can roll back with:
+# gh workflow run static.yml --ref main -f ref=<earlier tag or commit>
 # An owner's CI waiver for the exact main tip: CONTRIBUTING.md, "Skipping GitHub CI for a release".
 #
 # SPDX-License-Identifier: Apache-2.0
@@ -32,13 +33,20 @@ permissions:
   pages: write
   id-token: write
 
-concurrency:
-  group: "pages"
-  cancel-in-progress: false
-
 jobs:
   deploy:
-    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    if: >-
+      (github.event_name == 'workflow_dispatch' &&
+       github.repository_owner_id != '' &&
+       github.repository_owner != '' &&
+       github.actor_id == github.repository_owner_id &&
+       github.triggering_actor == github.repository_owner) ||
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push')
+    concurrency:
+      group: pages
+      cancel-in-progress: false
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -49,6 +57,7 @@ jobs:
         with:
           ref: ${{ github.event.workflow_run.head_sha || inputs.ref || github.sha }}
           fetch-depth: 0
+          persist-credentials: false
       # A CI re-run or a late run for an older commit must not roll the site back; only a
       # dispatch (an explicit rollback) may publish a commit behind the main tip. A CI waiver
       # publishes only the main tip that the environment variable approves; any other waiver
@@ -56,11 +65,22 @@ jobs:
       - name: Publish only the main tip, or a commit on main when dispatched
         env:
           EVENT: ${{ github.event_name }}
+          ACTOR_ID: ${{ github.actor_id }}
+          REPOSITORY_OWNER_ID: ${{ github.repository_owner_id }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+          REPOSITORY_OWNER: ${{ github.repository_owner }}
           GH_TOKEN: ${{ github.token }}
           CI_WAIVER_SHA: ${{ inputs.ci_waiver_sha }}
           CI_WAIVER_REASON: ${{ inputs.ci_waiver_reason }}
           CI_WAIVER_APPROVED_SHA: ${{ vars.CI_WAIVER_APPROVED_SHA }}
         run: |
+          if [ "$EVENT" = workflow_dispatch ]; then
+            if [ -z "$REPOSITORY_OWNER_ID" ] || [ -z "$REPOSITORY_OWNER" ] ||
+               [ "$ACTOR_ID" != "$REPOSITORY_OWNER_ID" ] || [ "$TRIGGERING_ACTOR" != "$REPOSITORY_OWNER" ]; then
+              echo "Only the repository owner may dispatch or rerun a manual Pages publication" >&2
+              exit 1
+            fi
+          fi
           refuse() { echo "Refusing the CI waiver: $1" >&2; exit 1; }
           if [ -n "$CI_WAIVER_SHA" ] || [ -n "$CI_WAIVER_REASON" ]; then
             [ "$EVENT" = workflow_dispatch ] || refuse "only a manual dispatch may request one"

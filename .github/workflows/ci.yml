@@ -135,6 +135,7 @@ jobs:
         run: |
           python3 tools/scripts/routing-eval.py check
           python3 tools/scripts/routing-eval.test.py
+          python3 tools/scripts/t3-usage.test.py
 
       - name: Catalog hygiene, install profiles, and eval suites (no model call)
         run: |

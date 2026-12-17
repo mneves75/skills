@@ -138,7 +138,7 @@ owner's skip, release by hand:
    Any other answer, a read error or an unknown owner type blocks the dispatch. Keep the commands'
    output with the release's private records, bound to the merge commit's id. It is a snapshot:
    it does not stop a concurrent configuration change, so dispatch right after it.
-6. Dispatch Pages with the same id and the owner's reason:
+6. The repository owner dispatches Pages with the same id and reason:
    `gh workflow run static.yml --ref main -f ref=<sha> -f ci_waiver_sha=<sha> -f ci_waiver_reason='<reason>'`.
    The guard refuses, without querying CI, unless the id is a full lowercase commit id equal to the
    checked-out commit, the current `main` tip and the resolved approval value, and the reason is not
@@ -150,6 +150,8 @@ owner's skip, release by hand:
 9. Create the annotated tag as above, with a `CI:` line that says the owner waived CI and why,
    in place of a run.
 
+The current Pages workflow requires the repository owner for a manual publication or rollback.
+Historical reruns use the workflow revision from the original run.
 A waived commit has no successful CI run, so the ordinary rollback dispatch cannot republish it later.
 
 Waiver expiry is the owner's choice, up to the readiness skill's 90-day cap; never set one on the

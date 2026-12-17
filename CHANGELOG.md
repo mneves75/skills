@@ -5,6 +5,42 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.6.0] - 2026-12-16
+
+### Added
+- Coordinate T3 Code work from one session (`skills/mneves-fable-orchestrator/references/t3-dispatch.md`)
+  and measure complete main-agent usage by workspace (`docs/usage-efficiency.md`).
+  The read-only `tools/scripts/t3-usage.py` reports coverage separately from token counts and
+  excludes partial turns. Child usage is outside those totals.
+
+### Changed
+- Use GPT-6.3 Astra for Codex coordination, planning, advice, code review and frontend review
+  (`mneves-fable-orchestrator`, `autoreview`, `collections/pstack` adaptation `19-astra-routing.patch`).
+  Keep Sol for implementation, Sonnet for routine Claude edits and Haiku for read-only summaries.
+  Use `high` reasoning effort for `claude-opus-5-5`, preserve caller and host phase-policy overrides,
+  and require a model other than the builder for independent review.
+- Switch the economy executor seat to DeepSeek V4.1 Flash 1214 (`opencode-go/deepseek-v4.1-flash`,
+  `high` reasoning) via `pi`, OpenCode Go CLI, or T3 delegation on approved repositories without
+  client, personal, or regulated data.
+- Align the pstack Codex and Pi mappings (`poteto-mode/references/{codex,pi}-tools.md`),
+  portable review command and routing controls (`tools/routing-eval/cases.json`,
+  `docs/specs/routing-eval/`). Review prompts ask for missing viewport evidence and reproducible
+  clipping reports; a policy denial stops the action even if another provider is available.
+- **`council`** (`README.md`, `HOWTO.md`): document the Antigravity `agy` member alongside Claude,
+  Codex, and `pi` in the root catalog and prerequisites.
+- Orchestrator Defaults (`skills/mneves-fable-orchestrator/SKILL.md`) re-verified against live vendor
+  model lists on `2026-12-16`.
+
+### Fixed
+- Restrict manual GitHub Pages publications and their reruns to the repository owner
+  (`.github/workflows/static.yml`, `SECURITY.md`, `CONTRIBUTING.md`, `AGENTS.md`, `README.md`,
+  `docs/readiness/plan.md`, `tools/scripts/check-pages.test.py`).
+- Preserve `autoreview` effort validation for explicit model overrides.
+- **`council`** (`scripts/agy_member.py`): validate positive `--timeout`, enforce a monotonic
+  overall deadline across launch and `communicate()`, bound `--print-timeout` within `--timeout`,
+  close subprocess streams safely on Python 3.11 timeout races, and send process-group `SIGKILL`
+  cleanup in `finally` on normal return, timeout, error, and handled signal termination (`SIGTERM`, `SIGINT`, `SIGHUP`, preserving `SIG_IGN` for `SIGHUP`).
+
 ## [2.5.0] - 2026-12-16
 
 ### Added

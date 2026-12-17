@@ -55,6 +55,48 @@ passed. Retry an unchanged blocker only after a relevant capability/input change
 transient retry. A smaller tool-history budget requires saving full critical output as a local
 artifact, not discarding it.
 
+## Use one coordinator across hosts
+
+Choose the parent once. The parent owns the requested outcome, authority and final proof.
+If the model already divides planning and execution internally, let it finish a single
+coherent change. Add a child only for a separate deliverable, a capability the parent
+lacks or an independent check. An automatic model switch inside a session cannot prove
+independent review.
+
+| Entry point | Where the work goes | Avoid |
+| --- | --- | --- |
+| T3 Code or a compatible fork | Use the [T3 dispatch reference](../skills/mneves-fable-orchestrator/references/t3-dispatch.md) for explicit children. Resolve the destination's provider and model from the current thread. | Starting a second native worker for the same result or polling a task with a completion notification |
+| Codex | Keep the coordinator on decisions. Give one scoped change to an explicit worker and send a failing check back to its owner. | Forking the entire history for a small search or assuming the parent's model is the child's model |
+| Claude Code | Use the bounded role for extraction, the ordinary role for edits and the reviewer for a fixed target. | Using the most expensive role to reformat test output |
+| Antigravity | Let the chosen orchestrator manage a single trajectory or assign a concrete fast worker a bounded implementation. Revisit the plan when evidence invalidates it. | Running an extra planning panel around every automatic handoff |
+| Linked machine | Prefer offloading a deterministic build or test when that is the only missing capability. Verify permission, revision and toolchain first. | Sending a conversation, credentials or a second implementation to reproduce a build |
+
+Keep configuration specific to its owner. Shared instructions define responsibility and
+stop conditions. The host maps roles to its available models. The destination verifies
+its effective selection. Treat a different host, account and model as separate facts.
+
+### Check local T3 coverage
+
+For an authorized project, run from this repository using Python 3.11+ with SQLite JSON
+support. Supply the local T3 v2 database and exact workspace root on each machine.
+
+```sh
+python3 tools/scripts/t3-usage.py /path/to/statev2.sqlite --project /path/to/checkout
+python3 tools/scripts/t3-usage.py /path/to/statev2.sqlite --project /path/to/checkout --day 2026-12-10
+```
+
+The default project is the current directory. An explicit root must match the stored
+string exactly, including symlinks and any trailing slash. The optional date selects turns starting on
+that UTC day. The reader opens SQLite read-only and extracts selected usage fields. It
+prints no messages, identifiers or paths. Other schemas may require a different reader.
+
+Only complete `main_agent` counters contribute to totals. Missing optional fields yield
+`null` for the affected metric. Missing, malformed or unfamiliar records reduce coverage.
+An empty result can mean the workspace path did not match. Check it before interpreting
+usage. `turns_with_subagents` counts flagged main-agent turns across known statuses,
+including incomplete ones. It does not count children. Never treat these totals as a
+whole-task bill, add cache or reasoning subsets again, or combine mirrored host records.
+
 ## Pilot one task receipt
 
 Start with one ordinary task and reuse its existing final report. This is an optional

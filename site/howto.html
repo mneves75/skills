@@ -710,7 +710,7 @@ independent verifier, or a deploy gate.</p>
 a second opinion before I commit to this design&quot;, &quot;council review this PR&quot;. Not for ordinary
 delegation or verification — those have their own skills.</p>
 <p><strong>Prerequisites.</strong> Bash, a private writable directory for the session, at least one authenticated
-member CLI among Claude, Codex and pi, and your authorization to send the task and the
+member CLI among Claude, Codex, pi and agy (prompt-only Gemini), and your authorization to send the task and the
 selected context to those providers. Members are capability-checked first: a missing binary, a
 missing flag, or an untrusted workspace is a skip, not a reason to add a bypass flag. When no
 member survives the check, the skill says so and returns your solo plan marked <strong>un-counciled</strong>
@@ -907,7 +907,8 @@ it varies inputs, retries, and checks persistence so a hard-coded success screen
 </ul>
 <hr>
 <h2 id="mneves-fable-orchestrator">mneves-fable-orchestrator</h2>
-<p><strong>What it does.</strong> Splits non-trivial work between a main session that plans, advises and
+<p><strong>What it does.</strong> One coordinator handles small tasks directly. It splits larger work
+between a main session that plans, advises and
 reviews and the executors it dispatches. The main session writes the spec, reads what comes back
 and accepts it; workers, a heavy executor or a low-cost economy executor build substantial,
 independent, checkable work, and the main session makes smaller changes itself and may keep the
@@ -916,7 +917,13 @@ reviewing run on different seats: code review runs on the other host&#39;s revie
 Claude-built work, Claude reviews Codex-built work), so the model that built a change never
 reviews it. The concrete
 models and reasoning tiers live only in the skill&#39;s Defaults block.
-When no Codex account can run, the skill&#39;s Defaults block names an explicit coding fallback and an
+For T3 Code, follow the <a href="https://github.com/mneves75/skills/blob/main/skills/mneves-fable-orchestrator/references/t3-dispatch.md">dispatch guide</a>.
+Assign one owner per result, check the requested model against the destination catalog and
+reuse a child for corrections. A reviewer needs the builder&#39;s identity and the fixed diff.
+For visible changes, supply desktop and narrow-screen captures. Record missing views as gaps.
+The <a href="https://github.com/mneves75/skills/blob/main/docs/usage-efficiency.md#check-local-t3-coverage">local usage reader</a> reports main-agent
+coverage only. Include child calls separately when comparing cost per accepted task.</p>
+<p>A policy denial stops the action. When no Codex account can run due to availability, the skill&#39;s Defaults block names an explicit coding fallback and an
 ordered review fallback (skipping the first fallback on client, personal or regulated data), records
 why each skipped seat could not run, and never lets a fallback review a change its own model built.
 If the economy executor&#39;s model cannot run and no other authorized seat for the role can, the seat is

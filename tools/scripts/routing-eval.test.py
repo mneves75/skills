@@ -45,6 +45,22 @@ def tool(*args, env=None):
 
 
 class CheckTests(unittest.TestCase):
+    def test_provider_failure_and_frontend_evidence_contracts(self):
+        directory = ROOT / "skills/mneves-fable-orchestrator"
+        for file in (directory / "SKILL.md", directory / "references/codex-dispatch.md"):
+            content = " ".join(file.read_text().split())
+            with self.subTest(file=file):
+                self.assertIn("out of quota or not signed in", content)
+                self.assertIn("A policy denial stops the affected action.", content)
+                self.assertNotIn("or refused by host policy", content)
+        for file in (directory / "SKILL.md",
+                     ROOT / "collections/pstack/skills/poteto-mode/references/codex-tools.md"):
+            content = " ".join(file.read_text().split())
+            with self.subTest(file=file):
+                self.assertIn("desktop and narrow-screen captures", content)
+                self.assertIn("missing views", content)
+                self.assertIn("width, impact and reproduction", content)
+
     def test_real_cases_hold_against_the_repository(self):
         result = tool("check")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
