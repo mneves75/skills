@@ -33,7 +33,7 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import dataclass
-import html
+import html.entities
 import json
 import os
 from pathlib import Path
@@ -52,8 +52,8 @@ FINDING_ID_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 
 HTML_BLOCK_PAIRS: tuple[tuple[re.Pattern[str], re.Pattern[str]], ...] = (
     (
-        re.compile(r"^ {0,3}<(?:pre|script|style|textarea)(?:[ \t>]|$)", re.IGNORECASE),
-        re.compile(r"</(?:pre|script|style|textarea)>", re.IGNORECASE),
+        re.compile(r"^ {0,3}<(?:pre|script|style|textarea)(?:[ \t>]|$)", re.IGNORECASE | re.ASCII),
+        re.compile(r"</(?:pre|script|style|textarea)>", re.IGNORECASE | re.ASCII),
     ),
     (re.compile(r"^ {0,3}<!--"), re.compile(r"-->")),
     (re.compile(r"^ {0,3}<\?"), re.compile(r"\?>")),
@@ -66,10 +66,15 @@ HTML_TYPE6_START_RE = re.compile(
     r"|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol"
     r"|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr"
     r"|track|ul)(?:[ \t>]|/>|$)",
-    re.IGNORECASE,
+    re.IGNORECASE | re.ASCII,
 )
 UNQUOTED_ATTR_BAD_CHARS = frozenset(" \t\"'=<>`")
-COMMONMARK_ESCAPABLE_RE = re.compile(r'\\([!"#$%&\'()*+,\-./:;<=>?@\[\\\]^_`{|}~])')
+COMMONMARK_INFO_TOKEN_RE = re.compile(
+    r'\\([!"#$%&\'()*+,\-./:;<=>?@\[\\\]^_`{|}~])'
+    r"|&#([0-9]{1,7});"
+    r"|&#[xX]([0-9A-Fa-f]{1,6});"
+    r"|&([A-Za-z][A-Za-z0-9]{1,31});"
+)
 
 ALLOWED_TOP_KEYS = frozenset(
     {
@@ -365,13 +370,31 @@ def _is_html_type7_line(line: str) -> bool:
     return False
 
 
+def _replace_commonmark_info_token(match: re.Match[str]) -> str:
+    esc, dec, hx, named = match.groups()
+    if esc is not None:
+        return esc
+    if dec is not None or hx is not None:
+        cp = int(dec, 10) if dec is not None else int(hx, 16)
+        if cp == 0 or cp > 0x10FFFF or 0xD800 <= cp <= 0xDFFF:
+            return "\ufffd"
+        return chr(cp)
+    assert named is not None
+    return html.entities.html5.get(f"{named};", match.group(0))
+
+
+def _decode_info_text(text: str) -> str:
+    once = COMMONMARK_INFO_TOKEN_RE.sub(_replace_commonmark_info_token, text)
+    return COMMONMARK_INFO_TOKEN_RE.sub(_replace_commonmark_info_token, once)
+
+
 def _info_has_pr_evidence_tag(info: str) -> bool:
     stripped = info.strip()
     if not stripped:
         return False
     first_raw = stripped.split(None, 1)[0]
-    decoded_first = COMMONMARK_ESCAPABLE_RE.sub(r"\1", html.unescape(first_raw))
-    decoded_all = COMMONMARK_ESCAPABLE_RE.sub(r"\1", html.unescape(stripped))
+    decoded_first = _decode_info_text(first_raw)
+    decoded_all = _decode_info_text(stripped)
     first_decoded = decoded_all.split(None, 1)[0] if decoded_all.strip() else ""
     return decoded_first == "pr-evidence" or first_decoded == "pr-evidence"
 

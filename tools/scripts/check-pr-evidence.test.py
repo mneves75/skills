@@ -307,12 +307,54 @@ class EvaluatePrTest(unittest.TestCase):
             "pr-evidence\x0cmore",
             "pr-evidence\x0bmore",
             "pr-evidence\u00a0more",
+            "pr-evidence&#11;more",
+            "pr-evidence&#xB;more",
+            "pr-evidence&Tab;more",
+            "pr-evidence&nbsp;more",
+            "pr-evidence&NewLine;more",
+            "pr&#45;evidence&#11;more",
         ):
             with self.subTest(weird_info=repr(weird_info)):
                 standalone = f"```{weird_info}\n{valid_json}\n```\n"
                 self.assertFalse(MOD.evaluate_pr(standalone, ["src/util.py"], [], self.policy)["ok"])
                 appended = make_body(valid_json) + "\n" + standalone
                 self.assertFalse(MOD.evaluate_pr(appended, ["src/util.py"], [], self.policy)["ok"])
+                if weird_info in ("pr-evidence&#11;more", "pr-evidence&#xB;more"):
+                    tilde_dup = make_body(valid_json) + f"\n~~~{weird_info}\n{{}}\n~~~\n"
+                    self.assertFalse(MOD.evaluate_pr(tilde_dup, ["src/util.py"], [], self.policy)["ok"])
+
+        # F-51 & F-53: Unicode case-folding near-misses must not open or close ASCII HTML blocks.
+        for unicode_html_bad in (
+            f"<d\u0130v>\n<!--\n\n{make_body(valid_json)}-->\n",
+            f"<d\u0131v>\n<!--\n\n{make_body(valid_json)}-->\n",
+            f"<\u017fection>\n<!--\n\n{make_body(valid_json)}-->\n",
+            f"<pre>\n</\u017fcript>\n\n{make_body(valid_json)}</pre>\n",
+        ):
+            with self.subTest(unicode_html_bad=unicode_html_bad[:16]):
+                self.assertFalse(MOD.evaluate_pr(unicode_html_bad, [".github/CODEOWNERS"], [], self.policy)["ok"])
+
+        res_f53_dup = MOD.evaluate_pr(
+            f"{make_body(valid_json)}\n<\u017fcript>\n\n{make_body('{}')}",
+            [".github/CODEOWNERS"],
+            [],
+            self.policy,
+        )
+        self.assertFalse(res_f53_dup["ok"], res_f53_dup)
+        self.assertTrue(any("duplicate" in e for e in res_f53_dup["errors"]), res_f53_dup)
+
+        # F-54: oversized numeric character references in unrelated fences must not crash.
+        for long_ref in ("&#" + ("9" * 5000) + ";", "&#x" + ("f" * 5000) + ";"):
+            with self.subTest(long_ref_prefix=long_ref[:5]):
+                long_body = f"```lang{long_ref}\nfoo\n```\n\n{make_body(valid_json)}"
+                self.assertTrue(MOD.evaluate_pr(long_body, [".github/CODEOWNERS"], [], self.policy)["ok"])
+
+        # ASCII uppercase Type 6 control and Unicode non-Type-1 control pass cleanly.
+        for unicode_ctrl_ok in (
+            f"<DIV>\n~~~\n</DIV>\n\n{make_body(valid_json)}",
+            f"<\u017fcript>\n\n{make_body(valid_json)}",
+        ):
+            with self.subTest(unicode_ctrl_ok=unicode_ctrl_ok[:12]):
+                self.assertTrue(MOD.evaluate_pr(unicode_ctrl_ok, [".github/CODEOWNERS"], [], self.policy)["ok"])
 
         # Unclosed indented HTML/fence ambiguity and non-top-level openers fail closed.
         for ambig_body in (
