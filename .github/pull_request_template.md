@@ -16,8 +16,11 @@ For persistent-state changes, note whether upgrade/rehydration compatibility was
 ## Verification Integrity & Risk
 
 <!-- Required whenever tests, checks, CI, hooks, verification harnesses, or high-risk paths change.
-State any weakened/skipped/suppressed pattern with its exact finding id (and filename) and the negative control proving the check still fails on broken input.
-For high-risk paths, confirm human review is required (do not auto-merge). -->
+Use single-line structured fields (replace examples; do not wrap active values in HTML comments, fences, blockquotes, or unchecked boxes):
+- Risk-Gate: human-review-required  (use `standard` only when no high-risk paths change)
+- Weakening-Exceptions: none  (or comma-separated exact finding IDs, e.g. `py-test-skip, git-no-verify`)
+- Negative-Control: `python3 tools/scripts/check-pr-evidence.test.py` exits 1 on planted broken input
+-->
 
 ## Attribution
 

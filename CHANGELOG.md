@@ -15,9 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `weakening_patterns`).
 - **PR evidence and verification-integrity guard** (`tools/scripts/check-pr-evidence.py`,
   `tools/scripts/check-pr-evidence.test.py`, CI job `pr-evidence` in `.github/workflows/ci.yml`):
-  standalone Python 3.11+ stdlib check enforcing substantive Proof sections (stripping HTML comments
-  and unchecked checkboxes), visual proof for UI changes, dynamic proof for motion/animation
-  changes, negative-control disclosures for verification/test/CI/hook edits, added-line weakening
+  standalone Python 3.11+ stdlib check enforcing a single substantive `## Proof` section (stripping
+  HTML comments and unchecked checkboxes), visual proof for UI changes, dynamic proof for
+  motion/animation changes, structured `Risk-Gate:`, `Negative-Control:`, and
+  `Weakening-Exceptions:` fields in `## Verification Integrity & Risk`, added-line weakening
   pattern checks, and server-side `high-risk-human-gate` classification with untrusted PR inputs
   passed via `env:`.
 - **Just-in-time path-triggered skill hook** (`tools/scripts/skill-route-hook.py`,

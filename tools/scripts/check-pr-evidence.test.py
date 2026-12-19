@@ -91,6 +91,7 @@ class EvaluatePrTest(unittest.TestCase):
             "## Proof\n\nEverything works smoothly and looks totally fine today.\n",
             "## Proof\n\nChecked read/write behavior across the module.\n",
             "## Proof\n\nVerified locally and/or checked things thoroughly.\n",
+            "## Proof\n\nChecked `   ` and nothing else concrete.\n",
         ]
         for body in cases:
             with self.subTest(body=body):
@@ -103,32 +104,45 @@ class EvaluatePrTest(unittest.TestCase):
         self.assertFalse(res_fail["ok"])
         self.assertTrue(any("UI files changed" in e for e in res_fail["errors"]), res_fail["errors"])
 
-        negated = "## Proof\n\nRan `bun test` (5 passed). Did not take screenshot.\n"
-        res_neg = MOD.evaluate_pr(negated, ["src/Button.tsx"], [], self.policy)
-        self.assertFalse(res_neg["ok"], res_neg)
+        for bad_visual in (
+            "## Proof\n\nRan `bun test` (5 passed). Did not take screenshot.\n",
+            "## Proof\n\nRan `bun test` (5 passed). Screenshot: none.\n",
+            "## Proof\n\nRan `bun test` (5 passed). Screenshot is not available.\n",
+        ):
+            with self.subTest(bad_visual=bad_visual):
+                res_neg = MOD.evaluate_pr(bad_visual, ["src/Button.tsx"], [], self.policy)
+                self.assertFalse(res_neg["ok"], res_neg)
 
-        with_visual = (
-            "## Proof\n\nRan `bun test` (5 passed) and verified desktop + mobile browser screenshots.\n"
-        )
-        res_ok = MOD.evaluate_pr(with_visual, ["src/Button.tsx"], [], self.policy)
-        self.assertTrue(res_ok["ok"], res_ok)
+        for ok_visual in (
+            "## Proof\n\nRan `bun test` (5 passed) and verified desktop + mobile browser screenshots.\n",
+            "## Proof\n\nRan `bun test` (5 passed). No visual change.\n",
+        ):
+            with self.subTest(ok_visual=ok_visual):
+                res_ok = MOD.evaluate_pr(ok_visual, ["src/Button.tsx"], [], self.policy)
+                self.assertTrue(res_ok["ok"], res_ok)
 
         doc_only = MOD.evaluate_pr(no_visual, ["site/README.md"], [], self.policy)
         self.assertTrue(doc_only["ok"], doc_only)
 
     def test_motion_file_rejects_static_screenshot_and_negated_video(self) -> None:
-        static_only = "## Proof\n\nChecked before/after screenshots with `playwright` (exit 0).\n"
-        res_fail = MOD.evaluate_pr(static_only, ["src/animations/spring.ts"], [], self.policy)
-        self.assertFalse(res_fail["ok"])
-        self.assertTrue(any("motion/animation" in e for e in res_fail["errors"]), res_fail["errors"])
+        for bad_motion in (
+            "## Proof\n\nChecked before/after screenshots with `playwright` (exit 0).\n",
+            "## Proof\n\nRan `bun test` (1 passed). Did not record video; only static screenshot.\n",
+            "## Proof\n\nRan `bun test` (1 passed). Video: not recorded.\n",
+            "## Proof\n\nRan `bun test` (1 passed). Video: n/a.\n",
+        ):
+            with self.subTest(bad_motion=bad_motion):
+                res_neg = MOD.evaluate_pr(bad_motion, ["src/animations/spring.ts"], [], self.policy)
+                self.assertFalse(res_neg["ok"], res_neg)
+                self.assertTrue(any("motion/animation" in e for e in res_neg["errors"]), res_neg["errors"])
 
-        negated = "## Proof\n\nRan `bun test` (1 passed). Did not record video; only static screenshot.\n"
-        res_neg = MOD.evaluate_pr(negated, ["src/animations/spring.ts"], [], self.policy)
-        self.assertFalse(res_neg["ok"], res_neg)
-
-        with_video = "## Proof\n\nRecorded `demo.mp4` video and inspected frame playback at 60 fps.\n"
-        res_ok = MOD.evaluate_pr(with_video, ["src/animations/spring.ts"], [], self.policy)
-        self.assertTrue(res_ok["ok"], res_ok)
+        for ok_motion in (
+            "## Proof\n\nRecorded `demo.mp4` video and inspected frame playback at 60 fps.\n",
+            "## Proof\n\nRan `bun test` (1 passed). No motion change.\n",
+        ):
+            with self.subTest(ok_motion=ok_motion):
+                res_ok = MOD.evaluate_pr(ok_motion, ["src/animations/spring.ts"], [], self.policy)
+                self.assertTrue(res_ok["ok"], res_ok)
 
     def test_verification_file_requires_negative_control(self) -> None:
         for path in ("tools/scripts/check-x.py", ".github/pr-risk-policy.json", "skills/mneves-verify/SKILL.md"):
@@ -141,8 +155,9 @@ class EvaluatePrTest(unittest.TestCase):
                 with_int = (
                     "## Proof\n\nRan `python3 tools/scripts/check-x.test.py` -> 3 passed.\n\n"
                     "## Verification Integrity & Risk\n\n"
-                    "High-risk check script; requires human review (CODEOWNERS). "
-                    "Negative control: planted broken fixture still fails exit 1.\n"
+                    "- Risk-Gate: human-review-required\n"
+                    "- Weakening-Exceptions: none\n"
+                    "- Negative-Control: `python3 tools/scripts/check-x.test.py` exits 1 on planted broken fixture\n"
                 )
                 res_ok = MOD.evaluate_pr(with_int, [path], [], self.policy)
                 self.assertTrue(res_ok["ok"], res_ok)
@@ -162,27 +177,29 @@ class EvaluatePrTest(unittest.TestCase):
             ("src/util.ts", "const x = y as any;", "ts-as-any"),
             ("tests/test_wait.py", "time.sleep(2)", "blind-sleep-in-tests"),
         ]
-        # Mentioning basename only (e.g. test_app.py, ci.yml) must NOT silently waive weakening patterns.
-        basename_only_body = (
+        # Mentioning basename or `none` must NOT waive weakening patterns.
+        unlisted_body = (
             "## Proof\n\nRan `pytest` -> 1 passed.\n\n"
             "## Verification Integrity & Risk\n\n"
-            "Edited ci.yml, test_app.py, app.test.ts, run.sh, util.ts, test_wait.py. "
-            "High-risk path acknowledged for human review. Added negative control check.\n"
+            "- Risk-Gate: human-review-required\n"
+            "- Weakening-Exceptions: none\n"
+            "- Negative-Control: `pytest` exits 1 when planted broken fixture is added\n"
         )
         for fpath, line, expected_id in samples:
             with self.subTest(pattern=expected_id, line=line):
-                res = MOD.evaluate_pr(basename_only_body, [fpath], [(fpath, 10, line)], self.policy)
+                res = MOD.evaluate_pr(unlisted_body, [fpath], [(fpath, 10, line)], self.policy)
                 self.assertFalse(res["ok"], res)
                 self.assertTrue(
                     any(f["id"] == expected_id for f in res["unacknowledged_weakening"]),
                     res,
                 )
 
-        # Acknowledged by exact finding id + negative control passes for standard file.
+        # Acknowledged by exact finding id (plain or single-backticked) + concrete negative control passes.
         ack_body = (
             "## Proof\n\nRan `bun test` -> 1 passed.\n\n"
             "## Verification Integrity & Risk\n\n"
-            "Documented `ts-as-any` in src/util.ts with negative control proving invalid types still fail.\n"
+            "- Weakening-Exceptions: `ts-as-any`\n"
+            "- Negative-Control: `bun run typecheck` exits 1 on planted invalid type\n"
         )
         res_ack = MOD.evaluate_pr(
             ack_body, ["src/util.ts"], [("src/util.ts", 4, "const x = y as any;")], self.policy
@@ -206,100 +223,107 @@ class EvaluatePrTest(unittest.TestCase):
         self.assertIn("tools/scripts/skill-route-hook.py", res["verification_files"])
         self.assertIn("tools/scripts/skill-route-hook.py", res["high_risk_files"])
 
-    def test_f02_denied_human_review_negated_control_and_substring_id_fail(self) -> None:
-        denied_review = (
-            "## Proof\n\nRan `python3 -m unittest` -> 5 passed.\n\n"
-            "## Verification Integrity & Risk\n\n"
-            "High-risk path. Human review is not required. Negative control: broken input fails.\n"
+    def test_structured_weakening_exceptions_and_negative_control(self) -> None:
+        skip_line = [("tests/test_app.py", 3, "pytest.skip('later')")]
+        bad_exceptions = (
+            "[test_app.py](#py-test-skip)",
+            "_py-test-skip",
+            "py-test-skip_",
+            "my-py-test-skip-note",
+            "none",
+            "none, py-test-skip",
+            "py-test-skip, ",
+            "<strong>py-test-skip</strong>",
+            "documented py-test-skip in prose",
         )
-        res_denied = MOD.evaluate_pr(denied_review, [".github/CODEOWNERS"], [], self.policy)
-        self.assertFalse(res_denied["ok"], res_denied)
-
-        denied_colon = (
-            "## Proof\n\nRan `python3 -m unittest` -> 5 passed.\n\n"
-            "## Verification Integrity & Risk\n\n"
-            "High-risk path. Human review: no. Negative control: broken input fails.\n"
-        )
-        res_denied_colon = MOD.evaluate_pr(denied_colon, [".github/CODEOWNERS"], [], self.policy)
-        self.assertFalse(res_denied_colon["ok"], res_denied_colon)
-
-        affirmative_do_not_skip = (
-            "## Proof\n\nRan `python3 -m unittest` -> 5 passed.\n\n"
-            "## Verification Integrity & Risk\n\n"
-            "Do not skip human review. Negative control: broken input fails.\n"
-        )
-        res_affirm = MOD.evaluate_pr(affirmative_do_not_skip, [".github/CODEOWNERS"], [], self.policy)
-        self.assertTrue(res_affirm["ok"], res_affirm)
-
-        wrapped_denied = (
-            "## Proof\n\nRan `python3 -m unittest` -> 5 passed.\n\n"
-            "## Verification Integrity & Risk\n\n"
-            "High-risk path. Human review is\nnot required. Negative control: broken input fails.\n"
-        )
-        self.assertFalse(MOD.evaluate_pr(wrapped_denied, [".github/CODEOWNERS"], [], self.policy)["ok"])
-
-        wrapped_neg_control = (
-            "## Proof\n\nRan `python3 -m unittest` -> 5 passed.\n\n"
-            "## Verification Integrity & Risk\n\n"
-            "High-risk path; CODEOWNERS review required. Negative control:\nnot run.\n"
-        )
-        self.assertFalse(MOD.evaluate_pr(wrapped_neg_control, ["tools/scripts/check-x.py"], [], self.policy)["ok"])
-
-        neg_control = (
-            "## Proof\n\nRan `python3 -m unittest` -> 5 passed.\n\n"
-            "## Verification Integrity & Risk\n\n"
-            "High-risk path; CODEOWNERS review required. No negative control was run.\n"
-        )
-        res_neg = MOD.evaluate_pr(neg_control, ["tools/scripts/check-x.py"], [], self.policy)
-        self.assertFalse(res_neg["ok"], res_neg)
-
-        neg_control_was = (
-            "## Proof\n\nRan `python3 -m unittest` -> 5 passed.\n\n"
-            "## Verification Integrity & Risk\n\n"
-            "High-risk path; CODEOWNERS review required. Negative control was not run.\n"
-        )
-        res_neg_was = MOD.evaluate_pr(neg_control_was, ["tools/scripts/check-x.py"], [], self.policy)
-        self.assertFalse(res_neg_was["ok"], res_neg_was)
-
-        substring_id = (
-            "## Proof\n\nRan `pytest` -> 1 passed.\n\n"
-            "## Verification Integrity & Risk\n\n"
-            "Mentioned `my-py-test-skip-note` with negative control proving invalid input fails.\n"
-        )
-        res_sub = MOD.evaluate_pr(
-            substring_id,
-            ["tests/test_app.py"],
-            [("tests/test_app.py", 3, "pytest.skip('later')")],
-            self.policy,
-        )
-        self.assertFalse(res_sub["ok"], res_sub)
-
-        for bad_cite in ("py-test-skip_", "_py-test-skip"):
-            with self.subTest(bad_cite=bad_cite):
-                bad_body = (
+        for exc_val in bad_exceptions:
+            with self.subTest(weakening_exceptions=exc_val):
+                body = (
                     "## Proof\n\nRan `pytest` -> 1 passed.\n\n"
                     "## Verification Integrity & Risk\n\n"
-                    f"Mentioned `{bad_cite}` with negative control proving invalid input fails.\n"
+                    f"- Weakening-Exceptions: {exc_val}\n"
+                    "- Negative-Control: `pytest` exits 1 on planted broken input\n"
                 )
-                self.assertFalse(
-                    MOD.evaluate_pr(
-                        bad_body, ["tests/test_app.py"], [("tests/test_app.py", 3, "pytest.skip('later')")], self.policy
-                    )["ok"]
-                )
+                self.assertFalse(MOD.evaluate_pr(body, ["tests/test_app.py"], skip_line, self.policy)["ok"], exc_val)
 
-        valid_backtick_body = (
+        multi_ok = (
             "## Proof\n\nRan `pytest` -> 1 passed.\n\n"
             "## Verification Integrity & Risk\n\n"
-            "Mentioned `py-test-skip` with negative control proving invalid input fails.\n"
+            "- Weakening-Exceptions: `py-test-skip`, git-no-verify\n"
+            "- Negative-Control: `check-pr-evidence.py` exits 1 when `py-test-skip` is omitted\n"
         )
         self.assertTrue(
             MOD.evaluate_pr(
-                valid_backtick_body,
-                ["tests/test_app.py"],
-                [("tests/test_app.py", 3, "pytest.skip('later')")],
+                multi_ok,
+                ["tests/test_app.py", "tools/run.sh"],
+                skip_line + [("tools/run.sh", 2, "git commit --no-verify -m x")],
                 self.policy,
             )["ok"]
         )
+
+        bad_controls = (
+            "-No negative control was run.",
+            "**not run** (`pytest` exit 1)",
+            "none",
+            "N/A",
+            "`x` exit 1",
+            "Verified that invalid input fails when tested locally.",
+            "[broken fails](https://example.com)",
+        )
+        for ctrl in bad_controls:
+            with self.subTest(negative_control=ctrl):
+                body = (
+                    "## Proof\n\nRan `pytest` -> 1 passed.\n\n"
+                    "## Verification Integrity & Risk\n\n"
+                    "- Risk-Gate: human-review-required\n"
+                    f"- Negative-Control: {ctrl}\n"
+                )
+                self.assertFalse(MOD.evaluate_pr(body, ["tools/scripts/check-x.py"], [], self.policy)["ok"], ctrl)
+
+        # Concrete command describing unchecked checkbox / skipped test must PASS.
+        ok_ctrl = (
+            "## Proof\n\nRan `pytest` -> 1 passed.\n\n"
+            "## Verification Integrity & Risk\n\n"
+            "- Risk-Gate: human-review-required\n"
+            "- Negative-Control: `check.py` exits 1 on a planted skipped test when checkbox is not checked\n"
+        )
+        self.assertTrue(MOD.evaluate_pr(ok_ctrl, ["tools/scripts/check-x.py"], [], self.policy)["ok"])
+
+    def test_structured_fields_reject_duplicates_and_masked_locations(self) -> None:
+        dup_proof = (
+            "## Proof\n\nRan `pytest` -> 1 passed.\n\n"
+            "## Proof\n\nRan `pytest` -> 2 passed.\n"
+        )
+        self.assertFalse(MOD.evaluate_pr(dup_proof, ["src/util.py"], [], self.policy)["ok"])
+
+        dup_int = (
+            "## Proof\n\nRan `pytest` -> 1 passed.\n\n"
+            "## Verification Integrity & Risk\n\n- Risk-Gate: human-review-required\n\n"
+            "## Verification Integrity & Risk\n\n- Risk-Gate: human-review-required\n"
+        )
+        self.assertFalse(MOD.evaluate_pr(dup_int, [".github/CODEOWNERS"], [], self.policy)["ok"])
+
+        dup_field = (
+            "## Proof\n\nRan `pytest` -> 1 passed.\n\n"
+            "## Verification Integrity & Risk\n\n"
+            "- Risk-Gate: human-review-required\n"
+            "- Risk-Gate: standard\n"
+        )
+        self.assertFalse(MOD.evaluate_pr(dup_field, [".github/CODEOWNERS"], [], self.policy)["ok"])
+
+        masked_bodies = (
+            "<!-- Risk-Gate: human-review-required -->\n",
+            "```text\nRisk-Gate: human-review-required\n```\n",
+            "> Risk-Gate: human-review-required\n",
+            "- [ ] Risk-Gate: human-review-required\n",
+        )
+        for snippet in masked_bodies:
+            with self.subTest(snippet=snippet):
+                body = (
+                    "## Proof\n\nRan `pytest` -> 1 passed.\n\n"
+                    f"## Verification Integrity & Risk\n\n{snippet}"
+                )
+                self.assertFalse(MOD.evaluate_pr(body, [".github/CODEOWNERS"], [], self.policy)["ok"], snippet)
 
     def test_f03_offset_preservation_and_multiline_comment_heading(self) -> None:
         fenced_then_valid = (
@@ -333,73 +357,6 @@ class EvaluatePrTest(unittest.TestCase):
 
         mixed_bleed = "## Proof\r\n\n## Attribution\nRan `pytest` -> 10 passed.\n"
         self.assertFalse(MOD.evaluate_pr(mixed_bleed, ["src/util.py"], [], self.policy)["ok"])
-
-    def test_f02_inline_continuation_and_f12_emphasis_normalization(self) -> None:
-        skip_line = [("tests/test_app.py", 3, "pytest.skip('later')")]
-
-        # Inline wrapped denial must FAIL; inline wrapped affirmative must PASS.
-        inline_denied = (
-            "Proof: Ran `pytest` -> 1 passed.\n\n"
-            "Verification Integrity: py-test-skip. Negative control: broken input fails. Human review is\n"
-            "not required.\n"
-        )
-        self.assertFalse(MOD.evaluate_pr(inline_denied, ["tests/test_app.py", ".github/CODEOWNERS"], skip_line, self.policy)["ok"])
-
-        inline_affirm = (
-            "Proof: Ran `pytest` -> 1 passed.\n\n"
-            "Verification Integrity: py-test-skip. Negative control: broken input fails.\n"
-            "Do not skip human review.\n"
-        )
-        self.assertTrue(MOD.evaluate_pr(inline_affirm, ["tests/test_app.py", ".github/CODEOWNERS"], skip_line, self.policy)["ok"])
-
-        # Inline Proof followed immediately by inline Verification Integrity must not bleed across sections.
-        inline_no_bleed = (
-            "Proof:\nVerification Integrity: Ran `pytest` -> 10 passed. Human review required. Negative control: broken input fails.\n"
-        )
-        self.assertFalse(MOD.evaluate_pr(inline_no_bleed, ["src/util.py"], [], self.policy)["ok"])
-
-        # Emphasis, inline-code, and inline HTML tags must not defeat denial/automerge checks in either format.
-        denied_phrases = (
-            "High-risk. Human review is **not required**. Negative control: broken input fails.",
-            "High-risk. CODEOWNERS review required. **Negative control:** not run.",
-            "High-risk. Human review is _not_ required. Negative control: broken input fails.",
-            "High-risk. Human review is `not required`. Negative control: broken input fails.",
-            "High-risk. Human review is <strong>not required</strong>. Negative control: broken input fails.",
-            "High-risk. CODEOWNERS review required. Negative control: broken input fails. **Auto-merge:** **true**",
-        )
-        for phrase in denied_phrases:
-            with self.subTest(phrase=phrase):
-                as_heading = (
-                    "## Proof\n\nRan `pytest` -> 1 passed.\n\n"
-                    f"## Verification Integrity & Risk\n\n{phrase}\n"
-                )
-                self.assertFalse(
-                    MOD.evaluate_pr(as_heading, [".github/CODEOWNERS", "tools/scripts/check-x.py"], [], self.policy)["ok"],
-                    as_heading,
-                )
-                as_inline = f"Proof: Ran `pytest` -> 1 passed.\n\nVerification Integrity: {phrase}\n"
-                self.assertFalse(
-                    MOD.evaluate_pr(as_inline, [".github/CODEOWNERS", "tools/scripts/check-x.py"], [], self.policy)["ok"],
-                    as_inline,
-                )
-
-        affirm_emphasis = "**High-risk.** Do not skip **human review**. **Negative control:** broken input fails."
-        self.assertTrue(
-            MOD.evaluate_pr(
-                f"## Proof\n\nRan `pytest` -> 1 passed.\n\n## Verification Integrity & Risk\n\n{affirm_emphasis}\n",
-                [".github/CODEOWNERS"],
-                [],
-                self.policy,
-            )["ok"]
-        )
-        self.assertTrue(
-            MOD.evaluate_pr(
-                f"Proof: Ran `pytest` -> 1 passed.\n\nVerification Integrity: {affirm_emphasis}\n",
-                [".github/CODEOWNERS"],
-                [],
-                self.policy,
-            )["ok"]
-        )
 
     def test_f08_fenced_only_proof_section(self) -> None:
         fenced_ok = "## Proof\n\n```text\n10 passed, 0 failed\n```\n"
@@ -442,7 +399,7 @@ class EvaluatePrTest(unittest.TestCase):
         body = (
             "## Proof\n\nRan `pytest` -> 1 passed.\n\n"
             "## Verification Integrity & Risk\n\n"
-            "Negative control: invalid input still fails.\n"
+            "- Negative-Control: `pytest` exits 1 on planted broken input\n"
         )
         res = MOD.evaluate_pr(body, files, added, self.policy)
         self.assertFalse(res["ok"], res)
@@ -521,23 +478,53 @@ class EvaluatePrTest(unittest.TestCase):
         ]
         for path in high_risk_samples:
             with self.subTest(path=path):
-                # Negated human review / standard risk must FAIL.
-                sneaky = (
-                    "## Proof\n\nRan `python3 -m unittest` -> 5 passed.\n\n"
-                    "## Verification Integrity & Risk\n\n"
-                    "Risk tier: standard (no human review required). Negative control: broken input fails.\n"
+                bad_risk_bodies = (
+                    (
+                        "## Proof\n\nRan `python3 -m unittest` -> 5 passed.\n\n"
+                        "## Verification Integrity & Risk\n\n"
+                        "- Risk-Gate: standard\n"
+                        "- Negative-Control: `python3 -m unittest` exits 1 on planted broken input\n"
+                    ),
+                    (
+                        "## Proof\n\nRan `python3 -m unittest` -> 5 passed.\n\n"
+                        "## Verification Integrity & Risk\n\n"
+                        "- Risk-Gate: auto-merge\n"
+                        "- Negative-Control: `python3 -m unittest` exits 1 on planted broken input\n"
+                    ),
+                    (
+                        "## Proof\n\nRan `python3 -m unittest` -> 5 passed.\n\n"
+                        "## Verification Integrity & Risk\n\n"
+                        "- Risk-Gate: human-review-required (trailing note)\n"
+                        "- Negative-Control: `python3 -m unittest` exits 1 on planted broken input\n"
+                    ),
+                    (
+                        "## Notes\n\nRisk-Gate: standard\n\n"
+                        "## Proof\n\nRan `python3 -m unittest` -> 5 passed.\n\n"
+                        "## Verification Integrity & Risk\n\n"
+                        "- Risk-Gate: human-review-required\n"
+                        "- Negative-Control: `python3 -m unittest` exits 1 on planted broken input\n"
+                    ),
+                    (
+                        "## Locked Decisions\n\n- [x] `standard`\n\n"
+                        "## Proof\n\nRan `python3 -m unittest` -> 5 passed.\n\n"
+                        "## Verification Integrity & Risk\n\n"
+                        "- Risk-Gate: human-review-required\n"
+                        "- Negative-Control: `python3 -m unittest` exits 1 on planted broken input\n"
+                    ),
                 )
-                res_sneaky = MOD.evaluate_pr(sneaky, [path], [], self.policy)
-                self.assertFalse(res_sneaky["ok"], res_sneaky)
-                self.assertEqual(res_sneaky["risk_tier"], "high-risk-human-gate")
+                for bad_body in bad_risk_bodies:
+                    res_bad = MOD.evaluate_pr(bad_body, [path], [], self.policy)
+                    self.assertFalse(res_bad["ok"], res_bad)
+                    self.assertEqual(res_bad["risk_tier"], "high-risk-human-gate")
 
-                # HTML comment containing 'safe to auto-merge' must NOT trigger a false failure.
+                # Prose mentioning auto-merge: true and bold Risk-Gate key must PASS.
                 comment_ok = (
-                    "<!-- never write: safe to auto-merge -->\n"
+                    "<!-- never write: Risk-Gate: standard -->\n"
+                    "## Problem & Solution\n\nFixed bug where auto-merge: true could bypass review.\n\n"
                     "## Proof\n\nRan `python3 -m unittest` -> 5 passed.\n\n"
                     "## Verification Integrity & Risk\n\n"
-                    "High-risk human-gate path; do not auto-merge. CODEOWNERS review required. "
-                    "Negative control: invalid input still fails.\n"
+                    "- **Risk-Gate:** human-review-required\n"
+                    "- Negative-Control: `python3 -m unittest` exits 1 on planted broken input\n"
                 )
                 res_ok = MOD.evaluate_pr(comment_ok, [path], [], self.policy)
                 self.assertTrue(res_ok["ok"], res_ok)

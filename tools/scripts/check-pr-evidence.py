@@ -4,17 +4,20 @@
 Python 3.11+, standard library only. Single-file portable script.
 
 Checks:
-  1. Substantive Proof section (ignores fenced code blocks when locating headings,
-     strips HTML comments and unchecked checkboxes, rejects placeholders and prose
-     without concrete proof tokens).
-  2. UI and motion evidence requirements (ignores negated disclaimers; static
-     screenshots alone do not satisfy motion).
-  3. Verification-integrity acknowledgment + negative control whenever verification,
-     test, CI, policy, or hook paths change, plus detection of weakening patterns in
-     added lines requiring explicit finding-ID citation and negative control.
-  4. Server-side high-risk surface classification (`high-risk-human-gate` vs `standard`)
-     requiring explicit non-negated human-review acknowledgment and rejecting
-     low/standard-risk or auto-merge claims on stripped PR text.
+  1. Single substantive Proof section (ignores fenced code blocks when locating
+     headings, strips HTML comments and unchecked checkboxes, rejects duplicates,
+     placeholders, and prose without concrete proof tokens).
+  2. UI and motion evidence requirements (ignores negated disclaimers including
+     colon/copula forms; static screenshots alone do not satisfy motion).
+  3. Structured key-value fields inside a single '## Verification Integrity & Risk'
+     section:
+       - Risk-Gate: human-review-required | standard
+       - Negative-Control: <concrete non-refusal command/proof >= 20 chars>
+       - Weakening-Exceptions: <none | comma-separated exact finding IDs>
+     Rejects duplicate headings/fields, fields inside comments/fences/blockquotes/
+     unchecked checkboxes, link/HTML smuggling, and contradicting low/standard risk
+     declarations anywhere in the PR body when high-risk files change.
+  4. Server-side high-risk surface classification (`high-risk-human-gate` vs `standard`).
 
 Exit codes:
   0: all checks passed
@@ -36,27 +39,30 @@ from typing import Any
 REQUIRED_POLICY_SCHEMA = "pr-risk-policy-1"
 DOC_SUFFIXES = frozenset({".md", ".txt"})
 SAFE_REF_RE = re.compile(r"^[A-Za-z0-9._/@^{}~:-]+$")
-HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
 FENCE_RE = re.compile(r"^\s*(`{3,}|~{3,})")
 UNCHECKED_BOX_RE = re.compile(r"^\s*[-*+]\s+\[\s\]\s.*$", re.MULTILINE)
 CHECKED_BOX_PREFIX_RE = re.compile(r"^\s*[-*+]\s+\[[xX]\]\s*", re.MULTILINE)
 HEADING_RE = re.compile(r"^(#{1,6})[ \t]+([^\r\n]+?)[ \t]*$", re.MULTILINE)
-INLINE_PROOF_RE = re.compile(
-    r"^[ \t]*(?:\*\*|__)?(proof|verification|testing|evidence)(?:\*\*|__)?[ \t]*:[ \t]*(?:\*\*|__)?[ \t]*([^\r\n]*)$",
-    re.IGNORECASE | re.MULTILINE,
-)
-INLINE_INTEGRITY_RE = re.compile(
-    r"^[ \t]*(?:\*\*|__)?(verification\s+integrity(?:\s*&\s*risk)?|negative\s+control)(?:\*\*|__)?[ \t]*:[ \t]*(?:\*\*|__)?[ \t]*([^\r\n]*)$",
-    re.IGNORECASE | re.MULTILINE,
-)
 PROOF_HEADING_NAMES = frozenset({"proof", "verification", "testing", "evidence"})
 INTEGRITY_HEADING_NAMES = frozenset(
     {
         "verification integrity",
         "verification integrity & risk",
         "verification integrity and risk",
-        "negative control",
     }
+)
+STRUCTURED_FIELD_RE = re.compile(
+    r"^[ \t]*(?:[-*+][ \t]+(?:\[[xX]\][ \t]+)?)?"
+    r"(?:\*\*(Risk-Gate|Negative-Control|Weakening-Exceptions)(?:\*\*[ \t]*:|[ \t]*:\*\*)"
+    r"|(Risk-Gate|Negative-Control|Weakening-Exceptions)[ \t]*:)"
+    r"[ \t]*(.*)$",
+    re.IGNORECASE,
+)
+ALLOWED_RISK_GATES = frozenset({"standard", "human-review-required"})
+FINDING_ID_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+CHECKED_LOW_RISK_RE = re.compile(
+    r"^[ \t]*[-*+][ \t]+\[[xX]\][ \t]+`?(?:standard|low)`?(?:$|[\s(,:;—–-])",
+    re.IGNORECASE,
 )
 PLACEHOLDER_PHRASES = frozenset(
     {
@@ -83,7 +89,7 @@ PLACEHOLDER_PHRASES = frozenset(
     }
 )
 CONCRETE_PROOF_RE = re.compile(
-    r"`[^`\n]+`"
+    r"`[^`\n]*[^\s`][^`\n]*`"
     r"|https?://\S+"
     r"|!\[[^\]]*\]\([^)]+\)"
     r"|\b\d+\s+(?:pass(?:ed|ing)?|fail(?:ed|ing)?|tests?|checks?|assertions?|errors?|warnings?|ok)\b"
@@ -94,36 +100,42 @@ CONCRETE_PROOF_RE = re.compile(
     r"|(?:[A-Za-z0-9._-]+/){2,}[A-Za-z0-9._-]+"
     r"|[A-Za-z0-9._/-]+\.(?:log|png|jpe?g|webp|gif|mp4|webm|mov|json|txt|py|ts|tsx|js|sh)\b"
 )
+NEGATIVE_CONTROL_PROOF_RE = re.compile(
+    r"`[^`\n]*[^\s`][^`\n]*`"
+    r"|https?://\S+"
+    r"|!\[[^\]]*\]\([^)]+\)"
+    r"|\b\d+\s+(?:pass(?:ed|ing)?|fail(?:ed|ing)?|tests?|checks?|assertions?|errors?|warnings?|ok)\b"
+    r"|\b0\s+fail(?:s|ed|ures?)?\b"
+    r"|\bexits?(?:\s+code)?\s+\d+\b"
+    r"|\b(?:FAIL|PASS|OK)\b"
+    r"|(?:\./|~/)[A-Za-z0-9._/-]+"
+    r"|(?:[A-Za-z0-9._-]+/){2,}[A-Za-z0-9._-]+"
+    r"|[A-Za-z0-9._/-]+\.(?:log|png|jpe?g|webp|gif|mp4|webm|mov|json|txt|py|ts|tsx|js|sh)\b"
+)
+_UI_TERMS = r"(?:screenshots?|captures?|browser|viewports?|renders?|rendered|simulators?|maestro|playwright|agent-browser)"
+_MOTION_TERMS = r"(?:videos?|recordings?|frames?|fps|ffmpeg|playback|motion checks?|screen recordings?)"
 _NEGATED_UI_RE = re.compile(
-    r"\b(?:no|not|without|didn't|did not|never|skip(?:ped)?|unable to|missing)\s+(?:[a-z]+\s+){0,2}"
-    r"(?:screenshots?|captures?|browser|viewports?|renders?|rendered|simulators?|maestro|playwright|agent-browser)\b",
+    rf"\b(?:no|not|without|didn't|did not|never|skip(?:ped)?|unable to|missing)\s+(?:[a-z]+\s+){{0,2}}{_UI_TERMS}\b"
+    rf"|\b{_UI_TERMS}(?:\s*[:=]\s*|\s+(?:is|was|were|are)\s+)(?:none|n/?a|missing|absent|no|false|skipped|omitted|not\s+(?:taken|captured|available|run|performed|included|provided|applicable|needed))\b",
     re.IGNORECASE,
 )
 _NEGATED_MOTION_RE = re.compile(
-    r"\b(?:no|not|without|didn't|did not|never|skip(?:ped)?|unable to|missing)\s+(?:[a-z]+\s+){0,2}"
-    r"(?:videos?|recordings?|frames?|fps|ffmpeg|playback|motion checks?|screen recordings?)\b",
+    rf"\b(?:no|not|without|didn't|did not|never|skip(?:ped)?|unable to|missing)\s+(?:[a-z]+\s+){{0,2}}{_MOTION_TERMS}\b"
+    rf"|\b{_MOTION_TERMS}(?:\s*[:=]\s*|\s+(?:is|was|were|are)\s+)(?:none|n/?a|missing|absent|no|false|skipped|omitted|not\s+(?:recorded|captured|taken|available|run|performed|included|provided|applicable|needed))\b",
     re.IGNORECASE,
 )
-_NEGATED_RISK_RE = re.compile(
-    r"\b(?:(?:no|not|without|never)[ \t]+(?!(?:skip(?:ped)?|waive[sd]?)\b)(?:[a-z]+[ \t]+){0,2}"
-    r"|(?<!do not )(?<!don't )(?<!never )(?<!not )(?:skip(?:ped)?|waive[sd]?)[ \t]+(?:[a-z]+[ \t]+){0,2})"
-    r"(?:human[\s-]review|codeowners|owner[\s-]review|high[\s-]risk|human[\s-]gate|manual[\s-]merge)\b",
-    re.IGNORECASE,
-)
-_DENIED_RISK_RE = re.compile(
-    r"\b(?:"
-    r"(?:no|without|not[ \t]+requiring?)[ \t]+(?:[a-z]+[ \t]+){0,2}(?:human[\s-]review|codeowners|owner[\s-]review|human[\s-]gate)"
-    r"|(?<!do not )(?<!don't )(?<!never )(?<!not )(?:skip(?:ped)?|waive[sd]?)[ \t]+(?:[a-z]+[ \t]+){0,2}(?:human[\s-]review|codeowners|owner[\s-]review|human[\s-]gate)"
-    r"|(?:human[\s-]review|codeowners|owner[\s-]review|human[\s-]gate)(?:[ \t]*[:=][ \t]*|[ \t]+(?:(?:is|was|were|are)[ \t]+)?)(?:not[ \t]+(?:required|needed)|unnecessary|waived|skipped|none|no|false|n/?a)"
-    r"|not[ \t]+high[\s-]risk"
+_REFUSAL_VALUE_RE = re.compile(
+    r"^\s*[-–—*•]*\s*(?:none|n/?a|tbd|todo|tba|skipped|omitted|missing|absent|false|no)\b"
+    r"|(?<![a-z0-9_])(?<![a-z0-9]-)(?:"
+    r"not\s+(?:run|tested|executed|performed|applicable|needed|added|verified)"
+    r"|didn't\s+(?:run|test|execute|verify)"
+    r"|did\s+not\s+(?:run|test|execute|verify)"
+    r"|never\s+(?:run|ran|tested|executed|verified)"
+    r"|unable\s+to\s+(?:run|test|execute|verify)"
+    r"|(?:no|without|missing|absent)\s+(?:negative[\s-]control|planted[\s-](?:failure|regression|violation)|control)"
+    r"|(?<!do not )(?<!don't )(?<!never )(?<!not )(?:skipped|omitted)\s+(?:the\s+)?(?:negative[\s-]control|planted[\s-](?:failure|regression|violation)|control)"
+    r"|(?:negative[\s-]control|planted[\s-](?:failure|regression|violation)|control)(?:\s*[:=]\s*|\s+(?:is|was|were)\s+|\s+)(?:none|n/?a|no|false|missing|absent|skipped|omitted|not\s+(?:run|tested|executed|performed|applicable|needed))"
     r")\b",
-    re.IGNORECASE,
-)
-_NEGATED_CONTROL_RE = re.compile(
-    r"(?<![a-z0-9_-])(?:no|not|without|didn't|did not|never|skip(?:ped)?|unable to|missing|absent|none)[ \t]+(?:[a-z]+[ \t]+){0,3}"
-    r"(?:negative[\s-]controls?|planted[\s-](?:failure|regression|violation)|still fails?|failed before|fails? on broken)\b"
-    r"|\b(?:negative[\s-]controls?|planted[\s-](?:failure|regression|violation))(?:[ \t]*[:=][ \t]*|[ \t]+(?:(?:is|was|were|are)[ \t]+)?)"
-    r"(?:none|n/?a|missing|absent|no|false|not[ \t]+(?:run|performed|executed|tested|added|needed|applicable)|skipped|omitted)\b",
     re.IGNORECASE,
 )
 UI_EVIDENCE_RE = re.compile(
@@ -132,30 +144,6 @@ UI_EVIDENCE_RE = re.compile(
 )
 MOTION_EVIDENCE_RE = re.compile(
     r"\b(?:videos?|recordings?|frames?|fps|ffmpeg|playback|motion check|screen recording|no motion change)\b",
-    re.IGNORECASE,
-)
-_NEGATIVE_CONTROL_CORE = (
-    r"(?:negative[\s-]controls?|planted[\s-](?:failure|regression|violation)|still fails?|failed before|fails? on broken)"
-)
-WEAKENING_CONTROL_RE = re.compile(rf"\b{_NEGATIVE_CONTROL_CORE}\b", re.IGNORECASE)
-VERIFICATION_JUSTIFICATION_RE = re.compile(
-    rf"\b(?:{_NEGATIVE_CONTROL_CORE}|justification|rationale)\b", re.IGNORECASE
-)
-RISK_ACK_RE = re.compile(
-    r"\b(?:human[\s-]review|codeowners|owner[\s-]review|high[\s-]risk|human[\s-]gate|manual[\s-]merge|do not auto[\s-]?merge)\b",
-    re.IGNORECASE,
-)
-UNSAFE_AUTOMERGE_RE = re.compile(
-    r"(?<!not )(?<!no )(?<!never )(?<!don't )(?<!do not )\b(?:"
-    r"auto[\s-]?merge\s+(?:approved|enabled|ok|ready|safe|allowed)"
-    r"|auto[\s-]?merge\s*:\s*true"
-    r"|safe\s+to\s+auto[\s-]?merge"
-    r"|eligible\s+for\s+auto[\s-]?merge"
-    r"|can\s+auto[\s-]?merge"
-    r")\b"
-    r"|\brisk(?:\s+tier)?\s*[:=]\s*`?(?:low|standard)`?\b"
-    r"|\blow[\s-]risk\s+change\b"
-    r"|-\s*\[[xX]\]\s*`?standard`?\b",
     re.IGNORECASE,
 )
 HUNK_RE = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
@@ -350,8 +338,11 @@ def _is_substantive_text(text: str, min_chars: int = 20) -> tuple[bool, str]:
     return True, cleaned
 
 
-def _extract_heading_section(no_comments: str, no_fences: str, names: frozenset[str]) -> str | None:
+def _extract_heading_sections(
+    no_comments: str, no_fences: str, names: frozenset[str]
+) -> list[tuple[str, str]]:
     headings = list(HEADING_RE.finditer(no_fences))
+    sections: list[tuple[str, str]] = []
     for idx, match in enumerate(headings):
         level = len(match.group(1))
         title = re.sub(r"\s+", " ", match.group(2).strip().lower()).rstrip(":")
@@ -362,45 +353,40 @@ def _extract_heading_section(no_comments: str, no_fences: str, names: frozenset[
                 if len(nxt.group(1)) <= level:
                     end = nxt.start()
                     break
-            return no_comments[start:end]
-    return None
+            sections.append((no_comments[start:end], no_fences[start:end]))
+    return sections
 
 
 def _normalize_prose(text: str) -> str:
-    """Strip inline Markdown emphasis, links, simple HTML tags, and collapse whitespace."""
+    """Strip inline Markdown emphasis, links, inline HTML tags, and collapse whitespace."""
     out = re.sub(r"(?<!!)\[([^\]]+)\]\([^)]*\)", r"\1", text)
-    out = re.sub(r"</?(?:b|strong|i|em|code|span|u|mark)\b[^>]*>", "", out, flags=re.IGNORECASE)
+    out = re.sub(r"</?(?!img\b)[a-z][a-z0-9]*\b[^>]*>", "", out, flags=re.IGNORECASE)
     out = re.sub(r"\\([*_`:\-])", r"\1", out)
     out = re.sub(r"\*\*|__|(?<!`)`(?!`)", "", out)
     out = re.sub(r"(?<!\w)[*_]+|[*_]+(?!\w)", "", out)
     return _collapse_ws(out)
 
 
-def _extract_inline_section(no_comments: str, no_fences: str, inline_re: re.Pattern[str]) -> str:
-    match = inline_re.search(no_fences)
-    if not match:
-        return ""
-    nc_lines = _split_lf_lines(no_comments)
-    nf_lines = _split_lf_lines(no_fences)
-    start_idx = no_fences[: match.start()].count("\n")
-    label_end_col = match.start(2) - match.start(0)
-    collected = [nc_lines[start_idx][label_end_col:]]
-    for idx in range(start_idx + 1, len(nc_lines)):
-        if nc_lines[idx].strip() == "":
-            break
-        nf_line = nf_lines[idx]
-        if HEADING_RE.match(nf_line) or INLINE_PROOF_RE.match(nf_line) or INLINE_INTEGRITY_RE.match(nf_line):
-            break
-        collected.append(nc_lines[idx])
-    return UNCHECKED_BOX_RE.sub("", "\n".join(collected)).strip()
+def _unwrap_single_backticks(token: str) -> str:
+    t = token.strip()
+    if len(t) >= 3 and t[0] == "`" and t[-1] == "`" and "`" not in t[1:-1]:
+        return t[1:-1]
+    return t
 
 
-def extract_section(no_comments: str, no_fences: str, names: frozenset[str], inline_re: re.Pattern[str]) -> str:
-    """Extract a named markdown section (or matching inline label) from pre-masked views."""
-    raw = _extract_heading_section(no_comments, no_fences, names)
-    if raw is not None:
-        return UNCHECKED_BOX_RE.sub("", raw).strip()
-    return _extract_inline_section(no_comments, no_fences, inline_re)
+def _parse_structured_fields(integrity_no_fences: str, errors: list[str]) -> dict[str, str]:
+    fields: dict[str, str] = {}
+    for line in _split_lf_lines(integrity_no_fences):
+        match = STRUCTURED_FIELD_RE.match(line)
+        if not match:
+            continue
+        key = (match.group(1) or match.group(2)).lower()
+        val = match.group(3).strip()
+        if key in fields:
+            errors.append(f"duplicate '{key}' field in '## Verification Integrity & Risk'")
+        else:
+            fields[key] = val
+    return fields
 
 
 def _strip_diff_prefix(raw_path: str, prefix: str) -> str:
@@ -562,11 +548,6 @@ def _read_git_diff(repo: Path, base: str, head: str) -> tuple[list[str], list[tu
     return merged, added_lines
 
 
-def _has_finding_citation(integrity_text: str, finding_id: str) -> bool:
-    """Require the exact weakening finding ID token (no substring matches or basename waivers)."""
-    return bool(re.search(rf"(?<![a-z0-9_-]){re.escape(finding_id.lower())}(?![a-z0-9_-])", integrity_text.lower()))
-
-
 def _check_proof_section(proof_text: str, errors: list[str]) -> None:
     if not proof_text:
         errors.append("missing Proof section (add '## Proof' with observed commands/evidence)")
@@ -604,34 +585,32 @@ def _check_ui_and_motion(
     return ui_files, motion_files
 
 
-def _check_verification_integrity(
-    norm_files: list[str], integrity_text: str, policy: Policy, errors: list[str]
-) -> list[str]:
-    verification_files = [f for f in norm_files if matches_any(f, policy.verification_paths)]
-    if not verification_files:
-        return []
-    if not integrity_text:
-        errors.append(
-            "verification/test/CI/hook files changed without '## Verification Integrity & Risk' section: "
-            + ", ".join(verification_files[:5])
-        )
-        return verification_files
-    ok_int, int_detail = _is_substantive_text(integrity_text, min_chars=20)
-    norm_integrity = _normalize_prose(integrity_text)
-    positive_integrity = _NEGATED_CONTROL_RE.sub("", norm_integrity)
-    if not ok_int:
-        errors.append(f"invalid Verification Integrity section: {int_detail}")
-    elif not VERIFICATION_JUSTIFICATION_RE.search(positive_integrity):
-        errors.append(
-            "Verification Integrity section must describe a negative control, planted failure, "
-            "or explicit justification for edited verification/CI/hook files"
-        )
-    return verification_files
+def _parse_weakening_exceptions(fields: dict[str, str], errors: list[str]) -> set[str]:
+    if "weakening-exceptions" not in fields:
+        return set()
+    raw = fields["weakening-exceptions"].strip()
+    if not raw:
+        errors.append("empty 'Weakening-Exceptions:' field (use 'none' or comma-separated exact finding IDs)")
+        return set()
+    parts = raw.split(",")
+    if len(parts) == 1 and _unwrap_single_backticks(parts[0]).lower() == "none":
+        return set()
+    declared: set[str] = set()
+    for part in parts:
+        token = _unwrap_single_backticks(part).lower()
+        if not token or token == "none" or not FINDING_ID_RE.fullmatch(token):
+            errors.append(
+                f"invalid token {part.strip()!r} in 'Weakening-Exceptions:' "
+                "(use 'none' or comma-separated exact finding IDs)"
+            )
+            continue
+        declared.add(token)
+    return declared
 
 
 def _scan_weakening_patterns(
     added_lines: list[tuple[str, int, str]],
-    integrity_text: str,
+    declared_ids: set[str],
     policy: Policy,
     errors: list[str],
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
@@ -650,49 +629,112 @@ def _scan_weakening_patterns(
                     }
                 )
     unacknowledged: list[dict[str, Any]] = []
-    norm_integrity = _normalize_prose(integrity_text)
-    positive_integrity = _NEGATED_CONTROL_RE.sub("", norm_integrity)
-    has_control = bool(WEAKENING_CONTROL_RE.search(positive_integrity))
     for finding in findings:
-        if not (_has_finding_citation(integrity_text, finding["id"]) and has_control):
+        if finding["id"].lower() not in declared_ids:
             unacknowledged.append(finding)
             errors.append(
                 f"unacknowledged weakening pattern '{finding['id']}' in {finding['file']}:{finding['line']} "
-                "(cite its exact finding id with a negative-control explanation in Verification Integrity & Risk)"
+                "(list its exact finding id in 'Weakening-Exceptions:' and provide 'Negative-Control:')"
             )
     return findings, unacknowledged
 
 
+def _check_negative_control(
+    verification_files: list[str],
+    weakening_findings: list[dict[str, Any]],
+    integrity_present: bool,
+    fields: dict[str, str],
+    errors: list[str],
+) -> None:
+    if not verification_files and not weakening_findings:
+        return
+    if not integrity_present:
+        targets = ", ".join(verification_files[:5]) if verification_files else "added weakening pattern(s)"
+        errors.append(
+            "verification/test/CI/hook files or weakening patterns changed without "
+            f"'## Verification Integrity & Risk' section ('Negative-Control:' required): {targets}"
+        )
+        return
+    if "negative-control" not in fields:
+        errors.append(
+            "missing 'Negative-Control:' field in '## Verification Integrity & Risk' "
+            "(provide a concrete command/proof >= 20 chars showing the check still fails on broken input)"
+        )
+        return
+    raw_val = fields["negative-control"]
+    visible_raw = re.sub(r"</?[a-z][a-z0-9]*\b[^>]*>", "", re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", raw_val), flags=re.IGNORECASE)
+    visible_norm = _normalize_prose(visible_raw)
+    if len(visible_norm) < 20:
+        errors.append(
+            f"invalid 'Negative-Control:' field: too short ({len(visible_norm)} chars, need >= 20)"
+        )
+    elif _normalize_phrase(visible_norm) in PLACEHOLDER_PHRASES:
+        errors.append(
+            f"invalid 'Negative-Control:' field: placeholder text only ({visible_norm!r})"
+        )
+    elif _REFUSAL_VALUE_RE.search(visible_norm):
+        errors.append(
+            f"invalid 'Negative-Control:' field: refusal or negated control ({visible_norm!r})"
+        )
+    elif not NEGATIVE_CONTROL_PROOF_RE.search(visible_raw):
+        errors.append(
+            "invalid 'Negative-Control:' field: lacks a concrete proof token "
+            "(backticked command, exit code, test count/status, URL/image, or file/log path)"
+        )
+
+
 def _check_high_risk_paths(
     norm_files: list[str],
-    no_comments_body: str,
-    integrity_text: str,
+    no_fences: str,
+    integrity_present: bool,
+    fields: dict[str, str],
     policy: Policy,
     errors: list[str],
 ) -> tuple[str, list[str]]:
+    gate_val = ""
+    if "risk-gate" in fields:
+        gate_val = _unwrap_single_backticks(fields["risk-gate"]).lower()
+        if gate_val not in ALLOWED_RISK_GATES:
+            errors.append(
+                f"invalid 'Risk-Gate:' value {fields['risk-gate']!r} "
+                "(expected 'human-review-required' or 'standard')"
+            )
     high_risk_files = [f for f in norm_files if matches_any(f, policy.high_risk_paths)]
     if not high_risk_files:
         return "standard", []
-    stripped_body = _normalize_prose(UNCHECKED_BOX_RE.sub("", no_comments_body))
-    if UNSAFE_AUTOMERGE_RE.search(stripped_body):
+    if not integrity_present:
         errors.append(
-            "high-risk files changed; PR must not claim low/standard risk or auto-merge eligibility: "
+            "high-risk files changed; add '## Verification Integrity & Risk' with "
+            "'Risk-Gate: human-review-required': "
             + ", ".join(high_risk_files[:5])
         )
-    norm_integrity = _normalize_prose(integrity_text)
-    if _DENIED_RISK_RE.search(norm_integrity):
+    elif "risk-gate" not in fields:
         errors.append(
-            "high-risk files changed; '## Verification Integrity & Risk' must not deny "
-            "human review or high-risk status: "
+            "high-risk files changed; missing 'Risk-Gate: human-review-required' in "
+            "'## Verification Integrity & Risk': "
             + ", ".join(high_risk_files[:5])
         )
-    positive_risk_text = _NEGATED_RISK_RE.sub("", norm_integrity)
-    if not RISK_ACK_RE.search(positive_risk_text):
+    elif gate_val != "human-review-required":
         errors.append(
-            "high-risk files changed; '## Verification Integrity & Risk' must acknowledge "
-            "human review / CODEOWNERS / high-risk surface: "
+            f"high-risk files changed; 'Risk-Gate:' must be 'human-review-required' (got {fields['risk-gate']!r}): "
             + ", ".join(high_risk_files[:5])
         )
+    body_no_unchecked = UNCHECKED_BOX_RE.sub("", no_fences)
+    for line in _split_lf_lines(body_no_unchecked):
+        match = STRUCTURED_FIELD_RE.match(line)
+        if match and (match.group(1) or match.group(2)).lower() == "risk-gate":
+            val = _unwrap_single_backticks(match.group(3)).lower()
+            if val != "human-review-required":
+                errors.append(
+                    f"high-risk files changed; contradicting 'Risk-Gate: {match.group(3).strip()}' "
+                    "found in PR body: "
+                    + ", ".join(high_risk_files[:5])
+                )
+        elif CHECKED_LOW_RISK_RE.match(line):
+            errors.append(
+                "high-risk files changed; PR body checks a low/standard risk option: "
+                + ", ".join(high_risk_files[:5])
+            )
     return "high-risk-human-gate", high_risk_files
 
 
@@ -705,19 +747,47 @@ def evaluate_pr(
     errors: list[str] = []
     pr_body = pr_body.replace("\r\n", "\n").replace("\r", "\n")
     no_comments, no_fences = _mask_markdown(pr_body)
-    proof_text = extract_section(no_comments, no_fences, PROOF_HEADING_NAMES, INLINE_PROOF_RE)
-    integrity_text = extract_section(no_comments, no_fences, INTEGRITY_HEADING_NAMES, INLINE_INTEGRITY_RE)
+
+    proof_sections = _extract_heading_sections(no_comments, no_fences, PROOF_HEADING_NAMES)
+    if len(proof_sections) > 1:
+        errors.append("duplicate Proof section heading (keep exactly one '## Proof' section)")
+        proof_text = ""
+    elif proof_sections:
+        proof_text = UNCHECKED_BOX_RE.sub("", proof_sections[0][0]).strip()
+    else:
+        proof_text = ""
+
+    integrity_sections = _extract_heading_sections(no_comments, no_fences, INTEGRITY_HEADING_NAMES)
+    integrity_present = len(integrity_sections) == 1
+    if len(integrity_sections) > 1:
+        errors.append(
+            "duplicate Verification Integrity section heading "
+            "(keep exactly one '## Verification Integrity & Risk' section)"
+        )
+        integrity_no_fences = ""
+    elif integrity_sections:
+        integrity_no_fences = UNCHECKED_BOX_RE.sub("", integrity_sections[0][1]).strip()
+    else:
+        integrity_no_fences = ""
+
+    fields = _parse_structured_fields(integrity_no_fences, errors) if integrity_present else {}
+    declared_ids = _parse_weakening_exceptions(fields, errors)
     norm_files = [normalize_posix_path(f) for f in changed_files if f.strip()]
     code_files = [f for f in norm_files if not _is_doc_file(f)]
+    verification_files = [f for f in norm_files if matches_any(f, policy.verification_paths)]
 
-    _check_proof_section(proof_text, errors)
+    if len(proof_sections) <= 1:
+        _check_proof_section(proof_text, errors)
     ui_files, motion_files = _check_ui_and_motion(code_files, proof_text, policy, errors)
-    verification_files = _check_verification_integrity(norm_files, integrity_text, policy, errors)
     weakening_findings, unacknowledged = _scan_weakening_patterns(
-        added_lines, integrity_text, policy, errors
+        added_lines, declared_ids, policy, errors
     )
+    if len(integrity_sections) <= 1:
+        _check_negative_control(
+            verification_files, weakening_findings, integrity_present, fields, errors
+        )
     risk_tier, high_risk_files = _check_high_risk_paths(
-        norm_files, no_comments, integrity_text, policy, errors
+        norm_files, no_fences, integrity_present, fields, policy, errors
     )
 
     return {
