@@ -65,6 +65,7 @@ HTML_TYPE6_START_RE = re.compile(
     r"|track|ul)(?:[ \t>]|/>|$)",
     re.IGNORECASE,
 )
+HTML_TYPE7_START_RE = re.compile(r"^ {0,3}</?[A-Za-z][A-Za-z0-9-]*(?:[ \t][^<>]*)?>[ \t]*$")
 
 ALLOWED_TOP_KEYS = frozenset(
     {
@@ -145,8 +146,9 @@ RESULT_FILE_SUFFIXES = (
     ".js",
     ".sh",
 )
-RESULT_MULTI_SEGMENT_RE = re.compile(r"^[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+){2,}$")
-RESULT_FILENAME_RE = re.compile(r"^[A-Za-z0-9._/-]+\.[A-Za-z0-9]+$")
+RESULT_REL_PATH_RE = re.compile(r"^(?:\./|~/)[A-Za-z0-9._/-]*[A-Za-z0-9_-][A-Za-z0-9._/-]*$")
+RESULT_MULTI_SEGMENT_RE = re.compile(r"^/?[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+){2,}$")
+RESULT_FILENAME_RE = re.compile(r"^[A-Za-z0-9._/-]*[A-Za-z0-9_-]\.[A-Za-z0-9]+$")
 GIT_ESCAPE_MAP = {"\\": "\\", '"': '"', "t": "\t", "n": "\n", "r": "\r", "a": "\a", "b": "\b", "f": "\f", "v": "\v"}
 GIT_DIFF_CHUNK_SIZE = 200
 CONCRETE_FAILURE_RE = re.compile(
@@ -273,12 +275,12 @@ def _has_concrete_result_token(result: str) -> bool:
     if CONCRETE_RESULT_PHRASE_RE.search(result):
         return True
     for raw_tok in result.split():
-        tok = raw_tok.strip("()[]<>,;:'\"")
+        tok = raw_tok.lstrip("([<'\"").rstrip(".,;:!?\"')]>")
         if tok.startswith("http://") and len(tok) > len("http://"):
             return True
         if tok.startswith("https://") and len(tok) > len("https://"):
             return True
-        if tok.startswith(("./", "~/")) and len(tok) > 2:
+        if tok.startswith(("./", "~/")) and RESULT_REL_PATH_RE.fullmatch(tok):
             return True
         if tok.count("/") >= 2 and RESULT_MULTI_SEGMENT_RE.fullmatch(tok):
             return True
@@ -290,9 +292,10 @@ def _has_concrete_result_token(result: str) -> bool:
 def _extract_pr_evidence_blocks(pr_body: str) -> tuple[list[str], bool]:
     """Extract column-0 fenced ```pr-evidence blocks in a single O(n) pass.
 
-    Follows CommonMark §4.6 line-start HTML block boundaries (Types 1–6) so inline
-    code spans like `<!--` never start an HTML comment block, while ignoring blocks
-    inside real HTML blocks, outer fences, blockquotes, and indented lines.
+    Follows CommonMark §4.6 line-start HTML block boundaries (Types 1–7) with ASCII
+    space/tab blank-line checks (§2.2) so inline code spans like `<!--` never start an
+    HTML comment block, while ignoring blocks inside real HTML blocks, outer fences,
+    blockquotes, and indented lines.
     """
     blocks: list[str] = []
     fence_char: str | None = None
@@ -300,6 +303,7 @@ def _extract_pr_evidence_blocks(pr_body: str) -> tuple[list[str], bool]:
     in_target = False
     html_end_re: re.Pattern[str] | None = None
     html_end_blank = False
+    prev_was_blank = True
     buf: list[str] = []
 
     for line in _split_lf_lines(pr_body):
@@ -311,6 +315,7 @@ def _extract_pr_evidence_blocks(pr_body: str) -> tuple[list[str], bool]:
                 fence_char = None
                 fence_len = 0
                 in_target = False
+                prev_was_blank = True
                 buf = []
             elif in_target:
                 buf.append(line)
@@ -319,11 +324,17 @@ def _extract_pr_evidence_blocks(pr_body: str) -> tuple[list[str], bool]:
         if html_end_re is not None:
             if html_end_re.search(line):
                 html_end_re = None
+                prev_was_blank = True
             continue
 
         if html_end_blank:
-            if line.strip() == "":
+            if line.strip(" \t") == "":
                 html_end_blank = False
+                prev_was_blank = True
+            continue
+
+        if line.strip(" \t") == "":
+            prev_was_blank = True
             continue
 
         fence_m = OPEN_FENCE_RE.match(line)
@@ -332,22 +343,30 @@ def _extract_pr_evidence_blocks(pr_body: str) -> tuple[list[str], bool]:
             if not (ticks[0] == "`" and "`" in info):
                 fence_char = ticks[0]
                 fence_len = len(ticks)
-                in_target = indent == "" and info.strip() == "pr-evidence"
+                in_target = indent == "" and info.strip(" \t") == "pr-evidence"
+                prev_was_blank = False
                 buf = []
                 continue
 
         matched_html = False
         for start_re, end_re in HTML_BLOCK_PAIRS:
             if start_re.match(line):
-                if not end_re.search(line):
+                if end_re.search(line):
+                    prev_was_blank = True
+                else:
                     html_end_re = end_re
+                    prev_was_blank = False
                 matched_html = True
                 break
         if matched_html:
             continue
 
-        if HTML_TYPE6_START_RE.match(line):
+        if HTML_TYPE6_START_RE.match(line) or (prev_was_blank and HTML_TYPE7_START_RE.match(line)):
             html_end_blank = True
+            prev_was_blank = False
+            continue
+
+        prev_was_blank = False
 
     return blocks, fence_char is not None and in_target
 
@@ -667,7 +686,11 @@ def _parse_diff_git_header(rest: str) -> tuple[str, str]:
         t1 = _unquote_git_path(rest[:end1])
         t2_raw = rest[end1 + 1 :]
         t2 = _unquote_git_path(t2_raw) if t2_raw.startswith('"') else t2_raw
-        return _strip_side_prefix(t1, "a/"), _strip_side_prefix(t2, "b/")
+        if t1.startswith("a/") and t2.startswith("b/"):
+            return _strip_side_prefix(t1, "a/"), _strip_side_prefix(t2, "b/")
+        if t1 and t1 == t2:
+            return normalize_posix_path(t1), normalize_posix_path(t2)
+        return "", ""
     if rest.endswith('"') and rest.startswith("a/") and ' "b/' in rest:
         idx = rest.rfind(' "b/')
         t1 = rest[:idx]
@@ -675,9 +698,12 @@ def _parse_diff_git_header(rest: str) -> tuple[str, str]:
         return _strip_side_prefix(t1, "a/"), _strip_side_prefix(t2, "b/")
     if (len(rest) - 1) % 2 == 0:
         mid = (len(rest) - 1) // 2
-        if rest[mid] == " " and rest[:mid].startswith("a/") and rest[mid + 1 :].startswith("b/"):
-            if rest[2:mid] == rest[mid + 3 :]:
-                return _strip_side_prefix(rest[:mid], "a/"), _strip_side_prefix(rest[mid + 1 :], "b/")
+        if rest[mid] == " ":
+            left, right = rest[:mid], rest[mid + 1 :]
+            if left.startswith("a/") and right.startswith("b/") and left[2:] == right[2:]:
+                return _strip_side_prefix(left, "a/"), _strip_side_prefix(right, "b/")
+            if left and left == right:
+                return normalize_posix_path(left), normalize_posix_path(right)
     if rest.startswith("a/") and rest.count(" b/") == 1:
         t1, t2 = rest.split(" b/", 1)
         return _strip_side_prefix(t1, "a/"), _strip_side_prefix("b/" + t2, "b/")
@@ -740,15 +766,17 @@ def parse_diff_details(diff_text: str) -> tuple[list[str], list[tuple[str, int, 
         hdr = line.rstrip("\r")
         if hdr.startswith("diff --git "):
             p1, p2 = _parse_diff_git_header(hdr[len("diff --git ") :])
+            if not p1 and not p2:
+                raise ValueError(f"unsupported or unparseable diff header: {hdr!r}")
             old_file = p1 or None
             current_file = p2 or None
             _record_file(p1)
             _record_file(p2)
-        elif hdr.startswith("rename from "):
-            old_file = normalize_posix_path(hdr[len("rename from ") :])
+        elif hdr.startswith(("rename from ", "copy from ")):
+            old_file = normalize_posix_path(_unquote_git_path(hdr.split(" ", 2)[2]))
             _record_file(old_file)
-        elif hdr.startswith("rename to "):
-            current_file = normalize_posix_path(hdr[len("rename to ") :])
+        elif hdr.startswith(("rename to ", "copy to ")):
+            current_file = normalize_posix_path(_unquote_git_path(hdr.split(" ", 2)[2]))
             _record_file(current_file)
         elif hdr.startswith("--- "):
             old_file = _strip_diff_prefix(hdr[4:], "a/") or None
@@ -762,6 +790,8 @@ def parse_diff_details(diff_text: str) -> tuple[list[str], list[tuple[str, int, 
             elif old_file:
                 _record_file(old_file)
         elif (hdr.startswith("Binary files ") and hdr.endswith(" differ")) or hdr == "GIT binary patch":
+            if current_file is None and old_file is None:
+                raise ValueError(f"binary diff marker without file header: {hdr!r}")
             _record_binary(current_file or old_file)
         elif hdr.startswith("@@ "):
             hunk_m = HUNK_RE.match(hdr)
@@ -836,13 +866,11 @@ def _read_git_diff(
     if name_proc.returncode != 0:
         err_msg = name_proc.stderr.decode("utf-8", errors="replace").strip()
         raise RuntimeError(f"git diff --name-only failed: {err_msg}")
-    listed_files = [
-        normalize_posix_path(f)
-        for f in name_proc.stdout.decode("utf-8", errors="strict").split("\0")
-        if f.strip()
-    ]
-    candidates = [f for f in listed_files if _is_weakening_candidate(f, policy)]
-    if not candidates:
+    raw_files = [f for f in name_proc.stdout.decode("utf-8", errors="strict").split("\0") if f]
+    pairs = [(raw, normalize_posix_path(raw)) for raw in raw_files]
+    listed_files = [norm for _, norm in pairs if norm]
+    candidate_pairs = [(raw, norm) for raw, norm in pairs if norm and _is_weakening_candidate(norm, policy)]
+    if not candidate_pairs:
         return listed_files, [], []
 
     merged: list[str] = []
@@ -854,9 +882,10 @@ def _read_git_diff(
     added_lines: list[tuple[str, int, str]] = []
     binary_files: list[str] = []
     seen_binary: set[str] = set()
+    inspected_norm: set[str] = set()
 
-    for i in range(0, len(candidates), GIT_DIFF_CHUNK_SIZE):
-        chunk = candidates[i : i + GIT_DIFF_CHUNK_SIZE]
+    for i in range(0, len(candidate_pairs), GIT_DIFF_CHUNK_SIZE):
+        chunk = candidate_pairs[i : i + GIT_DIFF_CHUNK_SIZE]
         diff_proc = subprocess.run(
             [
                 "git",
@@ -867,9 +896,11 @@ def _read_git_diff(
                 "--no-ext-diff",
                 "--no-textconv",
                 "--text",
+                "--src-prefix=a/",
+                "--dst-prefix=b/",
                 rev_range,
                 "--",
-                *chunk,
+                *[raw for raw, _ in chunk],
             ],
             cwd=repo,
             check=False,
@@ -884,14 +915,19 @@ def _read_git_diff(
             diff_proc.stdout.decode("utf-8", errors="strict")
         )
         for f in parsed_files:
-            if f and f not in seen:
-                seen.add(f)
-                merged.append(f)
+            if f:
+                inspected_norm.add(f)
+                if f not in seen:
+                    seen.add(f)
+                    merged.append(f)
         added_lines.extend(chunk_added)
         for bf in chunk_binary:
             if bf and bf not in seen_binary:
                 seen_binary.add(bf)
                 binary_files.append(bf)
+    for raw, norm in candidate_pairs:
+        if norm not in inspected_norm:
+            raise RuntimeError(f"failed to inspect git diff for weakening-covered file: {raw!r}")
     return merged, added_lines, binary_files
 
 

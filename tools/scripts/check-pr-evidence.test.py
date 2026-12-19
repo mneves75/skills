@@ -166,6 +166,12 @@ class EvaluatePrTest(unittest.TestCase):
         )
         self.assertTrue(res_doc["ok"], res_doc)
 
+        # F-39: trailing period on filename and absolute multi-segment path pass.
+        for ok_result in ("Saved report.json.", "Log: /tmp/build/output"):
+            with self.subTest(ok_result=ok_result):
+                body = make_body(base_payload(proof_commands=[{"command": "python3 run.py", "result": ok_result}]))
+                self.assertTrue(MOD.evaluate_pr(body, ["src/util.py"], [], self.policy)["ok"])
+
     def test_fence_extraction_edge_cases_and_linear_time(self) -> None:
         valid_json = json.dumps(base_payload())
         bad_bodies = [
@@ -242,15 +248,19 @@ class EvaluatePrTest(unittest.TestCase):
             f"<script>\n{make_body(valid_json)}</script>\n",
             f"<![CDATA[\n{make_body(valid_json)}]]>\n",
             f"<div>\n{make_body(valid_json)}</div>\n",
+            f"<div>\n\u00a0\n{make_body(valid_json)}</div>\n",
+            f"<span>\n{make_body(valid_json)}</span>\n",
             f"<!--\n{make_body(valid_json)}-->\n",
         ]
         for body in masked_html:
             with self.subTest(body=body[:24]):
                 self.assertFalse(MOD.evaluate_pr(body, ["src/util.py"], [], self.policy)["ok"])
 
-        # After a blank line following a Type 6 HTML block, the fence is active.
+        # After a blank line following a Type 6 block, or Type 7 after prose, the fence is active.
         after_details = f"<details><summary>Proof</summary>\n\n{make_body(valid_json)}\n</details>\n"
         self.assertTrue(MOD.evaluate_pr(after_details, [".github/CODEOWNERS"], [], self.policy)["ok"])
+        after_para_span = f"hello\n<span>\n{make_body(valid_json)}</span>\n"
+        self.assertTrue(MOD.evaluate_pr(after_para_span, [".github/CODEOWNERS"], [], self.policy)["ok"])
 
     def test_f32_diff_git_mode_only_and_binary_files(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -327,6 +337,73 @@ class EvaluatePrTest(unittest.TestCase):
             self.assertEqual(bin_fail.returncode, 1, bin_fail.stderr + bin_fail.stdout)
             self.assertIn("uninspected binary diff", bin_fail.stdout)
 
+            # F-37: quoted binary rename to a weakening-covered Python file must fail.
+            ren_bin = Path(tmp) / "ren_bin.diff"
+            ren_bin.write_text(
+                'diff --git a/old.bin "b/src/\\303\\251.py"\n'
+                "rename from old.bin\n"
+                'rename to "src/\\303\\251.py"\n'
+                'Binary files a/old.bin and "b/src/\\303\\251.py" differ\n',
+                encoding="utf-8",
+            )
+            ren_bin_fail = subprocess.run(
+                [sys.executable, str(SCRIPT), "--policy", str(POLICY_PATH), "--diff-file", str(ren_bin), "--pr-body-env", "PR_BODY"],
+                env=env_neg,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(ren_bin_fail.returncode, 1, ren_bin_fail.stderr + ren_bin_fail.stdout)
+            self.assertIn("uninspected binary diff", ren_bin_fail.stdout)
+
+            # F-38: --no-prefix binary and mode-only headers keep paths; unparseable headers exit 2.
+            np_bin = Path(tmp) / "np_bin.diff"
+            np_bin.write_text(
+                "diff --git tools/scripts/check-pr-evidence.py tools/scripts/check-pr-evidence.py\n"
+                "index 1111111..2222222 100644\n"
+                "Binary files tools/scripts/check-pr-evidence.py and tools/scripts/check-pr-evidence.py differ\n",
+                encoding="utf-8",
+            )
+            np_bin_fail = subprocess.run(
+                [sys.executable, str(SCRIPT), "--policy", str(POLICY_PATH), "--diff-file", str(np_bin), "--pr-body-env", "PR_BODY", "--json"],
+                env=env_neg,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(np_bin_fail.returncode, 1, np_bin_fail.stderr + np_bin_fail.stdout)
+            np_bin_json = json.loads(np_bin_fail.stdout)
+            self.assertEqual(np_bin_json["risk_tier"], "high-risk-human-gate")
+            self.assertTrue(any("uninspected binary diff" in e for e in np_bin_json["errors"]), np_bin_json)
+
+            np_mode = Path(tmp) / "np_mode.diff"
+            np_mode.write_text(
+                "diff --git .github/workflows/ci.yml .github/workflows/ci.yml\n"
+                "old mode 100644\n"
+                "new mode 100755\n",
+                encoding="utf-8",
+            )
+            np_mode_fail = subprocess.run(
+                [sys.executable, str(SCRIPT), "--policy", str(POLICY_PATH), "--diff-file", str(np_mode), "--pr-body-env", "PR_BODY", "--json"],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(np_mode_fail.returncode, 1, np_mode_fail.stderr + np_mode_fail.stdout)
+            self.assertEqual(json.loads(np_mode_fail.stdout)["risk_tier"], "high-risk-human-gate")
+
+            bad_hdr = Path(tmp) / "bad_hdr.diff"
+            bad_hdr.write_text("diff --git foo.py bar.py\n", encoding="utf-8")
+            bad_hdr_proc = subprocess.run(
+                [sys.executable, str(SCRIPT), "--policy", str(POLICY_PATH), "--diff-file", str(bad_hdr), "--pr-body-env", "PR_BODY"],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(bad_hdr_proc.returncode, 2, bad_hdr_proc.stderr + bad_hdr_proc.stdout)
+
     def test_strict_json_and_field_rejections(self) -> None:
         raw_bad_json = [
             '{"schema":"pr-evidence-1","schema":"pr-evidence-1","proof_commands":[{"command":"pytest","result":"1 passed"}],"risk_gate":"standard","weakening_exceptions":[]}',
@@ -347,6 +424,8 @@ class EvaluatePrTest(unittest.TestCase):
             (base_payload(proof_commands=[{"command": "TBD", "result": "1 passed"}]), ["src/util.py"]),
             (base_payload(proof_commands=[{"command": "pytest", "result": "tests pass"}]), ["src/util.py"]),
             (base_payload(proof_commands=[{"command": "pytest", "result": "everything looks totally fine"}]), ["src/util.py"]),
+            (base_payload(proof_commands=[{"command": "pytest", "result": "Log saved: ./??"}]), ["src/util.py"]),
+            (base_payload(proof_commands=[{"command": "pytest", "result": "Saved ..json"}]), ["src/util.py"]),
             (base_payload(ui_evidence={"status": "not-applicable", "summary": ""}), ["src/Button.tsx"]),
             (base_payload(ui_evidence=None), ["src/Button.tsx"]),
             (base_payload(ui_evidence={"status": "verified", "summary": "unavailable"}), ["src/util.py"]),
@@ -658,6 +737,26 @@ class CliGitE2ETest(unittest.TestCase):
                 check=False,
             )
             self.assertEqual(png_proc.returncode, 0, png_proc.stderr + png_proc.stdout)
+
+            # F-35: valid POSIX filenames with leading space or backslash must still be inspected.
+            subprocess.run(["git", "checkout", "-b", "odd-names", base_sha], cwd=repo, check=True, capture_output=True)
+            (repo / " leading.py").write_text("import pytest\npytest.skip('lead')\n", encoding="utf-8")
+            (repo / "tests" / "a\\b.py").write_text("import pytest\npytest.skip('slash')\n", encoding="utf-8")
+            subprocess.run(["git", "add", " leading.py", "tests/a\\b.py"], cwd=repo, check=True)
+            subprocess.run(["git", "commit", "-m", "odd names"], cwd=repo, check=True, capture_output=True)
+            odd_sha = subprocess.run(
+                ["git", "rev-parse", "HEAD"], cwd=repo, check=True, capture_output=True, text=True
+            ).stdout.strip()
+            odd_proc = subprocess.run(
+                [sys.executable, str(SCRIPT), "--policy", str(POLICY_PATH), "--repo", str(repo), "--base", base_sha, "--head", odd_sha, "--pr-body-env", "PR_BODY", "--json"],
+                env=env_attr,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(odd_proc.returncode, 1, odd_proc.stderr + odd_proc.stdout)
+            odd_json = json.loads(odd_proc.stdout)
+            self.assertEqual(len(odd_json["unacknowledged_weakening"]), 2, odd_json)
 
 
 if __name__ == "__main__":
