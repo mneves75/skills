@@ -202,13 +202,130 @@ class EvaluatePrTest(unittest.TestCase):
         # Tilde fence works at column 0.
         self.assertTrue(MOD.evaluate_pr(make_body(valid_json, fence="~~~"), ["src/util.py"], [], self.policy)["ok"])
 
-        # Linear-time fence extraction on pathological repeated '[' and '`' runs.
+        # Linear-time fence extraction and proof-result validation on pathological inputs.
         evil_body = ("[" * 8000) + ("`" * 4000) + "\n" + make_body(valid_json)
         t0 = time.monotonic()
         res_fast = MOD.evaluate_pr(evil_body, ["src/util.py"], [], self.policy)
         elapsed = time.monotonic() - t0
         self.assertTrue(res_fast["ok"], res_fast)
         self.assertLess(elapsed, 0.5, f"fence extraction too slow: {elapsed:.3f}s")
+
+        t1 = time.monotonic()
+        res_quad = MOD.evaluate_pr(
+            make_body(base_payload(proof_commands=[{"command": "python3 test.py", "result": "a" * 16000}])),
+            ["src/util.py"],
+            [],
+            self.policy,
+        )
+        elapsed_res = time.monotonic() - t1
+        self.assertFalse(res_quad["ok"], res_quad)
+        self.assertLess(elapsed_res, 0.2, f"result validation too slow: {elapsed_res:.3f}s")
+
+    def test_f30_html_block_boundaries_and_inline_comment(self) -> None:
+        valid_json = json.dumps(base_payload(risk_gate="human-review-required"))
+        standard_json = json.dumps(base_payload(risk_gate="standard"))
+
+        # Inline `<!--` literal must NOT mask a following valid block or hide a duplicate block.
+        inline_then_valid = make_body(valid_json, prefix="The parser recognizes `<!--` here.\n\n")
+        self.assertTrue(MOD.evaluate_pr(inline_then_valid, [".github/CODEOWNERS"], [], self.policy)["ok"])
+
+        dup_after_inline = (
+            make_body(valid_json)
+            + "\nThe parser recognizes `<!--` here.\n\n"
+            + make_body(standard_json)
+        )
+        self.assertFalse(MOD.evaluate_pr(dup_after_inline, [".github/CODEOWNERS"], [], self.policy)["ok"])
+
+        # Real CommonMark §4.6 HTML blocks still mask wrapped pr-evidence fences.
+        masked_html = [
+            f"<pre>\n{make_body(valid_json)}</pre>\n",
+            f"<script>\n{make_body(valid_json)}</script>\n",
+            f"<![CDATA[\n{make_body(valid_json)}]]>\n",
+            f"<div>\n{make_body(valid_json)}</div>\n",
+            f"<!--\n{make_body(valid_json)}-->\n",
+        ]
+        for body in masked_html:
+            with self.subTest(body=body[:24]):
+                self.assertFalse(MOD.evaluate_pr(body, ["src/util.py"], [], self.policy)["ok"])
+
+        # After a blank line following a Type 6 HTML block, the fence is active.
+        after_details = f"<details><summary>Proof</summary>\n\n{make_body(valid_json)}\n</details>\n"
+        self.assertTrue(MOD.evaluate_pr(after_details, [".github/CODEOWNERS"], [], self.policy)["ok"])
+
+    def test_f32_diff_git_mode_only_and_binary_files(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            env = os.environ.copy()
+            env["PR_BODY"] = TEMPLATE_PATH.read_text(encoding="utf-8")
+
+            # Mode-only change on a high-risk workflow file must keep its path and fail standard risk.
+            mode_diff = Path(tmp) / "mode.diff"
+            mode_diff.write_text(
+                "diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml\n"
+                "old mode 100644\n"
+                "new mode 100755\n",
+                encoding="utf-8",
+            )
+            mode_proc = subprocess.run(
+                [sys.executable, str(SCRIPT), "--policy", str(POLICY_PATH), "--diff-file", str(mode_diff), "--pr-body-env", "PR_BODY", "--json"],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(mode_proc.returncode, 1, mode_proc.stderr + mode_proc.stdout)
+            mode_json = json.loads(mode_proc.stdout)
+            self.assertEqual(mode_json["changed_files"], [".github/workflows/ci.yml"])
+            self.assertEqual(mode_json["risk_tier"], "high-risk-human-gate")
+
+            # Binary image with spaces requires ui_evidence and passes once provided.
+            img_diff = Path(tmp) / "img.diff"
+            img_diff.write_text(
+                "diff --git a/site/my image.png b/site/my image.png\n"
+                "new file mode 100644\n"
+                "index 0000000..1111111\n"
+                "Binary files /dev/null and b/site/my image.png differ\n",
+                encoding="utf-8",
+            )
+            img_fail = subprocess.run(
+                [sys.executable, str(SCRIPT), "--policy", str(POLICY_PATH), "--diff-file", str(img_diff), "--pr-body-env", "PR_BODY"],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(img_fail.returncode, 1, img_fail.stderr + img_fail.stdout)
+            env_ui = os.environ.copy()
+            env_ui["PR_BODY"] = make_body(
+                base_payload(ui_evidence={"status": "verified", "summary": "Inspected updated site/my image.png in browser"})
+            )
+            img_ok = subprocess.run(
+                [sys.executable, str(SCRIPT), "--policy", str(POLICY_PATH), "--diff-file", str(img_diff), "--pr-body-env", "PR_BODY"],
+                env=env_ui,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(img_ok.returncode, 0, img_ok.stderr + img_ok.stdout)
+
+            # Binary diff on a weakening-covered source file must be rejected as uninspected.
+            bin_src = Path(tmp) / "bin_src.diff"
+            bin_src.write_text(
+                "diff --git a/tests/test_app.py b/tests/test_app.py\n"
+                "index 1111111..2222222 100644\n"
+                "Binary files a/tests/test_app.py and b/tests/test_app.py differ\n",
+                encoding="utf-8",
+            )
+            env_neg = os.environ.copy()
+            env_neg["PR_BODY"] = make_body(base_payload(negative_control=neg_ctrl()))
+            bin_fail = subprocess.run(
+                [sys.executable, str(SCRIPT), "--policy", str(POLICY_PATH), "--diff-file", str(bin_src), "--pr-body-env", "PR_BODY"],
+                env=env_neg,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(bin_fail.returncode, 1, bin_fail.stderr + bin_fail.stdout)
+            self.assertIn("uninspected binary diff", bin_fail.stdout)
 
     def test_strict_json_and_field_rejections(self) -> None:
         raw_bad_json = [
@@ -498,6 +615,49 @@ class CliGitE2ETest(unittest.TestCase):
             )
             self.assertEqual(del_proc.returncode, 1, del_proc.stderr + del_proc.stdout)
             self.assertIn("tests/my test.py", del_proc.stdout)
+
+            # F-31: .gitattributes `-diff` on a weakening-covered test file must NOT hide pytest.skip.
+            subprocess.run(["git", "checkout", "-b", "attr-feat", base_sha], cwd=repo, check=True, capture_output=True)
+            (repo / ".gitattributes").write_text("tests/test_skip.py -diff\n", encoding="utf-8")
+            (repo / "tests" / "test_skip.py").write_text("import pytest\npytest.skip('later')\n", encoding="utf-8")
+            subprocess.run(["git", "add", ".gitattributes", "tests/test_skip.py"], cwd=repo, check=True)
+            subprocess.run(["git", "commit", "-m", "attr skip"], cwd=repo, check=True, capture_output=True)
+            attr_sha = subprocess.run(
+                ["git", "rev-parse", "HEAD"], cwd=repo, check=True, capture_output=True, text=True
+            ).stdout.strip()
+            env_attr = os.environ.copy()
+            env_attr["PR_BODY"] = make_body(base_payload(negative_control=neg_ctrl()))
+            attr_proc = subprocess.run(
+                [sys.executable, str(SCRIPT), "--policy", str(POLICY_PATH), "--repo", str(repo), "--base", base_sha, "--head", attr_sha, "--pr-body-env", "PR_BODY"],
+                env=env_attr,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(attr_proc.returncode, 1, attr_proc.stderr + attr_proc.stdout)
+            self.assertIn("py-test-skip", attr_proc.stdout)
+
+            # F-31: real binary PNG asset must NOT trigger UTF-8 decode failure under --base/--head.
+            subprocess.run(["git", "checkout", "-b", "png-feat", base_sha], cwd=repo, check=True, capture_output=True)
+            (repo / "site").mkdir()
+            (repo / "site" / "logo.png").write_bytes(b"\x89PNG\r\n\x1a\n\xff\xfe\x00\x01")
+            subprocess.run(["git", "add", "site/logo.png"], cwd=repo, check=True)
+            subprocess.run(["git", "commit", "-m", "binary png"], cwd=repo, check=True, capture_output=True)
+            png_sha = subprocess.run(
+                ["git", "rev-parse", "HEAD"], cwd=repo, check=True, capture_output=True, text=True
+            ).stdout.strip()
+            env_png = os.environ.copy()
+            env_png["PR_BODY"] = make_body(
+                base_payload(ui_evidence={"status": "verified", "summary": "Inspected updated site/logo.png in browser"})
+            )
+            png_proc = subprocess.run(
+                [sys.executable, str(SCRIPT), "--policy", str(POLICY_PATH), "--repo", str(repo), "--base", base_sha, "--head", png_sha, "--pr-body-env", "PR_BODY"],
+                env=env_png,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(png_proc.returncode, 0, png_proc.stderr + png_proc.stdout)
 
 
 if __name__ == "__main__":

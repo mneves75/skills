@@ -47,6 +47,25 @@ OPEN_FENCE_RE = re.compile(r"^( {0,3})(`{3,}|~{3,})([^\r\n]*)$")
 HUNK_RE = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 FINDING_ID_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 
+HTML_BLOCK_PAIRS: tuple[tuple[re.Pattern[str], re.Pattern[str]], ...] = (
+    (
+        re.compile(r"^ {0,3}<(?:pre|script|style|textarea)(?:[ \t>]|$)", re.IGNORECASE),
+        re.compile(r"</(?:pre|script|style|textarea)>", re.IGNORECASE),
+    ),
+    (re.compile(r"^ {0,3}<!--"), re.compile(r"-->")),
+    (re.compile(r"^ {0,3}<\?"), re.compile(r"\?>")),
+    (re.compile(r"^ {0,3}<![A-Za-z]"), re.compile(r">")),
+    (re.compile(r"^ {0,3}<!\[CDATA\["), re.compile(r"\]\]>")),
+)
+HTML_TYPE6_START_RE = re.compile(
+    r"^ {0,3}</?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup"
+    r"|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset"
+    r"|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol"
+    r"|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr"
+    r"|track|ul)(?:[ \t>]|/>|$)",
+    re.IGNORECASE,
+)
+
 ALLOWED_TOP_KEYS = frozenset(
     {
         "schema",
@@ -102,16 +121,34 @@ PLACEHOLDER_PHRASES = frozenset(
         "ok",
     }
 )
-CONCRETE_RESULT_RE = re.compile(
-    r"https?://\S+"
-    r"|\b\d+\s+(?:pass(?:ed|ing)?|fail(?:ed|ing)?|tests?|checks?|assertions?|errors?|warnings?|files?|skills?|cases?|anchors?|ok)\b"
+CONCRETE_RESULT_PHRASE_RE = re.compile(
+    r"\b\d+\s+(?:pass(?:ed|ing)?|fail(?:ed|ing)?|tests?|checks?|assertions?|errors?|warnings?|files?|skills?|cases?|anchors?|ok)\b"
     r"|\b0\s+fail(?:s|ed|ures?)?\b"
     r"|\bexit(?:ed|s)?(?:\s+code)?\s+0\b"
     r"|\b(?:PASS|OK)\b"
-    r"|(?:\./|~/)[A-Za-z0-9._/-]+"
-    r"|(?:[A-Za-z0-9._-]+/){2,}[A-Za-z0-9._-]+"
-    r"|[A-Za-z0-9._/-]+\.(?:log|png|jpe?g|webp|gif|mp4|webm|mov|json|txt|py|ts|tsx|js|sh)\b"
 )
+RESULT_FILE_SUFFIXES = (
+    ".log",
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".webp",
+    ".gif",
+    ".mp4",
+    ".webm",
+    ".mov",
+    ".json",
+    ".txt",
+    ".py",
+    ".ts",
+    ".tsx",
+    ".js",
+    ".sh",
+)
+RESULT_MULTI_SEGMENT_RE = re.compile(r"^[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+){2,}$")
+RESULT_FILENAME_RE = re.compile(r"^[A-Za-z0-9._/-]+\.[A-Za-z0-9]+$")
+GIT_ESCAPE_MAP = {"\\": "\\", '"': '"', "t": "\t", "n": "\n", "r": "\r", "a": "\a", "b": "\b", "f": "\f", "v": "\v"}
+GIT_DIFF_CHUNK_SIZE = 200
 CONCRETE_FAILURE_RE = re.compile(
     r"\b(?:exit(?:ed|s)?(?:\s+code)?\s+[1-9]\d*"
     r"|fail(?:s|ed|ing|ure)?"
@@ -232,42 +269,37 @@ def _normalize_phrase(text: str) -> str:
     return re.sub(r"[^a-z0-9/ ]+", "", text.lower()).strip()
 
 
-def _mask_comment_line(stripped: str, in_comment: bool) -> tuple[str, bool]:
-    """Mask HTML comment spans within a single line while preserving exact length."""
-    chars: list[str] = []
-    i = 0
-    n = len(stripped)
-    while i < n:
-        if in_comment:
-            end = stripped.find("-->", i)
-            if end == -1:
-                chars.append(" " * (n - i))
-                return "".join(chars), True
-            chars.append(" " * (end + 3 - i))
-            i = end + 3
-            in_comment = False
-        else:
-            start = stripped.find("<!--", i)
-            if start == -1:
-                chars.append(stripped[i:])
-                break
-            chars.append(stripped[i:start])
-            chars.append("    ")
-            i = start + 4
-            in_comment = True
-    return "".join(chars), in_comment
+def _has_concrete_result_token(result: str) -> bool:
+    if CONCRETE_RESULT_PHRASE_RE.search(result):
+        return True
+    for raw_tok in result.split():
+        tok = raw_tok.strip("()[]<>,;:'\"")
+        if tok.startswith("http://") and len(tok) > len("http://"):
+            return True
+        if tok.startswith("https://") and len(tok) > len("https://"):
+            return True
+        if tok.startswith(("./", "~/")) and len(tok) > 2:
+            return True
+        if tok.count("/") >= 2 and RESULT_MULTI_SEGMENT_RE.fullmatch(tok):
+            return True
+        if tok.lower().endswith(RESULT_FILE_SUFFIXES) and RESULT_FILENAME_RE.fullmatch(tok):
+            return True
+    return False
 
 
 def _extract_pr_evidence_blocks(pr_body: str) -> tuple[list[str], bool]:
     """Extract column-0 fenced ```pr-evidence blocks in a single O(n) pass.
 
-    Ignores blocks inside HTML comments, outer fences, blockquotes, and indented lines.
+    Follows CommonMark §4.6 line-start HTML block boundaries (Types 1–6) so inline
+    code spans like `<!--` never start an HTML comment block, while ignoring blocks
+    inside real HTML blocks, outer fences, blockquotes, and indented lines.
     """
     blocks: list[str] = []
     fence_char: str | None = None
     fence_len = 0
     in_target = False
-    in_comment = False
+    html_end_re: re.Pattern[str] | None = None
+    html_end_blank = False
     buf: list[str] = []
 
     for line in _split_lf_lines(pr_body):
@@ -284,18 +316,38 @@ def _extract_pr_evidence_blocks(pr_body: str) -> tuple[list[str], bool]:
                 buf.append(line)
             continue
 
-        if not in_comment:
-            fence_m = OPEN_FENCE_RE.match(line)
-            if fence_m:
-                indent, ticks, info = fence_m.group(1), fence_m.group(2), fence_m.group(3)
-                if not (ticks[0] == "`" and "`" in info):
-                    fence_char = ticks[0]
-                    fence_len = len(ticks)
-                    in_target = indent == "" and info.strip() == "pr-evidence"
-                    buf = []
-                    continue
+        if html_end_re is not None:
+            if html_end_re.search(line):
+                html_end_re = None
+            continue
 
-        _, in_comment = _mask_comment_line(line, in_comment)
+        if html_end_blank:
+            if line.strip() == "":
+                html_end_blank = False
+            continue
+
+        fence_m = OPEN_FENCE_RE.match(line)
+        if fence_m:
+            indent, ticks, info = fence_m.group(1), fence_m.group(2), fence_m.group(3)
+            if not (ticks[0] == "`" and "`" in info):
+                fence_char = ticks[0]
+                fence_len = len(ticks)
+                in_target = indent == "" and info.strip() == "pr-evidence"
+                buf = []
+                continue
+
+        matched_html = False
+        for start_re, end_re in HTML_BLOCK_PAIRS:
+            if start_re.match(line):
+                if not end_re.search(line):
+                    html_end_re = end_re
+                matched_html = True
+                break
+        if matched_html:
+            continue
+
+        if HTML_TYPE6_START_RE.match(line):
+            html_end_blank = True
 
     return blocks, fence_char is not None and in_target
 
@@ -365,7 +417,7 @@ def _check_proof_commands(data: dict[str, Any], errors: list[str]) -> None:
             continue
         _check_non_placeholder_str(entry["command"], f"{label}.command", 3, errors)
         result = _check_non_placeholder_str(entry["result"], f"{label}.result", 4, errors)
-        if result is not None and not CONCRETE_RESULT_RE.search(result):
+        if result is not None and not _has_concrete_result_token(result):
             errors.append(
                 f"{label}.result lacks a concrete proof token "
                 "(test count/status, exit 0, URL, or file/log path)"
@@ -560,10 +612,46 @@ def _check_negative_control(
         )
 
 
-def _strip_diff_prefix(raw_path: str, prefix: str) -> str:
-    path = raw_path.split("\t", 1)[0].strip()
-    if len(path) >= 2 and path[0] == '"' and path[-1] == '"':
-        path = path[1:-1]
+def _unquote_git_path(token: str) -> str:
+    if len(token) < 2 or token[0] != '"' or token[-1] != '"':
+        return token
+    inner = token[1:-1]
+    raw = bytearray()
+    i = 0
+    n = len(inner)
+    while i < n:
+        ch = inner[i]
+        if ch != "\\" or i + 1 >= n:
+            raw.extend(ch.encode("utf-8"))
+            i += 1
+            continue
+        nxt = inner[i + 1]
+        if nxt in GIT_ESCAPE_MAP:
+            raw.extend(GIT_ESCAPE_MAP[nxt].encode("utf-8"))
+            i += 2
+        elif i + 3 < n and all(c in "01234567" for c in inner[i + 1 : i + 4]):
+            raw.append(int(inner[i + 1 : i + 4], 8))
+            i += 4
+        else:
+            raw.extend(nxt.encode("utf-8"))
+            i += 2
+    return raw.decode("utf-8", errors="strict")
+
+
+def _scan_quoted_git_token(text: str, start: int) -> int:
+    i = start + 1
+    n = len(text)
+    while i < n:
+        if text[i] == "\\" and i + 1 < n:
+            i += 2
+            continue
+        if text[i] == '"':
+            return i + 1
+        i += 1
+    return -1
+
+
+def _strip_side_prefix(path: str, prefix: str) -> str:
     if path == "/dev/null":
         return ""
     if path.startswith(prefix):
@@ -571,14 +659,51 @@ def _strip_diff_prefix(raw_path: str, prefix: str) -> str:
     return normalize_posix_path(path)
 
 
-def parse_unified_diff(diff_text: str) -> tuple[list[str], list[tuple[str, int, str]]]:
-    """Parse unified diff into (changed_files, added_lines[(path, new_line_no, content)]).
+def _parse_diff_git_header(rest: str) -> tuple[str, str]:
+    if rest.startswith('"'):
+        end1 = _scan_quoted_git_token(rest, 0)
+        if end1 == -1 or end1 >= len(rest) or rest[end1] != " ":
+            return "", ""
+        t1 = _unquote_git_path(rest[:end1])
+        t2_raw = rest[end1 + 1 :]
+        t2 = _unquote_git_path(t2_raw) if t2_raw.startswith('"') else t2_raw
+        return _strip_side_prefix(t1, "a/"), _strip_side_prefix(t2, "b/")
+    if rest.endswith('"') and rest.startswith("a/") and ' "b/' in rest:
+        idx = rest.rfind(' "b/')
+        t1 = rest[:idx]
+        t2 = _unquote_git_path(rest[idx + 1 :])
+        return _strip_side_prefix(t1, "a/"), _strip_side_prefix(t2, "b/")
+    if (len(rest) - 1) % 2 == 0:
+        mid = (len(rest) - 1) // 2
+        if rest[mid] == " " and rest[:mid].startswith("a/") and rest[mid + 1 :].startswith("b/"):
+            if rest[2:mid] == rest[mid + 3 :]:
+                return _strip_side_prefix(rest[:mid], "a/"), _strip_side_prefix(rest[mid + 1 :], "b/")
+    if rest.startswith("a/") and rest.count(" b/") == 1:
+        t1, t2 = rest.split(" b/", 1)
+        return _strip_side_prefix(t1, "a/"), _strip_side_prefix("b/" + t2, "b/")
+    return "", ""
+
+
+def _strip_diff_prefix(raw_path: str, prefix: str) -> str:
+    path = _unquote_git_path(raw_path.split("\t", 1)[0].strip())
+    return _strip_side_prefix(path, prefix)
+
+
+def _is_weakening_candidate(path: str, policy: Policy) -> bool:
+    return not _is_doc_file(path) and any(matches_any(path, rule.paths) for rule in policy.weakening_rules)
+
+
+def parse_diff_details(diff_text: str) -> tuple[list[str], list[tuple[str, int, str]], list[str]]:
+    """Parse unified diff into (changed_files, added_lines, binary_files).
 
     Tracks hunk remaining old/new line counts so added content lines starting with header
-    prefixes (e.g. `+++ `, `--- `, `diff --git `) cannot spoof headers or escape hunks.
+    prefixes (e.g. `+++ `, `--- `, `diff --git `) cannot spoof headers or escape hunks,
+    and parses `diff --git` headers so mode-only and binary changes keep their paths.
     """
     changed_files: list[str] = []
     seen_files: set[str] = set()
+    binary_files: list[str] = []
+    seen_binary: set[str] = set()
     added_lines: list[tuple[str, int, str]] = []
     current_file: str | None = None
     old_file: str | None = None
@@ -590,6 +715,11 @@ def parse_unified_diff(diff_text: str) -> tuple[list[str], list[tuple[str, int, 
         if path and path not in seen_files:
             seen_files.add(path)
             changed_files.append(path)
+
+    def _record_binary(path: str | None) -> None:
+        if path and path not in seen_binary:
+            seen_binary.add(path)
+            binary_files.append(path)
 
     for line in _split_lf_lines(diff_text):
         if rem_old > 0 or rem_new > 0:
@@ -609,8 +739,11 @@ def parse_unified_diff(diff_text: str) -> tuple[list[str], list[tuple[str, int, 
 
         hdr = line.rstrip("\r")
         if hdr.startswith("diff --git "):
-            current_file = None
-            old_file = None
+            p1, p2 = _parse_diff_git_header(hdr[len("diff --git ") :])
+            old_file = p1 or None
+            current_file = p2 or None
+            _record_file(p1)
+            _record_file(p2)
         elif hdr.startswith("rename from "):
             old_file = normalize_posix_path(hdr[len("rename from ") :])
             _record_file(old_file)
@@ -628,12 +761,20 @@ def parse_unified_diff(diff_text: str) -> tuple[list[str], list[tuple[str, int, 
                 _record_file(new_path)
             elif old_file:
                 _record_file(old_file)
+        elif (hdr.startswith("Binary files ") and hdr.endswith(" differ")) or hdr == "GIT binary patch":
+            _record_binary(current_file or old_file)
         elif hdr.startswith("@@ "):
             hunk_m = HUNK_RE.match(hdr)
             if hunk_m:
                 rem_old = int(hunk_m.group(2)) if hunk_m.group(2) is not None else 1
                 new_line_no = int(hunk_m.group(3))
                 rem_new = int(hunk_m.group(4)) if hunk_m.group(4) is not None else 1
+    return changed_files, added_lines, binary_files
+
+
+def parse_unified_diff(diff_text: str) -> tuple[list[str], list[tuple[str, int, str]]]:
+    """Parse unified diff into (changed_files, added_lines[(path, new_line_no, content)])."""
+    changed_files, added_lines, _ = parse_diff_details(diff_text)
     return changed_files, added_lines
 
 
@@ -678,7 +819,9 @@ def load_policy(policy_path: Path) -> Policy:
     )
 
 
-def _read_git_diff(repo: Path, base: str, head: str) -> tuple[list[str], list[tuple[str, int, str]]]:
+def _read_git_diff(
+    repo: Path, base: str, head: str, policy: Policy
+) -> tuple[list[str], list[tuple[str, int, str]], list[str]]:
     safe_base = validate_git_ref(base)
     safe_head = validate_git_ref(head)
     rev_range = f"{safe_base}...{safe_head}"
@@ -693,30 +836,63 @@ def _read_git_diff(repo: Path, base: str, head: str) -> tuple[list[str], list[tu
     if name_proc.returncode != 0:
         err_msg = name_proc.stderr.decode("utf-8", errors="replace").strip()
         raise RuntimeError(f"git diff --name-only failed: {err_msg}")
-    diff_proc = subprocess.run(
-        ["git", "diff", "--unified=0", "--no-renames", "--no-ext-diff", rev_range, "--"],
-        cwd=repo,
-        check=False,
-        capture_output=True,
-        text=False,
-        shell=False,
-    )
-    if diff_proc.returncode != 0:
-        err_msg = diff_proc.stderr.decode("utf-8", errors="replace").strip()
-        raise RuntimeError(f"git diff failed: {err_msg}")
     listed_files = [
         normalize_posix_path(f)
         for f in name_proc.stdout.decode("utf-8", errors="strict").split("\0")
         if f.strip()
     ]
-    parsed_files, added_lines = parse_unified_diff(diff_proc.stdout.decode("utf-8", errors="strict"))
+    candidates = [f for f in listed_files if _is_weakening_candidate(f, policy)]
+    if not candidates:
+        return listed_files, [], []
+
     merged: list[str] = []
     seen: set[str] = set()
-    for f in listed_files + parsed_files:
+    for f in listed_files:
         if f and f not in seen:
             seen.add(f)
             merged.append(f)
-    return merged, added_lines
+    added_lines: list[tuple[str, int, str]] = []
+    binary_files: list[str] = []
+    seen_binary: set[str] = set()
+
+    for i in range(0, len(candidates), GIT_DIFF_CHUNK_SIZE):
+        chunk = candidates[i : i + GIT_DIFF_CHUNK_SIZE]
+        diff_proc = subprocess.run(
+            [
+                "git",
+                "--literal-pathspecs",
+                "diff",
+                "--unified=0",
+                "--no-renames",
+                "--no-ext-diff",
+                "--no-textconv",
+                "--text",
+                rev_range,
+                "--",
+                *chunk,
+            ],
+            cwd=repo,
+            check=False,
+            capture_output=True,
+            text=False,
+            shell=False,
+        )
+        if diff_proc.returncode != 0:
+            err_msg = diff_proc.stderr.decode("utf-8", errors="replace").strip()
+            raise RuntimeError(f"git diff failed: {err_msg}")
+        parsed_files, chunk_added, chunk_binary = parse_diff_details(
+            diff_proc.stdout.decode("utf-8", errors="strict")
+        )
+        for f in parsed_files:
+            if f and f not in seen:
+                seen.add(f)
+                merged.append(f)
+        added_lines.extend(chunk_added)
+        for bf in chunk_binary:
+            if bf and bf not in seen_binary:
+                seen_binary.add(bf)
+                binary_files.append(bf)
+    return merged, added_lines, binary_files
 
 
 def evaluate_pr(
@@ -724,6 +900,8 @@ def evaluate_pr(
     changed_files: list[str],
     added_lines: list[tuple[str, int, str]],
     policy: Policy,
+    *,
+    binary_files: list[str] | None = None,
 ) -> dict[str, Any]:
     errors: list[str] = []
     pr_body = pr_body.replace("\r\n", "\n").replace("\r", "\n")
@@ -735,6 +913,13 @@ def evaluate_pr(
     verification_files = [f for f in norm_files if matches_any(f, policy.verification_paths)]
     high_risk_files = [f for f in norm_files if matches_any(f, policy.high_risk_paths)]
     risk_tier = "high-risk-human-gate" if high_risk_files else "standard"
+
+    for bf in binary_files or []:
+        if _is_weakening_candidate(bf, policy):
+            errors.append(
+                f"uninspected binary diff on weakening-covered file: {bf} "
+                "(re-generate diff with text hunks or use --base/--head)"
+            )
 
     blocks, unclosed = _extract_pr_evidence_blocks(pr_body)
     data: dict[str, Any] | None = None
@@ -810,9 +995,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.diff_file is not None and (args.base or args.head):
         print("check-pr-evidence error: pass either --diff-file or --base/--head, not both", file=sys.stderr)
         return 2
+    binary_files: list[str] = []
     if args.diff_file is not None:
         try:
-            changed_files, added_lines = parse_unified_diff(
+            changed_files, added_lines, binary_files = parse_diff_details(
                 args.diff_file.read_bytes().decode("utf-8", errors="strict")
             )
         except (OSError, ValueError) as exc:
@@ -820,7 +1006,7 @@ def main(argv: list[str] | None = None) -> int:
             return 2
     elif args.base and args.head:
         try:
-            changed_files, added_lines = _read_git_diff(args.repo, args.base, args.head)
+            changed_files, added_lines, binary_files = _read_git_diff(args.repo, args.base, args.head, policy)
         except (ValueError, RuntimeError, OSError) as exc:
             print(f"check-pr-evidence error: {exc}", file=sys.stderr)
             return 2
@@ -828,7 +1014,7 @@ def main(argv: list[str] | None = None) -> int:
         print("check-pr-evidence error: provide --diff-file or both --base and --head", file=sys.stderr)
         return 2
 
-    result = evaluate_pr(pr_body, changed_files, added_lines, policy)
+    result = evaluate_pr(pr_body, changed_files, added_lines, policy, binary_files=binary_files)
     if args.as_json:
         print(json.dumps(result, indent=2))
     else:

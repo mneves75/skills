@@ -12,9 +12,9 @@
 Do not indent the fence or place it inside HTML comments, outer fences, or blockquotes.
 Required keys: schema, proof_commands, risk_gate, weakening_exceptions.
 Conditional keys (omit or set to null when not triggered; always validated when non-null):
-- ui_evidence: required when UI paths change; status verified | no-visual-change | not-applicable.
-- motion_evidence: required when motion paths change; verified requires kind video | recording | frames | playback.
-- negative_control: required when verification/test/CI/hook paths or weakening patterns change; failed_as_expected must be true.
+- ui_evidence: required when UI paths change (status verified | no-visual-change); use not-applicable or null only when no UI paths change.
+- motion_evidence: required when motion paths change (status verified with kind video | recording | frames | playback, or no-motion-change with kind "none"); use not-applicable with kind "none" or null only when no motion paths change.
+- negative_control: required when verification/test/CI/hook paths or weakening patterns change (keys: command, failed_as_expected: true, observed_failure).
 For persistent-state changes, note upgrade/rehydration status in prose below. -->
 
 ```pr-evidence
@@ -23,7 +23,7 @@ For persistent-state changes, note upgrade/rehydration status in prose below. --
   "proof_commands": [
     {
       "command": "python3 tools/scripts/check-pr-evidence.test.py",
-      "result": "Ran 15 tests, OK"
+      "result": "Ran 11 tests, OK"
     }
   ],
   "ui_evidence": null,
