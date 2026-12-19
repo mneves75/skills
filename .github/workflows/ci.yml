@@ -9,6 +9,8 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, edited, ready_for_review]
+  merge_group:
   workflow_dispatch:
 
 permissions:
@@ -149,8 +151,13 @@ jobs:
           python3 tools/scripts/baseline-delta-eval.test.py
           python3 tools/scripts/install-skills.test.py
 
+      - name: PR evidence and JIT skill-route hook tests
+        run: |
+          python3 tools/scripts/check-pr-evidence.test.py
+          python3 tools/scripts/skill-route-hook.test.py
+
       - name: Python syntax
-        run: python3 -m py_compile tools/scripts/frontmatter.py tools/scripts/routing-eval.py tools/scripts/routing-eval.test.py tools/scripts/check-catalog-hygiene.py tools/scripts/check-catalog-hygiene.test.py tools/scripts/catalog-eval.py tools/scripts/catalog-eval.test.py tools/scripts/baseline-delta-eval.py tools/scripts/baseline-delta-eval.test.py tools/scripts/install-skills.py tools/scripts/install-skills.test.py skills/mneves-teach-back-srs/scripts/srs_db.py tools/scripts/check-html-active.py tools/scripts/changelog-rows.py skills/mneves-ship-deploy/scripts/release-contract-check.py skills/mneves-ship-deploy/scripts/run-tests.py skills/mneves-ship-deploy/tests/test_release_contract_check.py tools/scripts/check-readiness-catalog.py tools/scripts/sync-pstack.py skills/autoreview/scripts/test-review-harness.py skills/babysit-pr/scripts/pr-wait skills/babysit-pr/tests/test_pr_wait.py skills/council/scripts/agy_member.py skills/mneves-motion-film/scripts/*.py skills/mneves-motion-film/tests/test_pipeline.py
+        run: python3 -m py_compile tools/scripts/frontmatter.py tools/scripts/routing-eval.py tools/scripts/routing-eval.test.py tools/scripts/check-catalog-hygiene.py tools/scripts/check-catalog-hygiene.test.py tools/scripts/check-pr-evidence.py tools/scripts/check-pr-evidence.test.py tools/scripts/skill-route-hook.py tools/scripts/skill-route-hook.test.py tools/scripts/catalog-eval.py tools/scripts/catalog-eval.test.py tools/scripts/baseline-delta-eval.py tools/scripts/baseline-delta-eval.test.py tools/scripts/install-skills.py tools/scripts/install-skills.test.py skills/mneves-teach-back-srs/scripts/srs_db.py tools/scripts/check-html-active.py tools/scripts/changelog-rows.py skills/mneves-ship-deploy/scripts/release-contract-check.py skills/mneves-ship-deploy/scripts/run-tests.py skills/mneves-ship-deploy/tests/test_release_contract_check.py tools/scripts/check-readiness-catalog.py tools/scripts/sync-pstack.py skills/autoreview/scripts/test-review-harness.py skills/babysit-pr/scripts/pr-wait skills/babysit-pr/tests/test_pr_wait.py skills/council/scripts/agy_member.py skills/mneves-motion-film/scripts/*.py skills/mneves-motion-film/tests/test_pipeline.py
 
       - name: Security audit validator suites and syntax
         run: |
@@ -192,6 +199,27 @@ jobs:
           bun install --frozen-lockfile
           bun run typecheck
           bun test --timeout 15000 watch-pr
+
+  pr-evidence:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify PR evidence, risk tier, and verification integrity
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          python3 tools/scripts/check-pr-evidence.py \
+            --policy .github/pr-risk-policy.json \
+            --base "$PR_BASE_SHA" \
+            --head "$PR_HEAD_SHA" \
+            --pr-body-env PR_BODY
 
   motion-film:
     runs-on: ubuntu-24.04

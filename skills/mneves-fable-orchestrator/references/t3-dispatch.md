@@ -50,6 +50,16 @@ fault, it returns the failing selector and screenshot location. The parent check
 then sends the corrected constraint. A required reviewer inspects the resulting diff
 and both viewport captures in a fresh context. The parent verifies the fix once.
 
+## Parallel runtime isolation and merge ordering
+
+- Git worktrees isolate files only, never booted simulators/emulators, Metro or dev server
+  ports, DerivedData or shared build caches, or local DB/app containers. Assign each concurrent
+  lane its own simulator UDID, port, and data directory (or serialize runtime verification),
+  and tear down only the PIDs and handles that lane started.
+- Parallel tickets need an explicit dependency order (shared schemas and contracts before
+  consumers) and a GitHub Merge Queue (or re-verification on the updated merged tree) before
+  concurrent merges so two green PRs do not break the default branch semantically.
+
 ## Measurement
 
 Compare matched tasks with and without the child. Include the parent, retries, failed

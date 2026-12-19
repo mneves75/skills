@@ -5,6 +5,50 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.7.0] - 2026-12-19
+
+### Added
+- **Repository governance and templates** (`.github/CODEOWNERS`, `.github/ISSUE_TEMPLATE/decision-locked-ticket.md`,
+  `.github/pull_request_template.md`, `.github/pr-risk-policy.json`): owner review on control-plane
+  paths, decision-locked ticket template (one issue per PR), evidence-oriented PR template, and a
+  declarative risk policy (`high_risk_paths`, `verification_paths`, `ui_paths`, `motion_paths`,
+  `weakening_patterns`).
+- **PR evidence and verification-integrity guard** (`tools/scripts/check-pr-evidence.py`,
+  `tools/scripts/check-pr-evidence.test.py`, CI job `pr-evidence` in `.github/workflows/ci.yml`):
+  standalone Python 3.11+ stdlib check validating a single blank-line-isolated column-0 ```` ```pr-evidence ```` JSON
+  block (`schema: "pr-evidence-1"`) with strict duplicate-key and exact-key checks (`proof_commands`,
+  `risk_gate`, exact lowercase ASCII `weakening_exceptions`, conditional `ui_evidence`,
+  `motion_evidence`, and `negative_control` with `failed_as_expected: true`), added-line weakening
+  pattern checks, and server-side `high-risk-human-gate` classification with untrusted PR inputs
+  passed via `env:`.
+- **Just-in-time path-triggered skill hook** (`tools/scripts/skill-route-hook.py`,
+  `tools/scripts/skill-route-hook.test.py`, `.claude/skill-triggers.json`): portable Claude Code
+  `PreToolUse` hook emitting `additionalContext` on matching edits and `permissionDecision: "ask"`
+  on sensitive control-plane files, wired into `.claude/settings.json` alongside static `ask` rules.
+
+### Changed
+- **Workflow hardening across skills and playbooks**:
+  - `skills/full-stop/SKILL.md`: upfront decision lock, isolated worktree runtime handles,
+    dynamic proof for motion UI, ban on weakening/skipping checks or blind sleeps, 2-attempt repair
+    cap, and explicit server-side merge-gate boundary.
+  - `skills/babysit-pr/SKILL.md`: verification-integrity guard and merge-queue / merged-tree
+    re-verification note for parallel PR streams.
+  - `skills/mneves-verify/SKILL.md`: note that CI artifact presence proves format only, require
+    video/multi-frame proof and physical-device checks for motion/mobile UI, and treat clean-state
+    data checks as `NOT TESTED` for upgrade/rehydration compatibility.
+  - `skills/mneves-fable-orchestrator/references/t3-dispatch.md`: parallel runtime isolation and
+    merge ordering guidance (dedicated simulator UDID, port, data dir, dependency order, Merge Queue).
+  - `skills/mneves-mode/references/playbook-{build,pr,refactor,release}.md`: decision locking,
+    server-side merge gates, periodic coherence passes + recurrence-gated mistake promotion
+    (`>= 2` occurrences via `correct`), and physical-device/human coherence checks before mobile/UI releases.
+  - `skills/mneves-agent-readiness/SKILL.md`: include `CODEOWNERS`, PR evidence/integrity gates,
+    JIT skill hooks, and recurrence-gated mistake promotion under `ITERATION`.
+- **Docs** (`CONTRIBUTING.md`, `docs/skill-routing.md`, `AGENTS.md`): document server-side branch
+  protection, required reviews, required checks (`check`, `pr-evidence`), Merge Queue, and the JIT
+  path-triggered hook contract.
+- Orchestrator Defaults (`skills/mneves-fable-orchestrator/SKILL.md`) re-verified against live vendor
+  model lists on `2026-12-19` with no model id change.
+
 ## [2.6.0] - 2026-12-16
 
 ### Added

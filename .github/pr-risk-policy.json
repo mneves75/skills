@@ -1,0 +1,139 @@
+{
+  "schema": "pr-risk-policy-1",
+  "high_risk_paths": [
+    ".github/**",
+    ".githooks/**",
+    ".claude/**",
+    "rules/**",
+    "sgconfig.yml",
+    "tools/scripts/check-*.py",
+    "tools/scripts/check-*.sh",
+    "tools/scripts/skill-route-hook.py",
+    "tools/scripts/deploy.sh",
+    "tools/bun.lock",
+    "tools/package.json",
+    "skills/mneves-security/**",
+    "skills/security-audit/**",
+    "skills/mneves-production-readiness/**",
+    "skills/mneves-ship-deploy/**",
+    "skills/mneves-verify/**",
+    "skills/full-stop/**",
+    "skills/babysit-pr/**",
+    "skills/mneves-mode/**",
+    "skills/mneves-fable-orchestrator/**",
+    "**/migrations/**",
+    "**/auth",
+    "**/auth/**",
+    "**/*auth*.ts",
+    "**/*auth*.tsx",
+    "**/*auth*.js",
+    "**/*auth*.py",
+    "**/*storage*",
+    "**/*storage*/**",
+    "**/app.json",
+    "**/app.config.*",
+    "**/Podfile.lock"
+  ],
+  "verification_paths": [
+    ".github/workflows/**",
+    ".github/pr-risk-policy.json",
+    ".githooks/**",
+    ".claude/**",
+    "rules/**",
+    "sgconfig.yml",
+    "tools/scripts/check-*",
+    "tools/scripts/skill-route-hook.py",
+    "skills/mneves-verify/**",
+    "**/tests/**",
+    "**/*.test.*",
+    "**/*.test",
+    "**/*_test.py",
+    "**/test_*.py"
+  ],
+  "ui_paths": [
+    "site/**",
+    "**/*.tsx",
+    "**/*.jsx",
+    "**/*.css",
+    "**/*.scss",
+    "**/*.swift",
+    "**/*.kt"
+  ],
+  "motion_paths": [
+    "skills/mneves-motion-film/**",
+    "**/*animat*",
+    "**/*animat*/**",
+    "**/*motion*",
+    "**/*motion*/**",
+    "**/*transition*",
+    "**/*transition*/**"
+  ],
+  "weakening_patterns": [
+    {
+      "id": "js-test-skip",
+      "regex": "\\b(?:test|it|describe)\\.(?:skip|only)\\s*\\(|\\b(?:xit|xdescribe|fit|fdescribe)\\s*\\(",
+      "paths": [
+        "**/*.ts",
+        "**/*.tsx",
+        "**/*.js",
+        "**/*.jsx",
+        "**/*.mjs",
+        "**/*.cjs"
+      ]
+    },
+    {
+      "id": "py-test-skip",
+      "regex": "@(?:pytest\\.mark\\.skip(?:if)?|unittest\\.skip(?:If|Unless)?)\\b|\\b(?:pytest\\.skip|skipTest)\\s*\\(",
+      "paths": [
+        "**/*.py"
+      ]
+    },
+    {
+      "id": "shell-swallow-failure",
+      "regex": "\\|\\|\\s*(?:true\\b|:(?=$|[\\s;)])|exit\\s+0\\b)|\\bset\\s+\\+e\\b",
+      "paths": [
+        "**/*.sh",
+        "**/*.bash",
+        ".githooks/**",
+        ".github/workflows/**"
+      ]
+    },
+    {
+      "id": "gha-continue-on-error",
+      "regex": "continue-on-error\\s*:\\s*true\\b",
+      "paths": [
+        ".github/workflows/**"
+      ]
+    },
+    {
+      "id": "git-no-verify",
+      "regex": "--no-verify\\b",
+      "paths": [
+        "**/*.sh",
+        "**/*.py",
+        "**/*.ts",
+        "**/*.js",
+        ".github/workflows/**",
+        ".githooks/**"
+      ]
+    },
+    {
+      "id": "ts-as-any",
+      "regex": "\\bas\\s+any\\b",
+      "paths": [
+        "**/*.ts",
+        "**/*.tsx"
+      ]
+    },
+    {
+      "id": "blind-sleep-in-tests",
+      "regex": "\\b(?:time\\.sleep|sleep|setTimeout)\\s*\\(",
+      "paths": [
+        "**/tests/**",
+        "**/*.test.*",
+        "**/*_test.py",
+        "**/test_*.py"
+      ]
+    }
+  ]
+}

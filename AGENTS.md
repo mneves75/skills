@@ -53,7 +53,8 @@ Users install with `npx skills@latest add mneves75/skills` or a plain `git clone
 ├── site/                     # GitHub Pages: index.html (landing), howto.html, sample readiness report
 ├── rules/ + sgconfig.yml     # ast-grep guard: reject `as any` (TS + TSX)
 ├── .githooks/pre-commit      # Blocking pre-commit hook (ast-grep scan) + its test
-├── .github/workflows/ci.yml  # CI: skill checks, syntax, ast-grep, hook/site/tools gates, autoreview tests
+├── .claude/                  # Repo-local permissions, PreToolUse skill-route hook config (skill-triggers.json)
+├── .github/                  # CODEOWNERS, PR/issue templates, pr-risk-policy.json, workflows (ci.yml incl. pr-evidence, static.yml)
 ├── CHANGELOG.md · VERSION    # Keep a Changelog; VERSION is the single source of the version
 ├── SECURITY.md · NOTICE      # Vulnerability reporting; attributions
 └── MEMORY.md · memory/ · FOR_YOU_KNOW.md   # Project memory and the plain-language "why"
@@ -81,6 +82,10 @@ python3 tools/scripts/routing-eval.test.py    # routing-eval checks, grader and 
 python3 tools/scripts/t3-usage.test.py         # T3 per-project token coverage, synthetic SQLite only
 python3 tools/scripts/check-catalog-hygiene.py   # root-skill doc/routing coverage, link integrity, ref depth, char/line budgets
 python3 tools/scripts/check-catalog-hygiene.test.py  # planted-violation controls for the catalog hygiene guard
+python3 tools/scripts/check-pr-evidence.py --policy .github/pr-risk-policy.json --base main --head HEAD --pr-body-file <file>  # PR evidence, risk tier & weakening guard
+python3 tools/scripts/check-pr-evidence.test.py  # unit + temp-repo git E2E tests for PR evidence guard
+python3 tools/scripts/skill-route-hook.py --config .claude/skill-triggers.json  # PreToolUse JIT skill/rule hook (reads JSON on stdin)
+python3 tools/scripts/skill-route-hook.test.py   # unit + CLI tests for JIT skill-route hook
 python3 tools/scripts/catalog-eval.py check   # 25-case routing confusion-matrix cases valid against skills/ (no model call)
 python3 tools/scripts/catalog-eval.py check --include-pstack --cases tools/catalog-eval/cases-hard.json  # 13-case 66-skill hard routing check
 python3 tools/scripts/catalog-eval.py check --include-pstack --cases tools/catalog-eval/cases-router.json  # 68 frozen mneves-mode router cases valid (no model call)

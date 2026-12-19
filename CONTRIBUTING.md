@@ -41,6 +41,41 @@ An adapted skill keeps its upstream license. A skill that ships an executable al
 3. Test with at least one AI tool (Claude Code, Cursor, etc.)
 4. Submit a pull request with clear description
 
+### Pull Request Governance (Branch Protection, CODEOWNERS & Merge Queue)
+
+Repository-tracked governance files keep decision locking, evidence checks, and risk
+boundaries explicit:
+
+- **`.github/CODEOWNERS`** assigns owner review to control-plane paths (`.github/`,
+  `.githooks/`, `.claude/`, `rules/`, `sgconfig.yml`, guard/deploy scripts, lockfiles, and
+  security/release/verification/routing skills).
+- **`.github/ISSUE_TEMPLATE/decision-locked-ticket.md`** locks upfront copy, component,
+  technical, and risk-tier decisions before unattended execution (one issue per PR).
+- **`.github/pull_request_template.md`** captures Problem & Solution, Locked Decisions, Proof &
+  Verification (with the `pr-evidence` JSON block), and Attribution.
+- **`.github/pr-risk-policy.json`** + **`tools/scripts/check-pr-evidence.py`** (CI job
+  `pr-evidence`) validate a single blank-line-isolated column-0 ```` ```pr-evidence ```` JSON block
+  (`schema: "pr-evidence-1"`) with strict duplicate-key and exact-key checks: required
+  `proof_commands`, `risk_gate` (`human-review-required` when high-risk paths change), and
+  exact lowercase ASCII `weakening_exceptions` (must match detected weakening findings), plus
+  conditional `ui_evidence`, `motion_evidence` (static screenshots cannot satisfy motion), and
+  `negative_control` (`failed_as_expected: true` with an observed failure), alongside server-side
+  `high-risk-human-gate` classification. `CODEOWNERS` and human review verify semantic honesty.
+
+Recommended server-side GitHub settings on `main` (local hooks never replace these):
+
+1. Enable **branch protection** on `main` with **Require a pull request before merging** and
+   **Require review from Code Owners**.
+2. Set **required status checks** to `check` (on `pull_request` and `merge_group`) and
+   `pr-evidence` (on `pull_request`, including `edited` PR bodies) with **Require branches to
+   be up to date before merging**. Note: `pr-evidence` is skipped on `merge_group` because queue
+   events carry no PR body (GitHub treats skipped jobs as passing), so PR-time `pr-evidence` and
+   `CODEOWNERS` protect `tools/scripts/check-pr-evidence.py`, `tools/scripts/skill-route-hook.py`,
+   and `.github/pr-risk-policy.json` from self-edits; the initial commit adding `CODEOWNERS`
+   requires merging once before GitHub enforces base-branch ownership rules.
+3. Enable a **GitHub Merge Queue** before allowing parallel agent PR streams so concurrent
+   green PRs are tested against the combined tree (`merge_group` trigger in `.github/workflows/ci.yml`).
+
 ### Changing the Website
 
 Keep product facts aligned with the skill source, README and HOWTO. `PRODUCT.md`
