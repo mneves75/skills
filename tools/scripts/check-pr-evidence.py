@@ -13,10 +13,14 @@ Checks:
      section:
        - Risk-Gate: human-review-required | standard
        - Negative-Control: <concrete non-refusal command/proof >= 20 chars>
-       - Weakening-Exceptions: <none | comma-separated exact finding IDs>
+       - Weakening-Exceptions: <none | comma-separated exact ASCII finding IDs>
+     Conditional requirements: Risk-Gate is required when high-risk paths change;
+     Negative-Control when verification/test/CI/hook paths or weakening patterns change;
+     Weakening-Exceptions when added non-doc lines trigger weakening rules.
      Rejects duplicate headings/fields, fields inside comments/fences/blockquotes/
-     unchecked checkboxes, link/HTML smuggling, and contradicting low/standard risk
-     declarations anywhere in the PR body when high-risk files change.
+     unchecked checkboxes/indented lines, link/HTML smuggling, backtick-pair smuggling,
+     and contradicting low/standard risk declarations anywhere in the PR body when
+     high-risk files change.
   4. Server-side high-risk surface classification (`high-risk-human-gate` vs `standard`).
 
 Exit codes:
@@ -42,7 +46,7 @@ SAFE_REF_RE = re.compile(r"^[A-Za-z0-9._/@^{}~:-]+$")
 FENCE_RE = re.compile(r"^\s*(`{3,}|~{3,})")
 UNCHECKED_BOX_RE = re.compile(r"^\s*[-*+]\s+\[\s\]\s.*$", re.MULTILINE)
 CHECKED_BOX_PREFIX_RE = re.compile(r"^\s*[-*+]\s+\[[xX]\]\s*", re.MULTILINE)
-HEADING_RE = re.compile(r"^(#{1,6})[ \t]+([^\r\n]+?)[ \t]*$", re.MULTILINE)
+HEADING_RE = re.compile(r"^ {0,3}(#{1,6})(?:[ \t]+([^\r\n]*?))?[ \t]*$", re.MULTILINE)
 PROOF_HEADING_NAMES = frozenset({"proof", "verification", "testing", "evidence"})
 INTEGRITY_HEADING_NAMES = frozenset(
     {
@@ -52,16 +56,22 @@ INTEGRITY_HEADING_NAMES = frozenset(
     }
 )
 STRUCTURED_FIELD_RE = re.compile(
-    r"^[ \t]*(?:[-*+][ \t]+(?:\[[xX]\][ \t]+)?)?"
+    r"^(?:[-*+][ \t]+(?:\[[xX]\][ \t]+)?)?"
     r"(?:\*\*(Risk-Gate|Negative-Control|Weakening-Exceptions)(?:\*\*[ \t]*:|[ \t]*:\*\*)"
     r"|(Risk-Gate|Negative-Control|Weakening-Exceptions)[ \t]*:)"
     r"[ \t]*(.*)$",
     re.IGNORECASE,
 )
+ANY_RISK_GATE_LINE_RE = re.compile(
+    r"^[ \t]*(?:[-*+][ \t]+(?:\[[xX]\][ \t]+)?)?Risk-Gate[ \t]*:[ \t]*(.*)$",
+    re.IGNORECASE,
+)
+UNCHECKED_START_RE = re.compile(r"^ {0,3}[-*+][ \t]+\[[ \t]\](?:[ \t]|$)")
+BLOCKQUOTE_START_RE = re.compile(r"^ {0,3}>")
 ALLOWED_RISK_GATES = frozenset({"standard", "human-review-required"})
 FINDING_ID_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 CHECKED_LOW_RISK_RE = re.compile(
-    r"^[ \t]*[-*+][ \t]+\[[xX]\][ \t]+`?(?:standard|low)`?(?:$|[\s(,:;—–-])",
+    r"^[ \t]*[-*+][ \t]+\[[xX]\][ \t]+(?:`|[*_]{2})?(?:standard|low)(?:`|[*_]{2})?(?:[ \t]*risk)?(?:[ \t]*$|[ \t]*[\(:;—–-])",
     re.IGNORECASE,
 )
 PLACEHOLDER_PHRASES = frozenset(
@@ -89,8 +99,7 @@ PLACEHOLDER_PHRASES = frozenset(
     }
 )
 CONCRETE_PROOF_RE = re.compile(
-    r"`[^`\n]*[^\s`][^`\n]*`"
-    r"|https?://\S+"
+    r"https?://\S+"
     r"|!\[[^\]]*\]\([^)]+\)"
     r"|\b\d+\s+(?:pass(?:ed|ing)?|fail(?:ed|ing)?|tests?|checks?|assertions?|errors?|warnings?|ok)\b"
     r"|\b0\s+fail(?:s|ed|ures?)?\b"
@@ -101,8 +110,7 @@ CONCRETE_PROOF_RE = re.compile(
     r"|[A-Za-z0-9._/-]+\.(?:log|png|jpe?g|webp|gif|mp4|webm|mov|json|txt|py|ts|tsx|js|sh)\b"
 )
 NEGATIVE_CONTROL_PROOF_RE = re.compile(
-    r"`[^`\n]*[^\s`][^`\n]*`"
-    r"|https?://\S+"
+    r"https?://\S+"
     r"|!\[[^\]]*\]\([^)]+\)"
     r"|\b\d+\s+(?:pass(?:ed|ing)?|fail(?:ed|ing)?|tests?|checks?|assertions?|errors?|warnings?|ok)\b"
     r"|\b0\s+fail(?:s|ed|ures?)?\b"
@@ -114,27 +122,29 @@ NEGATIVE_CONTROL_PROOF_RE = re.compile(
 )
 _UI_TERMS = r"(?:screenshots?|captures?|browser|viewports?|renders?|rendered|simulators?|maestro|playwright|agent-browser)"
 _MOTION_TERMS = r"(?:videos?|recordings?|frames?|fps|ffmpeg|playback|motion checks?|screen recordings?)"
+_UNAVAILABLE_STATES = (
+    r"(?:none|n/?a|missing|absent|no|false|skipped|omitted|unavailable|unrecorded|pending|deferred|todo|tbd|blocked|failed"
+    r"|not\s+(?:taken|captured|available|recorded|run|performed|included|provided|applicable|needed|verified))"
+)
 _NEGATED_UI_RE = re.compile(
     rf"\b(?:no|not|without|didn't|did not|never|skip(?:ped)?|unable to|missing)\s+(?:[a-z]+\s+){{0,2}}{_UI_TERMS}\b"
-    rf"|\b{_UI_TERMS}(?:\s*[:=]\s*|\s+(?:is|was|were|are)\s+)(?:none|n/?a|missing|absent|no|false|skipped|omitted|not\s+(?:taken|captured|available|run|performed|included|provided|applicable|needed))\b",
+    rf"|\b{_UI_TERMS}(?:\s*[:=]\s*|\s+(?:is|was|were|are)\s+){_UNAVAILABLE_STATES}\b",
     re.IGNORECASE,
 )
 _NEGATED_MOTION_RE = re.compile(
     rf"\b(?:no|not|without|didn't|did not|never|skip(?:ped)?|unable to|missing)\s+(?:[a-z]+\s+){{0,2}}{_MOTION_TERMS}\b"
-    rf"|\b{_MOTION_TERMS}(?:\s*[:=]\s*|\s+(?:is|was|were|are)\s+)(?:none|n/?a|missing|absent|no|false|skipped|omitted|not\s+(?:recorded|captured|taken|available|run|performed|included|provided|applicable|needed))\b",
+    rf"|\b{_MOTION_TERMS}(?:\s*[:=]\s*|\s+(?:is|was|were|are)\s+){_UNAVAILABLE_STATES}\b",
     re.IGNORECASE,
 )
 _REFUSAL_VALUE_RE = re.compile(
     r"^\s*[-–—*•]*\s*(?:none|n/?a|tbd|todo|tba|skipped|omitted|missing|absent|false|no)\b"
     r"|(?<![a-z0-9_])(?<![a-z0-9]-)(?:"
-    r"not\s+(?:run|tested|executed|performed|applicable|needed|added|verified)"
-    r"|didn't\s+(?:run|test|execute|verify)"
-    r"|did\s+not\s+(?:run|test|execute|verify)"
-    r"|never\s+(?:run|ran|tested|executed|verified)"
-    r"|unable\s+to\s+(?:run|test|execute|verify)"
+    r"(?:not|never)\s+(?:yet\s+)?(?:run|ran|tested|executed|performed|applicable|needed|added)"
+    r"|(?:didn't|did\s+not|wasn't|was\s+not|weren't|were\s+not|isn't|is\s+not|aren't|are\s+not|won't|will\s+not)\s+(?:be\s+)?(?:run|ran|tested|executed|performed|added)"
+    r"|unable\s+to\s+(?:run|test|execute|verify|perform)"
+    r"|(?<!do not )(?<!don't )(?<!never )(?<!not )(?:skipped|omitted)\s+(?:running|testing|executing|verifying|checking|the\s+(?:negative[\s-]control|planted[\s-](?:failure|regression|violation)|control)|(?:negative[\s-]control|planted[\s-](?:failure|regression|violation)|control))"
     r"|(?:no|without|missing|absent)\s+(?:negative[\s-]control|planted[\s-](?:failure|regression|violation)|control)"
-    r"|(?<!do not )(?<!don't )(?<!never )(?<!not )(?:skipped|omitted)\s+(?:the\s+)?(?:negative[\s-]control|planted[\s-](?:failure|regression|violation)|control)"
-    r"|(?:negative[\s-]control|planted[\s-](?:failure|regression|violation)|control)(?:\s*[:=]\s*|\s+(?:is|was|were)\s+|\s+)(?:none|n/?a|no|false|missing|absent|skipped|omitted|not\s+(?:run|tested|executed|performed|applicable|needed))"
+    r"|(?:negative[\s-]control|planted[\s-](?:failure|regression|violation)|control)(?:\s*[:=]\s*|\s+(?:is|was|were|are)\s+|\s+)(?:none|n/?a|no|false|missing|absent|skipped|omitted|(?:not|wasn't|weren't|isn't|aren't)\s+(?:run|tested|executed|performed|applicable|needed|verified))"
     r")\b",
     re.IGNORECASE,
 )
@@ -345,7 +355,9 @@ def _extract_heading_sections(
     sections: list[tuple[str, str]] = []
     for idx, match in enumerate(headings):
         level = len(match.group(1))
-        title = re.sub(r"\s+", " ", match.group(2).strip().lower()).rstrip(":")
+        raw_title = (match.group(2) or "").strip()
+        raw_title = re.sub(r"(?:^|[ \t]+)#+[ \t]*$", "", raw_title).strip()
+        title = re.sub(r"\s+", " ", raw_title.lower()).rstrip(":")
         if title in names:
             start = match.end()
             end = len(no_comments)
@@ -357,9 +369,150 @@ def _extract_heading_sections(
     return sections
 
 
+def _split_code_spans(text: str) -> tuple[str, list[str]]:
+    """Split text into (non-code visible text, matched inline code spans) per CommonMark runs.
+
+    Matches an opening run of k backticks only to a closing run of exactly k backticks on
+    the same line, so two whitespace-only code spans can never manufacture a span from
+    intervening prose.
+    """
+    visible_lines: list[str] = []
+    spans: list[str] = []
+    for line in _split_lf_lines(text):
+        out: list[str] = []
+        i = 0
+        n = len(line)
+        while i < n:
+            if line[i] != "`":
+                out.append(line[i])
+                i += 1
+                continue
+            run_end = i
+            while run_end < n and line[run_end] == "`":
+                run_end += 1
+            k = run_end - i
+            j = run_end
+            close_pos = -1
+            while j < n:
+                if line[j] != "`":
+                    j += 1
+                    continue
+                c_end = j
+                while c_end < n and line[c_end] == "`":
+                    c_end += 1
+                if c_end - j == k:
+                    close_pos = j
+                    break
+                j = c_end
+            if close_pos != -1:
+                spans.append(line[run_end:close_pos])
+                out.append(" ")
+                i = close_pos + k
+            else:
+                out.append(line[i:run_end])
+                i = run_end
+        visible_lines.append("".join(out))
+    return "\n".join(visible_lines), spans
+
+
+def _strip_fence_marker_lines(text: str) -> str:
+    """Drop outer fenced code block opener/closer lines while keeping fence content."""
+    out: list[str] = []
+    in_fence: str | None = None
+    for line in _split_lf_lines(text):
+        if in_fence is not None:
+            close_re = rf"^[ \t]*{re.escape(in_fence[0])}{{{len(in_fence)},}}[ \t]*$"
+            if re.match(close_re, line):
+                in_fence = None
+                continue
+            out.append(line)
+            continue
+        fence_m = FENCE_RE.match(line)
+        if fence_m:
+            in_fence = fence_m.group(1)
+            continue
+        out.append(line)
+    return "\n".join(out)
+
+
+def _scan_balanced(text: str, start: int, open_ch: str, close_ch: str) -> int:
+    depth = 1
+    i = start
+    n = len(text)
+    while i < n:
+        ch = text[i]
+        if ch == "\\" and i + 1 < n:
+            i += 2
+            continue
+        if ch == open_ch:
+            depth += 1
+        elif ch == close_ch:
+            depth -= 1
+            if depth == 0:
+                return i
+        i += 1
+    return -1
+
+
+def _strip_markdown_links(text: str, *, keep_images: bool = False) -> str:
+    """Replace [label](dest) with label using balanced delimiters so URLs cannot leak."""
+    out: list[str] = []
+    i = 0
+    n = len(text)
+    while i < n:
+        if text[i] == "`":
+            run_end = i
+            while run_end < n and text[run_end] == "`":
+                run_end += 1
+            k = run_end - i
+            j = run_end
+            close_end = -1
+            while j < n:
+                if text[j] != "`":
+                    j += 1
+                    continue
+                c_end = j
+                while c_end < n and text[c_end] == "`":
+                    c_end += 1
+                if c_end - j == k:
+                    close_end = c_end
+                    break
+                j = c_end
+            if close_end != -1:
+                out.append(text[i:close_end])
+                i = close_end
+                continue
+            out.append(text[i:run_end])
+            i = run_end
+            continue
+        is_image = text[i] == "!" and i + 1 < n and text[i + 1] == "["
+        if is_image or text[i] == "[":
+            bracket_start = i + 1 if is_image else i
+            bracket_end = _scan_balanced(text, bracket_start + 1, "[", "]")
+            if bracket_end != -1 and bracket_end + 1 < n and text[bracket_end + 1] == "(":
+                paren_end = _scan_balanced(text, bracket_end + 2, "(", ")")
+                if paren_end != -1:
+                    if is_image and keep_images:
+                        out.append(text[i : paren_end + 1])
+                    else:
+                        out.append(text[bracket_start + 1 : bracket_end])
+                    i = paren_end + 1
+                    continue
+        out.append(text[i])
+        i += 1
+    return "".join(out)
+
+
+def _has_proof_token(text: str, pattern: re.Pattern[str]) -> bool:
+    visible, code_spans = _split_code_spans(text)
+    if any(span.strip() for span in code_spans):
+        return True
+    return bool(pattern.search(visible))
+
+
 def _normalize_prose(text: str) -> str:
-    """Strip inline Markdown emphasis, links, inline HTML tags, and collapse whitespace."""
-    out = re.sub(r"(?<!!)\[([^\]]+)\]\([^)]*\)", r"\1", text)
+    """Strip inline Markdown emphasis, link destinations, inline HTML tags, and collapse whitespace."""
+    out = _strip_markdown_links(text, keep_images=True)
     out = re.sub(r"</?(?!img\b)[a-z][a-z0-9]*\b[^>]*>", "", out, flags=re.IGNORECASE)
     out = re.sub(r"\\([*_`:\-])", r"\1", out)
     out = re.sub(r"\*\*|__|(?<!`)`(?!`)", "", out)
@@ -375,8 +528,18 @@ def _unwrap_single_backticks(token: str) -> str:
 
 
 def _parse_structured_fields(integrity_no_fences: str, errors: list[str]) -> dict[str, str]:
+    """Parse column-0 structured fields, ignoring blockquotes, unchecked items, and continuations."""
     fields: dict[str, str] = {}
+    in_blocked_context = False
     for line in _split_lf_lines(integrity_no_fences):
+        if line.strip() == "":
+            in_blocked_context = False
+            continue
+        if BLOCKQUOTE_START_RE.match(line) or UNCHECKED_START_RE.match(line):
+            in_blocked_context = True
+            continue
+        if in_blocked_context:
+            continue
         match = STRUCTURED_FIELD_RE.match(line)
         if not match:
             continue
@@ -555,7 +718,9 @@ def _check_proof_section(proof_text: str, errors: list[str]) -> None:
     ok_proof, proof_detail = _is_substantive_text(proof_text, min_chars=20)
     if not ok_proof:
         errors.append(f"invalid Proof section: {proof_detail}")
-    elif not CONCRETE_PROOF_RE.search(proof_text):
+        return
+    unwrapped = _strip_markdown_links(_strip_fence_marker_lines(proof_text), keep_images=True)
+    if not _has_proof_token(unwrapped, CONCRETE_PROOF_RE):
         errors.append(
             "Proof section lacks a concrete proof token "
             "(backticked command, test count/status, URL/image, or file/log path)"
@@ -593,16 +758,19 @@ def _parse_weakening_exceptions(fields: dict[str, str], errors: list[str]) -> se
         errors.append("empty 'Weakening-Exceptions:' field (use 'none' or comma-separated exact finding IDs)")
         return set()
     parts = raw.split(",")
-    if len(parts) == 1 and _unwrap_single_backticks(parts[0]).lower() == "none":
+    if len(parts) == 1 and _unwrap_single_backticks(parts[0]) == "none":
         return set()
     declared: set[str] = set()
     for part in parts:
-        token = _unwrap_single_backticks(part).lower()
+        token = _unwrap_single_backticks(part)
         if not token or token == "none" or not FINDING_ID_RE.fullmatch(token):
             errors.append(
                 f"invalid token {part.strip()!r} in 'Weakening-Exceptions:' "
-                "(use 'none' or comma-separated exact finding IDs)"
+                "(use 'none' or comma-separated exact lowercase ASCII finding IDs)"
             )
+            continue
+        if token in declared:
+            errors.append(f"duplicate finding id {token!r} in 'Weakening-Exceptions:'")
             continue
         declared.add(token)
     return declared
@@ -630,12 +798,18 @@ def _scan_weakening_patterns(
                 )
     unacknowledged: list[dict[str, Any]] = []
     for finding in findings:
-        if finding["id"].lower() not in declared_ids:
+        if finding["id"] not in declared_ids:
             unacknowledged.append(finding)
             errors.append(
                 f"unacknowledged weakening pattern '{finding['id']}' in {finding['file']}:{finding['line']} "
                 "(list its exact finding id in 'Weakening-Exceptions:' and provide 'Negative-Control:')"
             )
+    found_ids = {finding["id"] for finding in findings}
+    for extra_id in sorted(declared_ids - found_ids):
+        errors.append(
+            f"unexpected finding id '{extra_id}' in 'Weakening-Exceptions:' "
+            "(not present in detected weakening findings)"
+        )
     return findings, unacknowledged
 
 
@@ -662,7 +836,12 @@ def _check_negative_control(
         )
         return
     raw_val = fields["negative-control"]
-    visible_raw = re.sub(r"</?[a-z][a-z0-9]*\b[^>]*>", "", re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", raw_val), flags=re.IGNORECASE)
+    visible_raw = re.sub(
+        r"</?[a-z][a-z0-9]*\b[^>]*>",
+        "",
+        _strip_markdown_links(raw_val, keep_images=False),
+        flags=re.IGNORECASE,
+    )
     visible_norm = _normalize_prose(visible_raw)
     if len(visible_norm) < 20:
         errors.append(
@@ -676,7 +855,7 @@ def _check_negative_control(
         errors.append(
             f"invalid 'Negative-Control:' field: refusal or negated control ({visible_norm!r})"
         )
-    elif not NEGATIVE_CONTROL_PROOF_RE.search(visible_raw):
+    elif not _has_proof_token(visible_raw, NEGATIVE_CONTROL_PROOF_RE):
         errors.append(
             "invalid 'Negative-Control:' field: lacks a concrete proof token "
             "(backticked command, exit code, test count/status, URL/image, or file/log path)"
@@ -721,12 +900,13 @@ def _check_high_risk_paths(
         )
     body_no_unchecked = UNCHECKED_BOX_RE.sub("", no_fences)
     for line in _split_lf_lines(body_no_unchecked):
-        match = STRUCTURED_FIELD_RE.match(line)
-        if match and (match.group(1) or match.group(2)).lower() == "risk-gate":
-            val = _unwrap_single_backticks(match.group(3)).lower()
+        norm_line = _normalize_prose(line)
+        match = ANY_RISK_GATE_LINE_RE.match(norm_line)
+        if match:
+            val = match.group(1).strip().lower()
             if val != "human-review-required":
                 errors.append(
-                    f"high-risk files changed; contradicting 'Risk-Gate: {match.group(3).strip()}' "
+                    f"high-risk files changed; contradicting 'Risk-Gate: {match.group(1).strip()}' "
                     "found in PR body: "
                     + ", ".join(high_risk_files[:5])
                 )
@@ -766,7 +946,7 @@ def evaluate_pr(
         )
         integrity_no_fences = ""
     elif integrity_sections:
-        integrity_no_fences = UNCHECKED_BOX_RE.sub("", integrity_sections[0][1]).strip()
+        integrity_no_fences = integrity_sections[0][1].strip("\r\n")
     else:
         integrity_no_fences = ""
 

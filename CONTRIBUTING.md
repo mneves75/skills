@@ -54,9 +54,11 @@ boundaries explicit:
 - **`.github/pull_request_template.md`** captures Problem & Solution, Locked Decisions, Proof,
   Verification Integrity & Risk, and Attribution.
 - **`.github/pr-risk-policy.json`** + **`tools/scripts/check-pr-evidence.py`** (CI job
-  `pr-evidence`) enforce substantive proof tokens, visual/motion evidence rules, structured
-  fields inside `## Verification Integrity & Risk` (`Risk-Gate:`, `Negative-Control:`,
-  `Weakening-Exceptions:`), added-line weakening-pattern checks, and server-side
+  `pr-evidence`) enforce substantive proof tokens, visual/motion evidence rules, conditional
+  column-0 structured fields inside `## Verification Integrity & Risk` (`Risk-Gate:` when
+  high-risk paths change, `Negative-Control:` when verification/test/CI/hook paths or
+  weakening patterns change, and `Weakening-Exceptions:` with exact lowercase ASCII finding
+  IDs when added non-doc lines trigger weakening rules), and server-side
   `high-risk-human-gate` classification.
 
 Recommended server-side GitHub settings on `main` (local hooks never replace these):

@@ -92,6 +92,9 @@ class EvaluatePrTest(unittest.TestCase):
             "## Proof\n\nChecked read/write behavior across the module.\n",
             "## Proof\n\nVerified locally and/or checked things thoroughly.\n",
             "## Proof\n\nChecked `   ` and nothing else concrete.\n",
+            "## Proof\n\nChecked `   ` and `   ` with no details.\n",
+            "## Proof\n\nChecked ```   ``` and ```   ``` with no details.\n",
+            "## Proof\n ## Attribution\nRan `pytest` -> 10 passed.\n",
         ]
         for body in cases:
             with self.subTest(body=body):
@@ -108,6 +111,7 @@ class EvaluatePrTest(unittest.TestCase):
             "## Proof\n\nRan `bun test` (5 passed). Did not take screenshot.\n",
             "## Proof\n\nRan `bun test` (5 passed). Screenshot: none.\n",
             "## Proof\n\nRan `bun test` (5 passed). Screenshot is not available.\n",
+            "## Proof\n\nRan `bun test` (5 passed). Screenshot: unavailable.\n",
         ):
             with self.subTest(bad_visual=bad_visual):
                 res_neg = MOD.evaluate_pr(bad_visual, ["src/Button.tsx"], [], self.policy)
@@ -130,6 +134,7 @@ class EvaluatePrTest(unittest.TestCase):
             "## Proof\n\nRan `bun test` (1 passed). Did not record video; only static screenshot.\n",
             "## Proof\n\nRan `bun test` (1 passed). Video: not recorded.\n",
             "## Proof\n\nRan `bun test` (1 passed). Video: n/a.\n",
+            "## Proof\n\nRan `bun test` (1 passed). Video: unavailable.\n",
         ):
             with self.subTest(bad_motion=bad_motion):
                 res_neg = MOD.evaluate_pr(bad_motion, ["src/animations/spring.ts"], [], self.policy)
@@ -235,6 +240,10 @@ class EvaluatePrTest(unittest.TestCase):
             "py-test-skip, ",
             "<strong>py-test-skip</strong>",
             "documented py-test-skip in prose",
+            "PY-TEST-SKIP",
+            "py-test-s\u212aip",
+            "py-test-skip, py-test-skip",
+            "py-test-skip, unknown-rule-id",
         )
         for exc_val in bad_exceptions:
             with self.subTest(weakening_exceptions=exc_val):
@@ -264,6 +273,12 @@ class EvaluatePrTest(unittest.TestCase):
         bad_controls = (
             "-No negative control was run.",
             "**not run** (`pytest` exit 1)",
+            "I skipped running `pytest` today.",
+            "`pytest` negative control wasn't run.",
+            "`pytest` negative control not yet run.",
+            "Checked `   ` and `   ` with no details.",
+            "Checked ```   ``` and ```   ``` with no details.",
+            "[Unspecified failure case](https://host/(x)/check.py)",
             "none",
             "N/A",
             "`x` exit 1",
@@ -280,14 +295,19 @@ class EvaluatePrTest(unittest.TestCase):
                 )
                 self.assertFalse(MOD.evaluate_pr(body, ["tools/scripts/check-x.py"], [], self.policy)["ok"], ctrl)
 
-        # Concrete command describing unchecked checkbox / skipped test must PASS.
-        ok_ctrl = (
-            "## Proof\n\nRan `pytest` -> 1 passed.\n\n"
-            "## Verification Integrity & Risk\n\n"
-            "- Risk-Gate: human-review-required\n"
-            "- Negative-Control: `check.py` exits 1 on a planted skipped test when checkbox is not checked\n"
-        )
-        self.assertTrue(MOD.evaluate_pr(ok_ctrl, ["tools/scripts/check-x.py"], [], self.policy)["ok"])
+        # Concrete command describing unchecked checkbox, skipped test, or unverified field must PASS.
+        for ok_ctrl_val in (
+            "`check.py` exits 1 on a planted skipped test when checkbox is not checked",
+            "`pytest` exits 1 if a required field is not verified",
+        ):
+            with self.subTest(ok_ctrl=ok_ctrl_val):
+                ok_ctrl = (
+                    "## Proof\n\nRan `pytest` -> 1 passed.\n\n"
+                    "## Verification Integrity & Risk\n\n"
+                    "- Risk-Gate: human-review-required\n"
+                    f"- Negative-Control: {ok_ctrl_val}\n"
+                )
+                self.assertTrue(MOD.evaluate_pr(ok_ctrl, ["tools/scripts/check-x.py"], [], self.policy)["ok"])
 
     def test_structured_fields_reject_duplicates_and_masked_locations(self) -> None:
         dup_proof = (
@@ -295,6 +315,12 @@ class EvaluatePrTest(unittest.TestCase):
             "## Proof\n\nRan `pytest` -> 2 passed.\n"
         )
         self.assertFalse(MOD.evaluate_pr(dup_proof, ["src/util.py"], [], self.policy)["ok"])
+
+        dup_proof_closing_hash = (
+            "## Proof\n\nRan `pytest` -> 1 passed.\n\n"
+            "## Proof ##\n"
+        )
+        self.assertFalse(MOD.evaluate_pr(dup_proof_closing_hash, ["src/util.py"], [], self.policy)["ok"])
 
         dup_int = (
             "## Proof\n\nRan `pytest` -> 1 passed.\n\n"
@@ -315,7 +341,11 @@ class EvaluatePrTest(unittest.TestCase):
             "<!-- Risk-Gate: human-review-required -->\n",
             "```text\nRisk-Gate: human-review-required\n```\n",
             "> Risk-Gate: human-review-required\n",
+            "> Pending\nRisk-Gate: human-review-required\n",
             "- [ ] Risk-Gate: human-review-required\n",
+            "- [ ] Pending\n  Risk-Gate: human-review-required\n",
+            "  Risk-Gate: human-review-required\n",
+            "    Risk-Gate: human-review-required\n",
         )
         for snippet in masked_bodies:
             with self.subTest(snippet=snippet):
@@ -505,6 +535,13 @@ class EvaluatePrTest(unittest.TestCase):
                         "- Negative-Control: `python3 -m unittest` exits 1 on planted broken input\n"
                     ),
                     (
+                        "## Notes\n\n__Risk-Gate:__ standard\n\n"
+                        "## Proof\n\nRan `python3 -m unittest` -> 5 passed.\n\n"
+                        "## Verification Integrity & Risk\n\n"
+                        "- Risk-Gate: human-review-required\n"
+                        "- Negative-Control: `python3 -m unittest` exits 1 on planted broken input\n"
+                    ),
+                    (
                         "## Locked Decisions\n\n- [x] `standard`\n\n"
                         "## Proof\n\nRan `python3 -m unittest` -> 5 passed.\n\n"
                         "## Verification Integrity & Risk\n\n"
@@ -517,10 +554,11 @@ class EvaluatePrTest(unittest.TestCase):
                     self.assertFalse(res_bad["ok"], res_bad)
                     self.assertEqual(res_bad["risk_tier"], "high-risk-human-gate")
 
-                # Prose mentioning auto-merge: true and bold Risk-Gate key must PASS.
+                # Prose mentioning auto-merge: true, unrelated checked item, and bold Risk-Gate key must PASS.
                 comment_ok = (
                     "<!-- never write: Risk-Gate: standard -->\n"
                     "## Problem & Solution\n\nFixed bug where auto-merge: true could bypass review.\n\n"
+                    "## Notes\n\n- [x] low latency verified\n\n"
                     "## Proof\n\nRan `python3 -m unittest` -> 5 passed.\n\n"
                     "## Verification Integrity & Risk\n\n"
                     "- **Risk-Gate:** human-review-required\n"

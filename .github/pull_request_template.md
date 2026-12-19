@@ -15,10 +15,12 @@ For persistent-state changes, note whether upgrade/rehydration compatibility was
 
 ## Verification Integrity & Risk
 
-<!-- Required whenever tests, checks, CI, hooks, verification harnesses, or high-risk paths change.
-Use single-line structured fields (replace examples; do not wrap active values in HTML comments, fences, blockquotes, or unchecked boxes):
-- Risk-Gate: human-review-required  (use `standard` only when no high-risk paths change)
-- Weakening-Exceptions: none  (or comma-separated exact finding IDs, e.g. `py-test-skip, git-no-verify`)
+<!-- Conditional single-line column-0 fields (do not wrap active values in comments, fences, blockquotes, indentation, or unchecked boxes):
+- Risk-Gate (required when high-risk paths change; use `standard` only outside high-risk paths):
+- Risk-Gate: human-review-required
+- Weakening-Exceptions (required when added non-doc lines trigger weakening rules; exact lowercase ASCII finding IDs or `none`):
+- Weakening-Exceptions: none
+- Negative-Control (required when verification/test/CI/hook paths or weakening patterns change):
 - Negative-Control: `python3 tools/scripts/check-pr-evidence.test.py` exits 1 on planted broken input
 -->
 

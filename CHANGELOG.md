@@ -17,10 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `tools/scripts/check-pr-evidence.test.py`, CI job `pr-evidence` in `.github/workflows/ci.yml`):
   standalone Python 3.11+ stdlib check enforcing a single substantive `## Proof` section (stripping
   HTML comments and unchecked checkboxes), visual proof for UI changes, dynamic proof for
-  motion/animation changes, structured `Risk-Gate:`, `Negative-Control:`, and
-  `Weakening-Exceptions:` fields in `## Verification Integrity & Risk`, added-line weakening
-  pattern checks, and server-side `high-risk-human-gate` classification with untrusted PR inputs
-  passed via `env:`.
+  motion/animation changes, conditional column-0 fields in `## Verification Integrity & Risk`
+  (`Risk-Gate:` on high-risk paths, `Negative-Control:` on verification/test/CI/hook/weakening
+  changes, and exact lowercase ASCII `Weakening-Exceptions:` IDs on added weakening patterns),
+  and server-side `high-risk-human-gate` classification with untrusted PR inputs passed via `env:`.
 - **Just-in-time path-triggered skill hook** (`tools/scripts/skill-route-hook.py`,
   `tools/scripts/skill-route-hook.test.py`, `.claude/skill-triggers.json`): portable Claude Code
   `PreToolUse` hook emitting `additionalContext` on matching edits and `permissionDecision: "ask"`
