@@ -226,10 +226,24 @@ class EvaluatePrTest(unittest.TestCase):
         affirmative_do_not_skip = (
             "## Proof\n\nRan `python3 -m unittest` -> 5 passed.\n\n"
             "## Verification Integrity & Risk\n\n"
-            "High-risk. Do not skip human review. Negative control: broken input fails.\n"
+            "Do not skip human review. Negative control: broken input fails.\n"
         )
         res_affirm = MOD.evaluate_pr(affirmative_do_not_skip, [".github/CODEOWNERS"], [], self.policy)
         self.assertTrue(res_affirm["ok"], res_affirm)
+
+        wrapped_denied = (
+            "## Proof\n\nRan `python3 -m unittest` -> 5 passed.\n\n"
+            "## Verification Integrity & Risk\n\n"
+            "High-risk path. Human review is\nnot required. Negative control: broken input fails.\n"
+        )
+        self.assertFalse(MOD.evaluate_pr(wrapped_denied, [".github/CODEOWNERS"], [], self.policy)["ok"])
+
+        wrapped_neg_control = (
+            "## Proof\n\nRan `python3 -m unittest` -> 5 passed.\n\n"
+            "## Verification Integrity & Risk\n\n"
+            "High-risk path; CODEOWNERS review required. Negative control:\nnot run.\n"
+        )
+        self.assertFalse(MOD.evaluate_pr(wrapped_neg_control, ["tools/scripts/check-x.py"], [], self.policy)["ok"])
 
         neg_control = (
             "## Proof\n\nRan `python3 -m unittest` -> 5 passed.\n\n"
@@ -275,10 +289,23 @@ class EvaluatePrTest(unittest.TestCase):
         self.assertFalse(res_bad["ok"], res_bad)
 
         comment_fence_bleed = (
-            "<!--\n```\n-->\n## Proof\n\n## Attribution\nRan `pytest` -> 10 passed.\n"
+            "## Proof\n<!--\n```\n-->\n\n## Attribution\nRan `pytest` -> 10 passed.\n"
         )
         res_bleed = MOD.evaluate_pr(comment_fence_bleed, ["src/util.py"], [], self.policy)
         self.assertFalse(res_bleed["ok"], res_bleed)
+
+        inline_heading_comment = (
+            "## Proof <!--\nRan `pytest` -> 10 passed, 0 failed.\n-->\n"
+        )
+        res_inline = MOD.evaluate_pr(inline_heading_comment, ["src/util.py"], [], self.policy)
+        self.assertFalse(res_inline["ok"], res_inline)
+
+    def test_f10_crlf_and_mixed_line_endings(self) -> None:
+        crlf_ok = "## Proof\r\n\r\nRan `pytest` -> 10 passed, 0 failed.\r\n"
+        self.assertTrue(MOD.evaluate_pr(crlf_ok, ["src/util.py"], [], self.policy)["ok"])
+
+        mixed_bleed = "## Proof\r\n\n## Attribution\nRan `pytest` -> 10 passed.\n"
+        self.assertFalse(MOD.evaluate_pr(mixed_bleed, ["src/util.py"], [], self.policy)["ok"])
 
     def test_f08_fenced_only_proof_section(self) -> None:
         fenced_ok = "## Proof\n\n```text\n10 passed, 0 failed\n```\n"
@@ -326,6 +353,39 @@ class EvaluatePrTest(unittest.TestCase):
         res = MOD.evaluate_pr(body, files, added, self.policy)
         self.assertFalse(res["ok"], res)
         self.assertTrue(any(f["id"] == "py-test-skip" for f in res["unacknowledged_weakening"]), res)
+
+        # Bare CR inside a raw-bytes diff file must not trigger universal-newline splitting.
+        with tempfile.TemporaryDirectory() as tmp:
+            cr_diff = Path(tmp) / "cr.diff"
+            cr_diff.write_bytes(
+                b"diff --git a/tests/test_cr.py b/tests/test_cr.py\n"
+                b"index 1111111..2222222 100644\n"
+                b"--- a/tests/test_cr.py\n"
+                b"+++ b/tests/test_cr.py\n"
+                b"@@ -1,0 +1,2 @@\n"
+                b"+# \r bare cr\n"
+                b"+pytest.skip('later')\n"
+            )
+            env = os.environ.copy()
+            env["PR_BODY"] = body
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(SCRIPT),
+                    "--policy",
+                    str(POLICY_PATH),
+                    "--diff-file",
+                    str(cr_diff),
+                    "--pr-body-env",
+                    "PR_BODY",
+                ],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 1, proc.stderr + proc.stdout)
+            self.assertIn("py-test-skip", proc.stdout)
 
     def test_f05_ci_triggers_on_pr_body_edit(self) -> None:
         ci = (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")

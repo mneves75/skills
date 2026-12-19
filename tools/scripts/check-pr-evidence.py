@@ -105,7 +105,7 @@ _NEGATED_MOTION_RE = re.compile(
     re.IGNORECASE,
 )
 _NEGATED_RISK_RE = re.compile(
-    r"\b(?:(?:no|not|without|never)[ \t]+(?:[a-z]+[ \t]+){0,2}"
+    r"\b(?:(?:no|not|without|never)[ \t]+(?!(?:skip(?:ped)?|waive[sd]?)\b)(?:[a-z]+[ \t]+){0,2}"
     r"|(?<!do not )(?<!don't )(?<!never )(?<!not )(?:skip(?:ped)?|waive[sd]?)[ \t]+(?:[a-z]+[ \t]+){0,2})"
     r"(?:human[\s-]review|codeowners|owner[\s-]review|high[\s-]risk|human[\s-]gate|manual[\s-]merge)\b",
     re.IGNORECASE,
@@ -250,10 +250,6 @@ def _is_doc_file(path: str) -> bool:
     return Path(path).suffix.lower() in DOC_SUFFIXES
 
 
-def _strip_comments_and_unchecked(text: str) -> str:
-    return UNCHECKED_BOX_RE.sub("", HTML_COMMENT_RE.sub("", text))
-
-
 def _split_lf_keepends(text: str) -> list[str]:
     """Split strictly on LF (never form-feed or Unicode separators), preserving line endings."""
     if not text:
@@ -265,9 +261,16 @@ def _split_lf_keepends(text: str) -> list[str]:
     return lines
 
 
+def _collapse_ws(text: str) -> str:
+    return re.sub(r"\s+", " ", text).strip()
+
+
 def _split_lf_lines(text: str) -> list[str]:
-    """Split strictly on LF and strip one optional trailing CR per line."""
-    return [line[:-1].rstrip("\r") if line.endswith("\n") else line.rstrip("\r") for line in _split_lf_keepends(text)]
+    """Split strictly on LF so bare CR, form-feed, and Unicode separators stay inside hunk lines."""
+    if not text:
+        return []
+    parts = text.split("\n")
+    return parts[:-1] if text.endswith("\n") else parts
 
 
 def _mask_comment_line(stripped: str, in_comment: bool) -> tuple[str, bool]:
@@ -296,16 +299,18 @@ def _mask_comment_line(stripped: str, in_comment: bool) -> tuple[str, bool]:
     return "".join(chars), in_comment
 
 
-def _blank_preserving_offsets(text: str) -> str:
-    """Mask fenced code blocks and HTML comments in document order, preserving exact offsets."""
-    out: list[str] = []
+def _mask_markdown(text: str) -> tuple[str, str]:
+    """Return (no_comments, no_comments_no_fences) with exact offsets in one document-order pass."""
+    no_comments: list[str] = []
+    no_fences: list[str] = []
     in_fence: str | None = None
     in_comment = False
     for line in _split_lf_keepends(text):
         stripped = line.rstrip("\r\n")
         eol = line[len(stripped) :]
         if in_fence is not None:
-            out.append(" " * len(stripped) + eol)
+            no_comments.append(line)
+            no_fences.append(" " * len(stripped) + eol)
             close_re = rf"^[ \t]*{re.escape(in_fence[0])}{{{len(in_fence)},}}[ \t]*$"
             if re.match(close_re, stripped):
                 in_fence = None
@@ -314,17 +319,20 @@ def _blank_preserving_offsets(text: str) -> str:
             fence_m = FENCE_RE.match(stripped)
             if fence_m:
                 in_fence = fence_m.group(1)
-                out.append(" " * len(stripped) + eol)
+                no_comments.append(line)
+                no_fences.append(" " * len(stripped) + eol)
                 continue
         masked_line, in_comment = _mask_comment_line(stripped, in_comment)
-        out.append(masked_line + eol)
-    return "".join(out)
+        masked_full = masked_line + eol
+        no_comments.append(masked_full)
+        no_fences.append(masked_full)
+    return "".join(no_comments), "".join(no_fences)
 
 
 def _clean_text_for_length(text: str) -> str:
     cleaned = CHECKED_BOX_PREFIX_RE.sub("", text)
     cleaned = re.sub(r"^\s*[-*+]\s+", "", cleaned, flags=re.MULTILINE)
-    return re.sub(r"\s+", " ", cleaned).strip()
+    return _collapse_ws(cleaned)
 
 
 def _normalize_phrase(text: str) -> str:
@@ -342,31 +350,30 @@ def _is_substantive_text(text: str, min_chars: int = 20) -> tuple[bool, str]:
     return True, cleaned
 
 
-def _extract_heading_section(body: str, names: frozenset[str]) -> str | None:
-    masked = _blank_preserving_offsets(body)
-    headings = list(HEADING_RE.finditer(masked))
+def _extract_heading_section(no_comments: str, no_fences: str, names: frozenset[str]) -> str | None:
+    headings = list(HEADING_RE.finditer(no_fences))
     for idx, match in enumerate(headings):
         level = len(match.group(1))
         title = re.sub(r"\s+", " ", match.group(2).strip().lower()).rstrip(":")
         if title in names:
             start = match.end()
-            end = len(body)
+            end = len(no_comments)
             for nxt in headings[idx + 1 :]:
                 if len(nxt.group(1)) <= level:
                     end = nxt.start()
                     break
-            return body[start:end]
+            return no_comments[start:end]
     return None
 
 
-def extract_section(body: str, names: frozenset[str], inline_re: re.Pattern[str]) -> str:
-    """Extract a named markdown section (or matching inline label), stripping comments/unchecked boxes."""
-    raw = _extract_heading_section(body, names)
+def extract_section(no_comments: str, no_fences: str, names: frozenset[str], inline_re: re.Pattern[str]) -> str:
+    """Extract a named markdown section (or matching inline label) from pre-masked views."""
+    raw = _extract_heading_section(no_comments, no_fences, names)
     if raw is not None:
-        return _strip_comments_and_unchecked(raw).strip()
-    inline_match = inline_re.search(_blank_preserving_offsets(body))
+        return UNCHECKED_BOX_RE.sub("", raw).strip()
+    inline_match = inline_re.search(no_fences)
     if inline_match:
-        return _strip_comments_and_unchecked(inline_match.group(2)).strip()
+        return UNCHECKED_BOX_RE.sub("", inline_match.group(2)).strip()
     return ""
 
 
@@ -417,28 +424,29 @@ def parse_unified_diff(diff_text: str) -> tuple[list[str], list[tuple[str, int, 
             # Lines like "\ No newline at end of file" leave counters unchanged.
             continue
 
-        if line.startswith("diff --git "):
+        hdr = line.rstrip("\r")
+        if hdr.startswith("diff --git "):
             current_file = None
             old_file = None
-        elif line.startswith("rename from "):
-            old_file = normalize_posix_path(line[len("rename from ") :])
+        elif hdr.startswith("rename from "):
+            old_file = normalize_posix_path(hdr[len("rename from ") :])
             _record_file(old_file)
-        elif line.startswith("rename to "):
-            current_file = normalize_posix_path(line[len("rename to ") :])
+        elif hdr.startswith("rename to "):
+            current_file = normalize_posix_path(hdr[len("rename to ") :])
             _record_file(current_file)
-        elif line.startswith("--- "):
-            old_file = _strip_diff_prefix(line[4:], "a/") or None
+        elif hdr.startswith("--- "):
+            old_file = _strip_diff_prefix(hdr[4:], "a/") or None
             if old_file:
                 _record_file(old_file)
-        elif line.startswith("+++ "):
-            new_path = _strip_diff_prefix(line[4:], "b/")
+        elif hdr.startswith("+++ "):
+            new_path = _strip_diff_prefix(hdr[4:], "b/")
             current_file = new_path or None
             if new_path:
                 _record_file(new_path)
             elif old_file:
                 _record_file(old_file)
-        elif line.startswith("@@ "):
-            hunk_m = HUNK_RE.match(line)
+        elif hdr.startswith("@@ "):
+            hunk_m = HUNK_RE.match(hdr)
             if hunk_m:
                 rem_old = int(hunk_m.group(2)) if hunk_m.group(2) is not None else 1
                 new_line_no = int(hunk_m.group(3))
@@ -496,23 +504,29 @@ def _read_git_diff(repo: Path, base: str, head: str) -> tuple[list[str], list[tu
         cwd=repo,
         check=False,
         capture_output=True,
-        text=True,
+        text=False,
         shell=False,
     )
     if name_proc.returncode != 0:
-        raise RuntimeError(f"git diff --name-only failed: {name_proc.stderr.strip()}")
+        err_msg = name_proc.stderr.decode("utf-8", errors="replace").strip()
+        raise RuntimeError(f"git diff --name-only failed: {err_msg}")
     diff_proc = subprocess.run(
         ["git", "diff", "--unified=0", "--no-renames", "--no-ext-diff", rev_range, "--"],
         cwd=repo,
         check=False,
         capture_output=True,
-        text=True,
+        text=False,
         shell=False,
     )
     if diff_proc.returncode != 0:
-        raise RuntimeError(f"git diff failed: {diff_proc.stderr.strip()}")
-    listed_files = [normalize_posix_path(f) for f in name_proc.stdout.split("\0") if f.strip()]
-    parsed_files, added_lines = parse_unified_diff(diff_proc.stdout)
+        err_msg = diff_proc.stderr.decode("utf-8", errors="replace").strip()
+        raise RuntimeError(f"git diff failed: {err_msg}")
+    listed_files = [
+        normalize_posix_path(f)
+        for f in name_proc.stdout.decode("utf-8", errors="strict").split("\0")
+        if f.strip()
+    ]
+    parsed_files, added_lines = parse_unified_diff(diff_proc.stdout.decode("utf-8", errors="strict"))
     merged: list[str] = []
     seen: set[str] = set()
     for f in listed_files + parsed_files:
@@ -576,7 +590,8 @@ def _check_verification_integrity(
         )
         return verification_files
     ok_int, int_detail = _is_substantive_text(integrity_text, min_chars=20)
-    positive_integrity = _NEGATED_CONTROL_RE.sub("", integrity_text)
+    norm_integrity = _collapse_ws(integrity_text)
+    positive_integrity = _NEGATED_CONTROL_RE.sub("", norm_integrity)
     if not ok_int:
         errors.append(f"invalid Verification Integrity section: {int_detail}")
     elif not VERIFICATION_JUSTIFICATION_RE.search(positive_integrity):
@@ -608,10 +623,11 @@ def _scan_weakening_patterns(
                     }
                 )
     unacknowledged: list[dict[str, Any]] = []
-    positive_integrity = _NEGATED_CONTROL_RE.sub("", integrity_text)
+    norm_integrity = _collapse_ws(integrity_text)
+    positive_integrity = _NEGATED_CONTROL_RE.sub("", norm_integrity)
     has_control = bool(WEAKENING_CONTROL_RE.search(positive_integrity))
     for finding in findings:
-        if not (_has_finding_citation(integrity_text, finding["id"]) and has_control):
+        if not (_has_finding_citation(norm_integrity, finding["id"]) and has_control):
             unacknowledged.append(finding)
             errors.append(
                 f"unacknowledged weakening pattern '{finding['id']}' in {finding['file']}:{finding['line']} "
@@ -622,7 +638,7 @@ def _scan_weakening_patterns(
 
 def _check_high_risk_paths(
     norm_files: list[str],
-    pr_body: str,
+    no_comments_body: str,
     integrity_text: str,
     policy: Policy,
     errors: list[str],
@@ -630,19 +646,20 @@ def _check_high_risk_paths(
     high_risk_files = [f for f in norm_files if matches_any(f, policy.high_risk_paths)]
     if not high_risk_files:
         return "standard", []
-    stripped_body = _strip_comments_and_unchecked(pr_body)
+    stripped_body = _collapse_ws(UNCHECKED_BOX_RE.sub("", no_comments_body))
     if UNSAFE_AUTOMERGE_RE.search(stripped_body):
         errors.append(
             "high-risk files changed; PR must not claim low/standard risk or auto-merge eligibility: "
             + ", ".join(high_risk_files[:5])
         )
-    if _DENIED_RISK_RE.search(integrity_text):
+    norm_integrity = _collapse_ws(integrity_text)
+    if _DENIED_RISK_RE.search(norm_integrity):
         errors.append(
             "high-risk files changed; '## Verification Integrity & Risk' must not deny "
             "human review or high-risk status: "
             + ", ".join(high_risk_files[:5])
         )
-    positive_risk_text = _NEGATED_RISK_RE.sub("", integrity_text)
+    positive_risk_text = _NEGATED_RISK_RE.sub("", norm_integrity)
     if not RISK_ACK_RE.search(positive_risk_text):
         errors.append(
             "high-risk files changed; '## Verification Integrity & Risk' must acknowledge "
@@ -659,8 +676,10 @@ def evaluate_pr(
     policy: Policy,
 ) -> dict[str, Any]:
     errors: list[str] = []
-    proof_text = extract_section(pr_body, PROOF_HEADING_NAMES, INLINE_PROOF_RE)
-    integrity_text = extract_section(pr_body, INTEGRITY_HEADING_NAMES, INLINE_INTEGRITY_RE)
+    pr_body = pr_body.replace("\r\n", "\n").replace("\r", "\n")
+    no_comments, no_fences = _mask_markdown(pr_body)
+    proof_text = extract_section(no_comments, no_fences, PROOF_HEADING_NAMES, INLINE_PROOF_RE)
+    integrity_text = extract_section(no_comments, no_fences, INTEGRITY_HEADING_NAMES, INLINE_INTEGRITY_RE)
     norm_files = [normalize_posix_path(f) for f in changed_files if f.strip()]
     code_files = [f for f in norm_files if not _is_doc_file(f)]
 
@@ -671,7 +690,7 @@ def evaluate_pr(
         added_lines, integrity_text, policy, errors
     )
     risk_tier, high_risk_files = _check_high_risk_paths(
-        norm_files, pr_body, integrity_text, policy, errors
+        norm_files, no_comments, integrity_text, policy, errors
     )
 
     return {
@@ -709,7 +728,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.pr_body_file is not None:
         try:
-            pr_body = args.pr_body_file.read_text(encoding="utf-8")
+            pr_body = args.pr_body_file.read_bytes().decode("utf-8", errors="strict")
         except (OSError, ValueError) as exc:
             print(f"check-pr-evidence error: cannot read PR body file: {exc}", file=sys.stderr)
             return 2
@@ -728,7 +747,9 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     if args.diff_file is not None:
         try:
-            changed_files, added_lines = parse_unified_diff(args.diff_file.read_text(encoding="utf-8"))
+            changed_files, added_lines = parse_unified_diff(
+                args.diff_file.read_bytes().decode("utf-8", errors="strict")
+            )
         except (OSError, ValueError) as exc:
             print(f"check-pr-evidence error: cannot read diff file: {exc}", file=sys.stderr)
             return 2
