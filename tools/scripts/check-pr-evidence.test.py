@@ -1,0 +1,431 @@
+#!/usr/bin/env python3
+"""Unit and E2E tests for tools/scripts/check-pr-evidence.py. Python 3.11+, stdlib only."""
+from __future__ import annotations
+
+import importlib.util
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+SCRIPT = Path(__file__).resolve().parent / "check-pr-evidence.py"
+POLICY_PATH = REPO_ROOT / ".github" / "pr-risk-policy.json"
+
+SPEC = importlib.util.spec_from_file_location("check_pr_evidence", SCRIPT)
+assert SPEC and SPEC.loader
+MOD = importlib.util.module_from_spec(SPEC)
+sys.modules[SPEC.name] = MOD
+SPEC.loader.exec_module(MOD)
+
+
+def make_diff(path: str, added_lines: list[str]) -> str:
+    body = "\n".join(f"+{line}" for line in added_lines)
+    return (
+        f"diff --git a/{path} b/{path}\n"
+        f"index 1111111..2222222 100644\n"
+        f"--- a/{path}\n"
+        f"+++ b/{path}\n"
+        f"@@ -1,0 +1,{len(added_lines)} @@\n"
+        f"{body}\n"
+    )
+
+
+class GlobMatcherTest(unittest.TestCase):
+    def test_glob_edge_cases(self) -> None:
+        self.assertTrue(MOD.match_glob("migrations/001.sql", "**/migrations/**"))
+        self.assertTrue(MOD.match_glob("db/migrations/001.sql", "**/migrations/**"))
+        self.assertTrue(MOD.match_glob("a/b/migrations/sub/001.sql", "**/migrations/**"))
+        self.assertFalse(MOD.match_glob("db/mymigrations/001.sql", "**/migrations/**"))
+
+        self.assertTrue(MOD.match_glob(".github/CODEOWNERS", ".github/**"))
+        self.assertTrue(MOD.match_glob(".github/workflows/ci.yml", ".github/**"))
+        self.assertFalse(MOD.match_glob("other/.github/ci.yml", ".github/**"))
+
+        self.assertTrue(MOD.match_glob("storage.ts", "**/*storage*"))
+        self.assertFalse(MOD.match_glob("src/appStorage.ts", "**/*storage*"))
+        self.assertTrue(MOD.match_glob("src/appStorage.ts", "**/*storage*", ignore_case=True))
+        self.assertFalse(MOD.match_glob("src/storage/index.ts", "**/*storage*"))
+        self.assertTrue(MOD.match_glob("src/storage/index.ts", "**/*storage*/**"))
+
+        self.assertTrue(MOD.match_glob("app.config.ts", "app.config.*"))
+        self.assertTrue(MOD.match_glob("mobile/app.config.ts", "**/app.config.*"))
+        self.assertFalse(MOD.match_glob("sub/app.config.ts", "app.config.*"))
+
+        # Middle ** must match zero or more full segments only.
+        self.assertTrue(MOD.match_glob("a/b", "a/**/b"))
+        self.assertTrue(MOD.match_glob("a/x/b", "a/**/b"))
+        self.assertTrue(MOD.match_glob("a/x/y/b", "a/**/b"))
+        self.assertFalse(MOD.match_glob("ab", "a/**/b"))
+        self.assertFalse(MOD.match_glob("afoo/b", "a/**/b"))
+        self.assertTrue(MOD.match_glob("a/x/b", "a/**/**/b"))
+
+        self.assertTrue(MOD.match_glob("a/b.py", "a/?.py"))
+        self.assertFalse(MOD.match_glob("a/bc.py", "a/?.py"))
+
+
+class EvaluatePrTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.policy = MOD.load_policy(POLICY_PATH)
+
+    def test_valid_standard_pr_passes(self) -> None:
+        body = (
+            "## Problem & Solution\n\nUpdated helper.\n\n"
+            "## Proof\n\nRan `python3 -m unittest` -> 12 passed, 0 failed.\n"
+        )
+        res = MOD.evaluate_pr(body, ["src/util.py"], [("src/util.py", 1, "return 1")], self.policy)
+        self.assertTrue(res["ok"], res)
+        self.assertEqual(res["risk_tier"], "standard")
+
+    def test_missing_or_vacuous_proof_fails(self) -> None:
+        cases = [
+            "## Problem\n\nNo proof section here.\n",
+            "## Proof\n\n<!-- replace with proof commands -->\n",
+            "## Proof\n\n- [ ] Ran tests\n- [ ] Checked output\n",
+            "## Proof\n\nTBD\n",
+            "## Proof\n\ntests pass\n",
+            "## Proof\n\nEverything works smoothly and looks totally fine today.\n",
+            "## Proof\n\nChecked read/write behavior across the module.\n",
+            "## Proof\n\nVerified locally and/or checked things thoroughly.\n",
+        ]
+        for body in cases:
+            with self.subTest(body=body):
+                res = MOD.evaluate_pr(body, ["src/util.py"], [], self.policy)
+                self.assertFalse(res["ok"], res)
+
+    def test_fenced_heading_does_not_shadow_real_proof_section(self) -> None:
+        body = (
+            "## Problem\n\nExample snippet:\n```markdown\n## Proof\nTBD\n```\n\n"
+            "## Proof\n\nRan `python3 -m unittest` -> 4 passed, 0 failed.\n"
+        )
+        res = MOD.evaluate_pr(body, ["src/util.py"], [], self.policy)
+        self.assertTrue(res["ok"], res)
+
+    def test_ui_file_requires_visual_evidence_and_ignores_negations(self) -> None:
+        no_visual = "## Proof\n\nRan `bun test` -> 5 passed, 0 failed.\n"
+        res_fail = MOD.evaluate_pr(no_visual, ["src/Button.tsx"], [], self.policy)
+        self.assertFalse(res_fail["ok"])
+        self.assertTrue(any("UI files changed" in e for e in res_fail["errors"]), res_fail["errors"])
+
+        negated = "## Proof\n\nRan `bun test` (5 passed). Did not take screenshot.\n"
+        res_neg = MOD.evaluate_pr(negated, ["src/Button.tsx"], [], self.policy)
+        self.assertFalse(res_neg["ok"], res_neg)
+
+        with_visual = (
+            "## Proof\n\nRan `bun test` (5 passed) and verified desktop + mobile browser screenshots.\n"
+        )
+        res_ok = MOD.evaluate_pr(with_visual, ["src/Button.tsx"], [], self.policy)
+        self.assertTrue(res_ok["ok"], res_ok)
+
+        doc_only = MOD.evaluate_pr(no_visual, ["site/README.md"], [], self.policy)
+        self.assertTrue(doc_only["ok"], doc_only)
+
+    def test_motion_file_rejects_static_screenshot_and_negated_video(self) -> None:
+        static_only = "## Proof\n\nChecked before/after screenshots with `playwright` (exit 0).\n"
+        res_fail = MOD.evaluate_pr(static_only, ["src/animations/spring.ts"], [], self.policy)
+        self.assertFalse(res_fail["ok"])
+        self.assertTrue(any("motion/animation" in e for e in res_fail["errors"]), res_fail["errors"])
+
+        negated = "## Proof\n\nRan `bun test` (1 passed). Did not record video; only static screenshot.\n"
+        res_neg = MOD.evaluate_pr(negated, ["src/animations/spring.ts"], [], self.policy)
+        self.assertFalse(res_neg["ok"], res_neg)
+
+        with_video = "## Proof\n\nRecorded `demo.mp4` video and inspected frame playback at 60 fps.\n"
+        res_ok = MOD.evaluate_pr(with_video, ["src/animations/spring.ts"], [], self.policy)
+        self.assertTrue(res_ok["ok"], res_ok)
+
+    def test_verification_file_requires_negative_control(self) -> None:
+        for path in ("tools/scripts/check-x.py", ".github/pr-risk-policy.json", "skills/mneves-verify/SKILL.md"):
+            with self.subTest(path=path):
+                no_int = "## Proof\n\nRan `python3 tools/scripts/check-x.test.py` -> 3 passed.\n"
+                res_fail = MOD.evaluate_pr(no_int, [path], [], self.policy)
+                self.assertFalse(res_fail["ok"])
+                self.assertTrue(any("Verification Integrity" in e for e in res_fail["errors"]), res_fail["errors"])
+
+                with_int = (
+                    "## Proof\n\nRan `python3 tools/scripts/check-x.test.py` -> 3 passed.\n\n"
+                    "## Verification Integrity & Risk\n\n"
+                    "High-risk check script; requires human review (CODEOWNERS). "
+                    "Negative control: planted broken fixture still fails exit 1.\n"
+                )
+                res_ok = MOD.evaluate_pr(with_int, [path], [], self.policy)
+                self.assertTrue(res_ok["ok"], res_ok)
+
+    def test_weakening_patterns_require_exact_finding_id_not_basename(self) -> None:
+        samples = [
+            ("src/app.test.ts", "test.skip('flaky', () => {})", "js-test-skip"),
+            ("tests/test_app.py", "@pytest.mark.skip(reason='later')", "py-test-skip"),
+            ("tests/test_app.py", "@unittest.skipIf(True, 'skip')", "py-test-skip"),
+            ("tests/test_app.py", "pytest.skip('skip')", "py-test-skip"),
+            ("tests/test_app.py", "self.skipTest('skip')", "py-test-skip"),
+            (".github/workflows/ci.yml", "continue-on-error: true", "gha-continue-on-error"),
+            ("tools/run.sh", "cmd || true", "shell-swallow-failure"),
+            ("tools/run.sh", "cmd || :", "shell-swallow-failure"),
+            ("tools/run.sh", "set +e", "shell-swallow-failure"),
+            ("tools/run.sh", "git commit --no-verify -m x", "git-no-verify"),
+            ("src/util.ts", "const x = y as any;", "ts-as-any"),
+            ("tests/test_wait.py", "time.sleep(2)", "blind-sleep-in-tests"),
+        ]
+        # Mentioning basename only (e.g. test_app.py, ci.yml) must NOT silently waive weakening patterns.
+        basename_only_body = (
+            "## Proof\n\nRan `pytest` -> 1 passed.\n\n"
+            "## Verification Integrity & Risk\n\n"
+            "Edited ci.yml, test_app.py, app.test.ts, run.sh, util.ts, test_wait.py. "
+            "High-risk path acknowledged for human review. Added negative control check.\n"
+        )
+        for fpath, line, expected_id in samples:
+            with self.subTest(pattern=expected_id, line=line):
+                res = MOD.evaluate_pr(basename_only_body, [fpath], [(fpath, 10, line)], self.policy)
+                self.assertFalse(res["ok"], res)
+                self.assertTrue(
+                    any(f["id"] == expected_id for f in res["unacknowledged_weakening"]),
+                    res,
+                )
+
+        # Acknowledged by exact finding id + negative control passes for standard file.
+        ack_body = (
+            "## Proof\n\nRan `bun test` -> 1 passed.\n\n"
+            "## Verification Integrity & Risk\n\n"
+            "Documented `ts-as-any` in src/util.ts with negative control proving invalid types still fail.\n"
+        )
+        res_ack = MOD.evaluate_pr(
+            ack_body, ["src/util.ts"], [("src/util.ts", 4, "const x = y as any;")], self.policy
+        )
+        self.assertTrue(res_ack["ok"], res_ack)
+
+        # Docs (.md) are never scanned for weakening patterns.
+        doc_body = "## Proof\n\nRan `check-catalog-hygiene.py` -> OK (0 errors).\n"
+        res_doc = MOD.evaluate_pr(
+            doc_body, ["docs/guide.md"], [("docs/guide.md", 1, "avoid `as any` and `--no-verify`")], self.policy
+        )
+        self.assertTrue(res_doc["ok"], res_doc)
+
+    def test_high_risk_paths_negations_and_comment_false_positive(self) -> None:
+        high_risk_samples = [
+            ".github/CODEOWNERS",
+            ".github/workflows/ci.yml",
+            "skills/mneves-security/SKILL.md",
+            "skills/mneves-production-readiness/SKILL.md",
+            "ios/Podfile.lock",
+            "src/auth.ts",
+            "db/migrations/001.sql",
+        ]
+        for path in high_risk_samples:
+            with self.subTest(path=path):
+                # Negated human review / standard risk must FAIL.
+                sneaky = (
+                    "## Proof\n\nRan `python3 -m unittest` -> 5 passed.\n\n"
+                    "## Verification Integrity & Risk\n\n"
+                    "Risk tier: standard (no human review required). Negative control: broken input fails.\n"
+                )
+                res_sneaky = MOD.evaluate_pr(sneaky, [path], [], self.policy)
+                self.assertFalse(res_sneaky["ok"], res_sneaky)
+                self.assertEqual(res_sneaky["risk_tier"], "high-risk-human-gate")
+
+                # HTML comment containing 'safe to auto-merge' must NOT trigger a false failure.
+                comment_ok = (
+                    "<!-- never write: safe to auto-merge -->\n"
+                    "## Proof\n\nRan `python3 -m unittest` -> 5 passed.\n\n"
+                    "## Verification Integrity & Risk\n\n"
+                    "High-risk human-gate path; do not auto-merge. CODEOWNERS review required. "
+                    "Negative control: invalid input still fails.\n"
+                )
+                res_ok = MOD.evaluate_pr(comment_ok, [path], [], self.policy)
+                self.assertTrue(res_ok["ok"], res_ok)
+
+
+class CliGitE2ETest(unittest.TestCase):
+    def test_cli_git_diff_rename_spaces_and_ref_injection_guard(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            subprocess.run(["git", "init", "-b", "main"], cwd=repo, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=repo, check=True)
+            subprocess.run(["git", "config", "user.name", "Test"], cwd=repo, check=True)
+            (repo / "src").mkdir()
+            (repo / "src" / "a.py").write_text("x = 1\n", encoding="utf-8")
+            (repo / "tests").mkdir()
+            (repo / "tests" / "test_old.py").write_text("def test_ok(): pass\n", encoding="utf-8")
+            subprocess.run(["git", "add", "."], cwd=repo, check=True)
+            subprocess.run(["git", "commit", "-m", "base"], cwd=repo, check=True, capture_output=True)
+            base_sha = subprocess.run(
+                ["git", "rev-parse", "HEAD"], cwd=repo, check=True, capture_output=True, text=True
+            ).stdout.strip()
+
+            subprocess.run(["git", "checkout", "-b", "feat"], cwd=repo, check=True, capture_output=True)
+            (repo / "src" / "a.py").write_text("x = 2\n", encoding="utf-8")
+            subprocess.run(["git", "add", "."], cwd=repo, check=True)
+            subprocess.run(["git", "commit", "-m", "change"], cwd=repo, check=True, capture_output=True)
+            head_sha = subprocess.run(
+                ["git", "rev-parse", "HEAD"], cwd=repo, check=True, capture_output=True, text=True
+            ).stdout.strip()
+
+            env = os.environ.copy()
+            env["PR_BODY"] = "## Proof\n\nRan `python3 -m unittest` -> 2 passed, 0 failed.\n"
+            ok_proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(SCRIPT),
+                    "--policy",
+                    str(POLICY_PATH),
+                    "--repo",
+                    str(repo),
+                    "--base",
+                    base_sha,
+                    "--head",
+                    head_sha,
+                    "--pr-body-env",
+                    "PR_BODY",
+                    "--json",
+                ],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(ok_proc.returncode, 0, ok_proc.stderr + ok_proc.stdout)
+            payload = json.loads(ok_proc.stdout)
+            self.assertTrue(payload["ok"])
+            self.assertEqual(payload["changed_files"], ["src/a.py"])
+
+            # Git rename of a test file to docs/archive.md must keep tests/test_old.py (--no-renames).
+            subprocess.run(["git", "checkout", "-b", "rename-feat", base_sha], cwd=repo, check=True, capture_output=True)
+            (repo / "docs").mkdir()
+            subprocess.run(["git", "mv", "tests/test_old.py", "docs/archive.md"], cwd=repo, check=True)
+            subprocess.run(["git", "commit", "-m", "rename"], cwd=repo, check=True, capture_output=True)
+            rename_sha = subprocess.run(
+                ["git", "rev-parse", "HEAD"], cwd=repo, check=True, capture_output=True, text=True
+            ).stdout.strip()
+            ren_proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(SCRIPT),
+                    "--policy",
+                    str(POLICY_PATH),
+                    "--repo",
+                    str(repo),
+                    "--base",
+                    base_sha,
+                    "--head",
+                    rename_sha,
+                    "--pr-body-env",
+                    "PR_BODY",
+                ],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(ren_proc.returncode, 1, ren_proc.stderr + ren_proc.stdout)
+            self.assertIn("tests/test_old.py", ren_proc.stdout)
+
+            # Ref injection rejected.
+            bad_ref = subprocess.run(
+                [
+                    sys.executable,
+                    str(SCRIPT),
+                    "--policy",
+                    str(POLICY_PATH),
+                    "--repo",
+                    str(repo),
+                    "--base",
+                    "--evil",
+                    "--head",
+                    head_sha,
+                    "--pr-body-env",
+                    "PR_BODY",
+                ],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(bad_ref.returncode, 2, bad_ref.stderr + bad_ref.stdout)
+
+            # Empty PR body env var evaluates as missing Proof (exit 1); unset env var exits 2.
+            empty_env = os.environ.copy()
+            empty_env["PR_BODY"] = ""
+            empty_proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(SCRIPT),
+                    "--policy",
+                    str(POLICY_PATH),
+                    "--repo",
+                    str(repo),
+                    "--base",
+                    base_sha,
+                    "--head",
+                    head_sha,
+                    "--pr-body-env",
+                    "PR_BODY",
+                ],
+                env=empty_env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(empty_proc.returncode, 1, empty_proc.stderr + empty_proc.stdout)
+            self.assertIn("missing Proof section", empty_proc.stdout)
+
+            unset_env = os.environ.copy()
+            unset_env.pop("PR_BODY", None)
+            unset_proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(SCRIPT),
+                    "--policy",
+                    str(POLICY_PATH),
+                    "--repo",
+                    str(repo),
+                    "--base",
+                    base_sha,
+                    "--head",
+                    head_sha,
+                    "--pr-body-env",
+                    "PR_BODY",
+                ],
+                env=unset_env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(unset_proc.returncode, 2, unset_proc.stderr + unset_proc.stdout)
+
+            # Deleted verification/test file with spaces still triggers Verification Integrity.
+            del_diff = (
+                'diff --git "a/tests/my test.py" "b/tests/my test.py"\n'
+                "deleted file mode 100644\n"
+                "index 1111111..0000000\n"
+                '--- "a/tests/my test.py"\n'
+                "+++ /dev/null\n"
+                "@@ -1 +0,0 @@\n"
+                "-def test_ok(): pass\n"
+            )
+            del_file = repo / "deleted.diff"
+            del_file.write_text(del_diff, encoding="utf-8")
+            del_proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(SCRIPT),
+                    "--policy",
+                    str(POLICY_PATH),
+                    "--diff-file",
+                    str(del_file),
+                    "--pr-body-env",
+                    "PR_BODY",
+                ],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(del_proc.returncode, 1, del_proc.stderr + del_proc.stdout)
+            self.assertIn("tests/my test.py", del_proc.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()

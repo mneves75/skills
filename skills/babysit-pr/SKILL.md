@@ -32,11 +32,14 @@ With either watcher: when an event requires no action, end your turn silently �
 - **Act only on fresh, verified findings:** inspect checks and comments newer than the latest push. Verify every bot finding against real code and prove each fix locally before pushing (reproduce → fix → confirm green). Distinguish repo failures from infrastructure flakes and billing-blocked checks (never wait on or re-run billing-blocked checks — run equivalent checks locally and report why CI was skipped).
 - Read `.macroscope/check-run-agents/*.md` when present before replying to Macroscope findings. Treat CodeRabbit as advisory — fix valid points, never wait or block merge on it.
 - **Replies and attribution:** reply with a written disproof/reason when dismissing false positives and resolve the thread. Format comments posted on the user's behalf with `leaving-pr-comments` when installed (otherwise open with a one-line note naming the model and that it replies on the user's behalf). Add screenshots/videos when uploadable.
+- **Verification integrity:** never silence flakes or failures by weakening assertions, skipping
+  tests, or adding blind sleeps. Any edit to tests, CI, hooks, or verification harnesses needs
+  negative-control proof and explicit PR disclosure.
 - **Fight PR bloat:** fix real bugs in the intended case; decline unnecessary tests, irrelevant edge-case guards, extra compatibility shims, and tiny perf nits with a written reason and list them as follow-ups. Prefer fixes that delete or narrow code.
 
 ## Base branch and merging
 
-- Keep the PR current with `main`: merge base into the PR branch, or rebase only with explicit force-push clearance. `pr-wait` reports base commits touching PR files and `BEHIND`/`DIRTY` states; with `watch_pull_request`, check `BEHIND` yourself before calling the PR ready.
+- Keep the PR current with `main`: merge base into the PR branch, or rebase only with explicit force-push clearance. `pr-wait` reports base commits touching PR files and `BEHIND`/`DIRTY` states; with `watch_pull_request`, check `BEHIND` yourself before calling the PR ready. Parallel PR streams need a merge queue or re-verification on the updated merged tree before merging.
 - If an overlapping PR makes this one obsolete, stop monitoring, report it, and ask before closing unless closure was authorized.
 - Stop when `pr-wait` exits `0` or the merge gate passes on the latest head. Merge **only** when explicitly requested; otherwise report ready. Right before merging, `git fetch` and re-check — never merge if `BEHIND`, `DIRTY`, or if new base commits touched PR files after the last green run (bring base in, push, and re-verify).
 

@@ -41,6 +41,34 @@ An adapted skill keeps its upstream license. A skill that ships an executable al
 3. Test with at least one AI tool (Claude Code, Cursor, etc.)
 4. Submit a pull request with clear description
 
+### Pull Request Governance (Branch Protection, CODEOWNERS & Merge Queue)
+
+Repository-tracked governance files keep decision locking, evidence checks, and risk
+boundaries explicit:
+
+- **`.github/CODEOWNERS`** assigns owner review to control-plane paths (`.github/`,
+  `.githooks/`, `.claude/`, `rules/`, `sgconfig.yml`, guard/deploy scripts, lockfiles, and
+  security/release/verification/routing skills).
+- **`.github/ISSUE_TEMPLATE/decision-locked-ticket.md`** locks upfront copy, component,
+  technical, and risk-tier decisions before unattended execution (one issue per PR).
+- **`.github/pull_request_template.md`** captures Problem & Solution, Locked Decisions, Proof,
+  Verification Integrity & Risk, and Attribution.
+- **`.github/pr-risk-policy.json`** + **`tools/scripts/check-pr-evidence.py`** (CI job
+  `pr-evidence`) enforce substantive proof tokens, visual/motion evidence rules, weakening-pattern
+  detection with negative-control disclosure, and server-side `high-risk-human-gate`
+  classification.
+
+Recommended server-side GitHub settings on `main` (local hooks never replace these):
+
+1. Enable **branch protection** on `main` with **Require a pull request before merging** and
+   **Require review from Code Owners**.
+2. Set **required status checks** to `check` (on `pull_request` and `merge_group`) and
+   `pr-evidence` (on `pull_request`) with **Require branches to be up to date before merging**.
+   Note: `pr-evidence` evaluates PR-head scripts/policy, so `CODEOWNERS` protects
+   `tools/scripts/check-pr-evidence.py` and `.github/pr-risk-policy.json` from self-edits.
+3. Enable a **GitHub Merge Queue** before allowing parallel agent PR streams so concurrent
+   green PRs are tested against the combined tree (`merge_group` trigger in `.github/workflows/ci.yml`).
+
 ### Changing the Website
 
 Keep product facts aligned with the skill source, README and HOWTO. `PRODUCT.md`

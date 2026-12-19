@@ -66,6 +66,24 @@ The skill uses normal description-based discovery, without an umbrella or a broa
 automatic cleanup trigger. Its standalone procedure includes baseline, regression,
 adversarial review and independent acceptance steps; no sibling install is required.
 
+## Just-in-time path-triggered hooks
+
+Rather than loading every domain guide into every session, attach a portable `PreToolUse` hook
+([`tools/scripts/skill-route-hook.py`](../tools/scripts/skill-route-hook.py)) driven by a
+repo-local rule file (`.claude/skill-triggers.json`, schema `skill-triggers-1`):
+
+- **`inject` rules** emit `additionalContext` only when an `Edit`, `Write`, `MultiEdit`, or
+  `NotebookEdit` targets a matching repo-relative path (for example, `skills/*/SKILL.md`
+  reminds authors to run `check-catalog-hygiene.py`, and in a mobile app `**/animations/**`
+  can inject your animation skill or rules just-in-time).
+- **`ask` rules** emit `permissionDecision: "ask"` alongside `additionalContext` for
+  sensitive control-plane files (CI workflows, `CODEOWNERS`, hooks, check scripts, security
+  and deploy skills).
+
+Local hooks improve developer ergonomics and prompt discipline, never merge governance.
+Server-side `CODEOWNERS`, branch protection, and CI evidence/integrity checks
+(`.github/pr-risk-policy.json` + `tools/scripts/check-pr-evidence.py`) own the merge gate.
+
 ## Keep discovery inexpensive
 
 Independent skills retain short capability-and-trigger descriptions and standalone installation.

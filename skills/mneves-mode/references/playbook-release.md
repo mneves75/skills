@@ -15,7 +15,10 @@ Plain "ship" never authorizes a deploy. A deploy needs an explicit `ship-staging
    - data, recovery, cost, operations and ownership;
    - the candidate's identity and preview bindings that can write;
    - the observation window;
-   - where a code rollback cannot undo a state change.
+   - where a code rollback cannot undo a state change;
+   - for mobile or UI releases after high-velocity PR batches, a physical-device and human
+     coherence pass (simulator proofs miss device performance, haptics, SafeArea and keyboard
+     quirks, and cross-PR UX drift).
 4. **Merge.** Only with the user's authorization in this request. A merge that deploys
    production belongs to step 5: it waits for the staging proof and the owner's approval of the
    exact candidate and target. Then delete the branch and the worktree the task created. Tag

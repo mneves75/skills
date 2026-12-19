@@ -16,7 +16,8 @@ Two installed skills can share a name, as `tdd` does. Use the one the host lists
 source it came from. Both are test-first.
 
 The `pstack` skills (`how`, `architect`, `interrogate`, `blast-radius`, `fix-ci`,
-`fix-merge-conflicts`, `make-pr-easy-to-review`, `teach`, `technical-writing`, `poteto-mode`)
+`fix-merge-conflicts`, `make-pr-easy-to-review`, `deslop`, `correct`, `teach`,
+`technical-writing`, `poteto-mode`)
 ship in this repository's `collections/pstack`. A root-only install may lack them. When one is
 missing and its step states no fallback, do the step directly with ordinary tools, and say that
 the skill was not used.
