@@ -205,6 +205,23 @@ class SkillRouteHookTest(unittest.TestCase):
             )
             self.assertEqual(strict.returncode, 2)
 
+    def test_f06_deeply_nested_json_handles_recursion_error(self) -> None:
+        deep = "[" * 2000 + "]" * 2000
+        soft = run_hook(deep)
+        self.assertEqual(soft.returncode, 0, soft.stderr)
+        self.assertEqual(soft.stdout, "")
+        self.assertTrue(
+            "invalid input JSON" in soft.stderr or "input JSON must be an object" in soft.stderr,
+            soft.stderr,
+        )
+
+        strict = run_hook(deep, extra_args=["--strict"])
+        self.assertEqual(strict.returncode, 2, strict.stderr)
+        self.assertTrue(
+            "invalid input JSON" in strict.stderr or "input JSON must be an object" in strict.stderr,
+            strict.stderr,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

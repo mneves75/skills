@@ -183,14 +183,14 @@ def main(argv: list[str] | None = None) -> int:
         payload = json.loads(raw_input)
         if not isinstance(payload, dict):
             return _fail("input JSON must be an object")
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError, RecursionError, json.JSONDecodeError) as exc:
         return _fail(f"invalid input JSON: {exc}")
 
     try:
         if not args.config.is_file():
             return _fail(f"config file not found: {args.config}")
         config = load_config(args.config)
-    except (OSError, ValueError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError, RecursionError, json.JSONDecodeError) as exc:
         return _fail(f"invalid config: {exc}")
 
     if args.repo is not None:

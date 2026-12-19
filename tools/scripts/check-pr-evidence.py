@@ -105,8 +105,22 @@ _NEGATED_MOTION_RE = re.compile(
     re.IGNORECASE,
 )
 _NEGATED_RISK_RE = re.compile(
-    r"\b(?:no|not|without|never)\s+(?:[a-z]+\s+){0,2}"
+    r"\b(?:no|not|without|never|skip(?:ped)?|waive[sd]?)\s+(?:[a-z]+\s+){0,2}"
     r"(?:human[\s-]review|codeowners|owner[\s-]review|high[\s-]risk|human[\s-]gate|manual[\s-]merge)\b",
+    re.IGNORECASE,
+)
+_DENIED_RISK_RE = re.compile(
+    r"\b(?:"
+    r"(?:no|without|skip(?:ped)?|waive[sd]?|not\s+requiring?)\s+(?:[a-z]+\s+){0,2}(?:human[\s-]review|codeowners|owner[\s-]review|human[\s-]gate)"
+    r"|(?:human[\s-]review|codeowners|owner[\s-]review|human[\s-]gate)\s+(?:is\s+)?(?:not\s+required|unnecessary|waived|skipped|none|no|false|n/?a)"
+    r"|not\s+high[\s-]risk"
+    r")\b",
+    re.IGNORECASE,
+)
+_NEGATED_CONTROL_RE = re.compile(
+    r"\b(?:no|not|without|didn't|did not|never|skip(?:ped)?|unable to|missing|absent|none)\s+(?:[a-z]+\s+){0,3}"
+    r"(?:negative[\s-]controls?|planted[\s-](?:failure|regression|violation)|still fails?|failed before|fails? on broken)\b"
+    r"|\b(?:negative[\s-]controls?|planted[\s-](?:failure|regression|violation))\s*(?::|=|\bis\b)?\s*(?:none|n/?a|missing|absent|no|false|not run|skipped|omitted)\b",
     re.IGNORECASE,
 )
 UI_EVIDENCE_RE = re.compile(
@@ -141,7 +155,7 @@ UNSAFE_AUTOMERGE_RE = re.compile(
     r"|-\s*\[[xX]\]\s*`?standard`?\b",
     re.IGNORECASE,
 )
-HUNK_RE = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@")
+HUNK_RE = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 
 
 @dataclass(frozen=True)
@@ -237,25 +251,26 @@ def _strip_comments_and_unchecked(text: str) -> str:
     return UNCHECKED_BOX_RE.sub("", HTML_COMMENT_RE.sub("", text))
 
 
-def _blank_fenced_code(text: str) -> str:
-    """Replace lines inside fenced code blocks with empty lines while keeping offsets."""
+def _blank_preserving_offsets(text: str) -> str:
+    """Replace fenced-code and HTML-comment chars with spaces, preserving exact length and newlines."""
     out: list[str] = []
     fence: str | None = None
     for line in text.splitlines(keepends=True):
-        nl = "\n" if line.endswith("\n") else ""
         stripped = line.rstrip("\r\n")
+        eol = line[len(stripped) :]
         m = FENCE_RE.match(stripped)
         if fence is None:
             if m:
                 fence = m.group(1)
-                out.append(nl)
+                out.append(" " * len(stripped) + eol)
             else:
                 out.append(line)
         else:
-            out.append(nl)
+            out.append(" " * len(stripped) + eol)
             if m and m.group(1)[0] == fence[0] and len(m.group(1)) >= len(fence):
                 fence = None
-    return "".join(out)
+    no_fences = "".join(out)
+    return HTML_COMMENT_RE.sub(lambda m: re.sub(r"[^\r\n]", " ", m.group(0)), no_fences)
 
 
 def _clean_text_for_length(text: str) -> str:
@@ -280,7 +295,7 @@ def _is_substantive_text(text: str, min_chars: int = 20) -> tuple[bool, str]:
 
 
 def _extract_heading_section(body: str, names: frozenset[str]) -> str | None:
-    masked = _blank_fenced_code(body)
+    masked = _blank_preserving_offsets(body)
     headings = list(HEADING_RE.finditer(masked))
     for idx, match in enumerate(headings):
         level = len(match.group(1))
@@ -301,7 +316,7 @@ def extract_section(body: str, names: frozenset[str], inline_re: re.Pattern[str]
     raw = _extract_heading_section(body, names)
     if raw is not None:
         return _strip_comments_and_unchecked(raw).strip()
-    inline_match = inline_re.search(_blank_fenced_code(body))
+    inline_match = inline_re.search(_blank_preserving_offsets(body))
     if inline_match:
         return _strip_comments_and_unchecked(inline_match.group(2)).strip()
     return ""
@@ -321,8 +336,8 @@ def _strip_diff_prefix(raw_path: str, prefix: str) -> str:
 def parse_unified_diff(diff_text: str) -> tuple[list[str], list[tuple[str, int, str]]]:
     """Parse unified diff into (changed_files, added_lines[(path, new_line_no, content)]).
 
-    Tracks --- / +++ / rename from / rename to headers instead of splitting `diff --git`
-    on spaces so deleted paths with spaces and git renames are preserved accurately.
+    Tracks hunk remaining old/new line counts so added content lines starting with header
+    prefixes (e.g. `+++ `, `--- `, `diff --git `) cannot spoof headers or escape hunks.
     """
     changed_files: list[str] = []
     seen_files: set[str] = set()
@@ -330,7 +345,8 @@ def parse_unified_diff(diff_text: str) -> tuple[list[str], list[tuple[str, int, 
     current_file: str | None = None
     old_file: str | None = None
     new_line_no = 0
-    in_hunk = False
+    rem_old = 0
+    rem_new = 0
 
     def _record_file(path: str) -> None:
         if path and path not in seen_files:
@@ -338,8 +354,22 @@ def parse_unified_diff(diff_text: str) -> tuple[list[str], list[tuple[str, int, 
             changed_files.append(path)
 
     for line in diff_text.splitlines():
+        if rem_old > 0 or rem_new > 0:
+            if line.startswith("+"):
+                if current_file is not None:
+                    added_lines.append((current_file, new_line_no, line[1:]))
+                new_line_no += 1
+                rem_new = max(0, rem_new - 1)
+            elif line.startswith("-"):
+                rem_old = max(0, rem_old - 1)
+            elif line.startswith(" "):
+                new_line_no += 1
+                rem_old = max(0, rem_old - 1)
+                rem_new = max(0, rem_new - 1)
+            # Lines like "\ No newline at end of file" leave counters unchanged.
+            continue
+
         if line.startswith("diff --git "):
-            in_hunk = False
             current_file = None
             old_file = None
         elif line.startswith("rename from "):
@@ -362,14 +392,9 @@ def parse_unified_diff(diff_text: str) -> tuple[list[str], list[tuple[str, int, 
         elif line.startswith("@@ "):
             hunk_m = HUNK_RE.match(line)
             if hunk_m:
-                new_line_no = int(hunk_m.group(1))
-                in_hunk = True
-        elif in_hunk and current_file is not None:
-            if line.startswith("+") and not line.startswith("+++"):
-                added_lines.append((current_file, new_line_no, line[1:]))
-                new_line_no += 1
-            elif line.startswith(" "):
-                new_line_no += 1
+                rem_old = int(hunk_m.group(2)) if hunk_m.group(2) is not None else 1
+                new_line_no = int(hunk_m.group(3))
+                rem_new = int(hunk_m.group(4)) if hunk_m.group(4) is not None else 1
     return changed_files, added_lines
 
 
@@ -450,8 +475,8 @@ def _read_git_diff(repo: Path, base: str, head: str) -> tuple[list[str], list[tu
 
 
 def _has_finding_citation(integrity_text: str, finding_id: str) -> bool:
-    """Require the exact weakening finding ID so mentioning a filename cannot waive all rules."""
-    return finding_id.lower() in integrity_text.lower()
+    """Require the exact weakening finding ID token (no substring matches or basename waivers)."""
+    return bool(re.search(rf"(?<![a-z0-9_-]){re.escape(finding_id.lower())}(?![a-z0-9_-])", integrity_text.lower()))
 
 
 def _check_proof_section(proof_text: str, errors: list[str]) -> None:
@@ -503,9 +528,10 @@ def _check_verification_integrity(
         )
         return verification_files
     ok_int, int_detail = _is_substantive_text(integrity_text, min_chars=20)
+    positive_integrity = _NEGATED_CONTROL_RE.sub("", integrity_text)
     if not ok_int:
         errors.append(f"invalid Verification Integrity section: {int_detail}")
-    elif not VERIFICATION_JUSTIFICATION_RE.search(integrity_text):
+    elif not VERIFICATION_JUSTIFICATION_RE.search(positive_integrity):
         errors.append(
             "Verification Integrity section must describe a negative control, planted failure, "
             "or explicit justification for edited verification/CI/hook files"
@@ -534,7 +560,8 @@ def _scan_weakening_patterns(
                     }
                 )
     unacknowledged: list[dict[str, Any]] = []
-    has_control = bool(WEAKENING_CONTROL_RE.search(integrity_text))
+    positive_integrity = _NEGATED_CONTROL_RE.sub("", integrity_text)
+    has_control = bool(WEAKENING_CONTROL_RE.search(positive_integrity))
     for finding in findings:
         if not (_has_finding_citation(integrity_text, finding["id"]) and has_control):
             unacknowledged.append(finding)
@@ -559,6 +586,12 @@ def _check_high_risk_paths(
     if UNSAFE_AUTOMERGE_RE.search(stripped_body):
         errors.append(
             "high-risk files changed; PR must not claim low/standard risk or auto-merge eligibility: "
+            + ", ".join(high_risk_files[:5])
+        )
+    if _DENIED_RISK_RE.search(integrity_text):
+        errors.append(
+            "high-risk files changed; '## Verification Integrity & Risk' must not deny "
+            "human review or high-risk status: "
             + ", ".join(high_risk_files[:5])
         )
     positive_risk_text = _NEGATED_RISK_RE.sub("", integrity_text)
@@ -622,14 +655,14 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         policy = load_policy(args.policy)
-    except (OSError, ValueError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError, RecursionError, json.JSONDecodeError) as exc:
         print(f"check-pr-evidence error: {exc}", file=sys.stderr)
         return 2
 
     if args.pr_body_file is not None:
         try:
             pr_body = args.pr_body_file.read_text(encoding="utf-8")
-        except OSError as exc:
+        except (OSError, ValueError) as exc:
             print(f"check-pr-evidence error: cannot read PR body file: {exc}", file=sys.stderr)
             return 2
     else:
@@ -648,7 +681,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.diff_file is not None:
         try:
             changed_files, added_lines = parse_unified_diff(args.diff_file.read_text(encoding="utf-8"))
-        except OSError as exc:
+        except (OSError, ValueError) as exc:
             print(f"check-pr-evidence error: cannot read diff file: {exc}", file=sys.stderr)
             return 2
     elif args.base and args.head:

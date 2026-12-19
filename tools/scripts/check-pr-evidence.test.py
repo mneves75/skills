@@ -204,6 +204,106 @@ class EvaluatePrTest(unittest.TestCase):
         )
         self.assertTrue(res_doc["ok"], res_doc)
 
+    def test_f01_skill_route_hook_parity_across_governance(self) -> None:
+        codeowners = (REPO_ROOT / ".github" / "CODEOWNERS").read_text(encoding="utf-8")
+        self.assertIn("/tools/scripts/skill-route-hook.py", codeowners)
+        no_int = "## Proof\n\nRan `python3 tools/scripts/skill-route-hook.test.py` -> 12 passed.\n"
+        res = MOD.evaluate_pr(no_int, ["tools/scripts/skill-route-hook.py"], [], self.policy)
+        self.assertFalse(res["ok"], res)
+        self.assertEqual(res["risk_tier"], "high-risk-human-gate")
+        self.assertIn("tools/scripts/skill-route-hook.py", res["verification_files"])
+        self.assertIn("tools/scripts/skill-route-hook.py", res["high_risk_files"])
+
+    def test_f02_denied_human_review_negated_control_and_substring_id_fail(self) -> None:
+        denied_review = (
+            "## Proof\n\nRan `python3 -m unittest` -> 5 passed.\n\n"
+            "## Verification Integrity & Risk\n\n"
+            "High-risk path. Human review is not required. Negative control: broken input fails.\n"
+        )
+        res_denied = MOD.evaluate_pr(denied_review, [".github/CODEOWNERS"], [], self.policy)
+        self.assertFalse(res_denied["ok"], res_denied)
+
+        neg_control = (
+            "## Proof\n\nRan `python3 -m unittest` -> 5 passed.\n\n"
+            "## Verification Integrity & Risk\n\n"
+            "High-risk path; CODEOWNERS review required. No negative control was run.\n"
+        )
+        res_neg = MOD.evaluate_pr(neg_control, ["tools/scripts/check-x.py"], [], self.policy)
+        self.assertFalse(res_neg["ok"], res_neg)
+
+        substring_id = (
+            "## Proof\n\nRan `pytest` -> 1 passed.\n\n"
+            "## Verification Integrity & Risk\n\n"
+            "Mentioned `my-py-test-skip-note` with negative control proving invalid input fails.\n"
+        )
+        res_sub = MOD.evaluate_pr(
+            substring_id,
+            ["tests/test_app.py"],
+            [("tests/test_app.py", 3, "pytest.skip('later')")],
+            self.policy,
+        )
+        self.assertFalse(res_sub["ok"], res_sub)
+
+    def test_f03_offset_preservation_and_multiline_comment_heading(self) -> None:
+        fenced_then_valid = (
+            "## Notes\n\n```markdown\nline one longer text\n## Proof\nTBD\n```\n\n"
+            "## Proof\n\nRan `python3 -m unittest` -> 10 passed, 0 failed.\n"
+        )
+        res_ok = MOD.evaluate_pr(fenced_then_valid, ["src/util.py"], [], self.policy)
+        self.assertTrue(res_ok["ok"], res_ok)
+
+        commented_proof = (
+            "<!--\n## Proof\n\nRan `python3 -m unittest` -> 10 passed, 0 failed.\n-->\n"
+        )
+        res_bad = MOD.evaluate_pr(commented_proof, ["src/util.py"], [], self.policy)
+        self.assertFalse(res_bad["ok"], res_bad)
+
+    def test_f04_added_lines_looking_like_diff_headers_stay_in_hunk(self) -> None:
+        spoof_diff = (
+            "diff --git a/tools/run.sh b/tools/run.sh\n"
+            "index 1111111..2222222 100644\n"
+            "--- a/tools/run.sh\n"
+            "+++ b/tools/run.sh\n"
+            "@@ -1,0 +1,2 @@\n"
+            "++++ b/docs/fake.md\n"
+            "+cmd || true\n"
+        )
+        files, added = MOD.parse_unified_diff(spoof_diff)
+        self.assertEqual(files, ["tools/run.sh"])
+        self.assertEqual(added, [("tools/run.sh", 1, "+++ b/docs/fake.md"), ("tools/run.sh", 2, "cmd || true")])
+        body = "## Proof\n\nRan `bash tools/run.sh` -> exit 0.\n"
+        res = MOD.evaluate_pr(body, files, added, self.policy)
+        self.assertFalse(res["ok"], res)
+        self.assertTrue(any(f["id"] == "shell-swallow-failure" for f in res["unacknowledged_weakening"]), res)
+
+    def test_f05_ci_triggers_on_pr_body_edit(self) -> None:
+        ci = (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+        self.assertIn("types: [opened, synchronize, reopened, edited, ready_for_review]", ci)
+
+    def test_f06_invalid_utf8_diff_exits_2(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            bad_diff = Path(tmp) / "bad.diff"
+            bad_diff.write_bytes(b"\xff\xfe\x00invalid utf-8")
+            env = os.environ.copy()
+            env["PR_BODY"] = "## Proof\n\nRan `pytest` -> 1 passed.\n"
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(SCRIPT),
+                    "--policy",
+                    str(POLICY_PATH),
+                    "--diff-file",
+                    str(bad_diff),
+                    "--pr-body-env",
+                    "PR_BODY",
+                ],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 2, proc.stderr + proc.stdout)
+
     def test_high_risk_paths_negations_and_comment_false_positive(self) -> None:
         high_risk_samples = [
             ".github/CODEOWNERS",

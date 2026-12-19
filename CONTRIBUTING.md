@@ -63,9 +63,12 @@ Recommended server-side GitHub settings on `main` (local hooks never replace the
 1. Enable **branch protection** on `main` with **Require a pull request before merging** and
    **Require review from Code Owners**.
 2. Set **required status checks** to `check` (on `pull_request` and `merge_group`) and
-   `pr-evidence` (on `pull_request`) with **Require branches to be up to date before merging**.
-   Note: `pr-evidence` evaluates PR-head scripts/policy, so `CODEOWNERS` protects
-   `tools/scripts/check-pr-evidence.py` and `.github/pr-risk-policy.json` from self-edits.
+   `pr-evidence` (on `pull_request`, including `edited` PR bodies) with **Require branches to
+   be up to date before merging**. Note: `pr-evidence` is skipped on `merge_group` because queue
+   events carry no PR body (GitHub treats skipped jobs as passing), so PR-time `pr-evidence` and
+   `CODEOWNERS` protect `tools/scripts/check-pr-evidence.py`, `tools/scripts/skill-route-hook.py`,
+   and `.github/pr-risk-policy.json` from self-edits; the initial commit adding `CODEOWNERS`
+   requires merging once before GitHub enforces base-branch ownership rules.
 3. Enable a **GitHub Merge Queue** before allowing parallel agent PR streams so concurrent
    green PRs are tested against the combined tree (`merge_group` trigger in `.github/workflows/ci.yml`).
 

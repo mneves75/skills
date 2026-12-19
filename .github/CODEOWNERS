@@ -12,6 +12,7 @@
 # Guard scripts, release automation, and tool lockfiles
 /tools/scripts/check-*.py       @mneves75
 /tools/scripts/check-*.sh       @mneves75
+/tools/scripts/skill-route-hook.py @mneves75
 /tools/scripts/deploy.sh        @mneves75
 /tools/bun.lock                 @mneves75
 /tools/package.json             @mneves75
