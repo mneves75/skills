@@ -68,7 +68,9 @@ HTML_TYPE6_START_RE = re.compile(
 ATX_HEADING_RE = re.compile(r"^ {0,3}#{1,6}(?:[ \t]|$)")
 THEMATIC_BREAK_RE = re.compile(r"^ {0,3}(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$")
 SETEXT_UNDERLINE_RE = re.compile(r"^ {0,3}(?:=+|-+)[ \t]*$")
-CONTAINER_PREFIX_RE = re.compile(r"^ {0,3}(?:>[ \t]?|[-*+](?:[ \t]+|$)|\d{1,9}[.)](?:[ \t]+|$))")
+BQ_PREFIX_RE = re.compile(r" {0,3}>[ \t]?")
+BULLET_PREFIX_RE = re.compile(r" {0,3}[-*+](?:[ \t]+|$)")
+OLIST_PREFIX_RE = re.compile(r" {0,3}(\d{1,9})[.)](?:[ \t]+|$)")
 UNQUOTED_ATTR_BAD_CHARS = frozenset(" \t\"'=<>`")
 
 ALLOWED_TOP_KEYS = frozenset(
@@ -368,9 +370,10 @@ def _is_html_type7_line(line: str) -> bool:
     return False
 
 
-def _leading_columns(line: str) -> int:
+def _leading_columns_from(line: str, pos: int) -> int:
     col = 0
-    for ch in line:
+    for i in range(pos, len(line)):
+        ch = line[i]
         if ch == " ":
             col += 1
         elif ch == "\t":
@@ -380,14 +383,48 @@ def _leading_columns(line: str) -> int:
     return col
 
 
-def _strip_container_prefixes(line: str) -> str:
-    cur = line
-    while _leading_columns(cur) < 4 and not THEMATIC_BREAK_RE.match(cur):
-        match = CONTAINER_PREFIX_RE.match(cur)
-        if not match:
+def _leading_columns(line: str) -> int:
+    return _leading_columns_from(line, 0)
+
+
+def _strip_container_prefixes(line: str, *, in_paragraph: bool) -> tuple[str, bool]:
+    tail = line.rstrip(" \t")
+    last_nonblank = len(tail)
+    hr_char = tail[-1] if tail and tail[-1] in ("-", "*", "_") else ""
+    if hr_char:
+        k = last_nonblank - 1
+        while k >= 0 and line[k] in (hr_char, " ", "\t"):
+            k -= 1
+        hr_floor = k + 1
+    else:
+        hr_floor = len(line) + 1
+
+    pos = 0
+    peeled = False
+    cur_in_para = in_paragraph
+    while _leading_columns_from(line, pos) < 4:
+        if pos >= hr_floor and line.count(hr_char, pos) >= 3:
             break
-        cur = cur[match.end() :]
-    return cur
+        match = BQ_PREFIX_RE.match(line, pos)
+        if match:
+            pos = match.end()
+            peeled = True
+            cur_in_para = False
+            continue
+        match = BULLET_PREFIX_RE.match(line, pos)
+        if match and (not cur_in_para or match.end() < last_nonblank):
+            pos = match.end()
+            peeled = True
+            cur_in_para = False
+            continue
+        match = OLIST_PREFIX_RE.match(line, pos)
+        if match and (not cur_in_para or (match.group(1) == "1" and match.end() < last_nonblank)):
+            pos = match.end()
+            peeled = True
+            cur_in_para = False
+            continue
+        break
+    return line[pos:], peeled
 
 
 def _extract_pr_evidence_blocks(pr_body: str) -> tuple[list[str], bool]:
@@ -469,13 +506,16 @@ def _extract_pr_evidence_blocks(pr_body: str) -> tuple[list[str], bool]:
             in_paragraph = False
             continue
 
-        leaf = _strip_container_prefixes(line)
+        if in_paragraph and SETEXT_UNDERLINE_RE.match(line):
+            in_paragraph = False
+            continue
+
+        leaf, peeled = _strip_container_prefixes(line, in_paragraph=in_paragraph)
         if (
             leaf.strip(" \t") == ""
-            or _leading_columns(leaf) >= 4
+            or ((peeled or not in_paragraph) and _leading_columns(leaf) >= 4)
             or ATX_HEADING_RE.match(leaf)
             or THEMATIC_BREAK_RE.match(leaf)
-            or (in_paragraph and SETEXT_UNDERLINE_RE.match(leaf))
             or OPEN_FENCE_RE.match(leaf)
             or HTML_TYPE6_START_RE.match(leaf)
             or any(start_re.match(leaf) for start_re, _ in HTML_BLOCK_PAIRS)
@@ -877,7 +917,11 @@ def _parse_diff_git_header(rest: str) -> tuple[str, str]:
     r1, r2 = _parse_diff_git_raw_pair(rest)
     if not r1 or not r2:
         return "", ""
-    return normalize_posix_path(r1), normalize_posix_path(r2)
+    norm_l = normalize_posix_path(r1)
+    norm_r = normalize_posix_path(r2)
+    if not norm_l or not norm_r:
+        return "", ""
+    return norm_l, norm_r
 
 
 def _extract_raw_git_paths(diff_text: str) -> set[str]:
@@ -934,8 +978,11 @@ def parse_diff_details(diff_text: str) -> tuple[list[str], list[tuple[str, int, 
     old_file: str | None = None
     hdr_left: str | None = None
     hdr_right: str | None = None
+    norm_hdr_left: str | None = None
+    norm_hdr_right: str | None = None
     is_prefixed = True
     binary_seen_for_stanza = False
+    saw_text_headers = False
     new_line_no = 0
     rem_old = 0
     rem_new = 0
@@ -969,42 +1016,66 @@ def parse_diff_details(diff_text: str) -> tuple[list[str], list[tuple[str, int, 
         hdr = line.rstrip("\r")
         if hdr.startswith("diff --git "):
             hl, hr, rl, rr, pref = _parse_diff_git_tokens(hdr[len("diff --git ") :])
-            if not rl or not rr:
+            norm_l = normalize_posix_path(rl) if rl else ""
+            norm_r = normalize_posix_path(rr) if rr else ""
+            if not norm_l or not norm_r:
                 raise ValueError(f"unsupported or unparseable diff header: {hdr!r}")
             hdr_left = hl
             hdr_right = hr
+            norm_hdr_left = norm_l
+            norm_hdr_right = norm_r
             is_prefixed = pref
-            old_file = normalize_posix_path(rl)
-            current_file = normalize_posix_path(rr)
+            old_file = norm_l
+            current_file = norm_r
             binary_seen_for_stanza = False
+            saw_text_headers = False
             _record_file(old_file)
             _record_file(current_file)
         elif hdr.startswith(("rename from ", "copy from ")):
             raw_from = _unquote_git_path(hdr.split(" ", 2)[2])
+            norm_from = normalize_posix_path(raw_from)
+            if not norm_from:
+                raise ValueError(f"empty rename/copy path: {hdr!r}")
+            if norm_hdr_left is not None and norm_from != norm_hdr_left:
+                raise ValueError(f"conflicting rename/copy source {hdr!r} for diff header {hdr_left!r}")
             hdr_left = ("a/" + raw_from) if is_prefixed else raw_from
-            old_file = normalize_posix_path(raw_from)
+            norm_hdr_left = norm_from
+            old_file = norm_from
             _record_file(old_file)
         elif hdr.startswith(("rename to ", "copy to ")):
             raw_to = _unquote_git_path(hdr.split(" ", 2)[2])
+            norm_to = normalize_posix_path(raw_to)
+            if not norm_to:
+                raise ValueError(f"empty rename/copy path: {hdr!r}")
+            if norm_hdr_right is not None and norm_to != norm_hdr_right:
+                raise ValueError(f"conflicting rename/copy target {hdr!r} for diff header {hdr_right!r}")
             hdr_right = ("b/" + raw_to) if is_prefixed else raw_to
-            current_file = normalize_posix_path(raw_to)
+            norm_hdr_right = norm_to
+            current_file = norm_to
             _record_file(current_file)
         elif hdr.startswith("--- "):
-            if current_file is None or binary_seen_for_stanza:
+            p_old = _strip_diff_prefix(hdr[4:], "a/" if is_prefixed else "")
+            if norm_hdr_left is not None and p_old and p_old != norm_hdr_left:
+                raise ValueError(f"conflicting --- header {hdr!r} for diff header {hdr_left!r}")
+            saw_text_headers = True
+            if hdr_left is None:
                 binary_seen_for_stanza = False
-            old_file = _strip_diff_prefix(hdr[4:], "a/" if is_prefixed else "") or None
+            old_file = p_old or None
             if old_file:
                 _record_file(old_file)
         elif hdr.startswith("+++ "):
             new_path = _strip_diff_prefix(hdr[4:], "b/" if is_prefixed else "")
+            if norm_hdr_right is not None and new_path and new_path != norm_hdr_right:
+                raise ValueError(f"conflicting +++ header {hdr!r} for diff header {hdr_right!r}")
+            saw_text_headers = True
             current_file = new_path or None
             if new_path:
                 _record_file(new_path)
             elif old_file:
                 _record_file(old_file)
         elif (hdr.startswith("Binary files ") and hdr.endswith(" differ")) or hdr == "GIT binary patch":
-            if binary_seen_for_stanza:
-                raise ValueError(f"repeated or orphaned binary diff marker: {hdr!r}")
+            if binary_seen_for_stanza or saw_text_headers:
+                raise ValueError(f"repeated or conflicting binary diff marker: {hdr!r}")
             if current_file is None and old_file is None:
                 raise ValueError(f"binary diff marker without file header: {hdr!r}")
             if hdr.startswith("Binary files "):
@@ -1016,10 +1087,17 @@ def parse_diff_details(diff_text: str) -> tuple[list[str], list[tuple[str, int, 
                     ("/dev/null", hdr_right),
                     (hdr_left, "/dev/null"),
                 )
-                if not any(_matches_binary_pair(pair, el, er) for el, er in expected_pairs):
+                matched_pair = next(
+                    ((el, er) for el, er in expected_pairs if _matches_binary_pair(pair, el, er)),
+                    None,
+                )
+                if matched_pair is None:
                     raise ValueError(f"binary diff marker does not match file header: {hdr!r}")
+                binary_target = norm_hdr_right if matched_pair[1] != "/dev/null" else norm_hdr_left
+            else:
+                binary_target = norm_hdr_right or norm_hdr_left or current_file or old_file
             binary_seen_for_stanza = True
-            _record_binary(current_file or old_file)
+            _record_binary(binary_target)
         elif hdr.startswith("@@ "):
             hunk_m = HUNK_RE.match(hdr)
             if hunk_m:

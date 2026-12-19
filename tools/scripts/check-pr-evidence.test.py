@@ -263,6 +263,9 @@ class EvaluatePrTest(unittest.TestCase):
             f"1. # Review\n<span>\n{make_body(valid_json)}",
             f"> ---\n<span>\n{make_body(valid_json)}",
             f">\n<span>\n{make_body(valid_json)}",
+            f"hello\n1. # Review\n<span>\n{make_body(valid_json)}",
+            f"hello\n-\n<span>\n{make_body(valid_json)}",
+            f"hello\n>     code\n<span>\n{make_body(valid_json)}",
             f"---\n<span>\n{make_body(valid_json)}",
             f"Title\n===\n<span>\n{make_body(valid_json)}",
             f"<!--\n{make_body(valid_json)}-->\n",
@@ -271,17 +274,24 @@ class EvaluatePrTest(unittest.TestCase):
             with self.subTest(body=body[:24]):
                 self.assertFalse(MOD.evaluate_pr(body, ["src/util.py"], [], self.policy)["ok"])
 
-        # Invalid tag between two valid blocks must NOT hide the duplicate block.
-        invalid_tag_dup = f"{make_body(valid_json)}\n<span x=>\n{make_body(standard_json)}"
-        res_dup_tag = MOD.evaluate_pr(invalid_tag_dup, [".github/CODEOWNERS"], [], self.policy)
-        self.assertFalse(res_dup_tag["ok"], res_dup_tag)
-        self.assertTrue(any("duplicate" in e for e in res_dup_tag["errors"]), res_dup_tag)
+        # Invalid tag or indented/olist-2 continuation between two valid blocks must NOT hide duplicates.
+        for dup_body in (
+            f"{make_body(valid_json)}\n<span x=>\n{make_body(standard_json)}",
+            f"{make_body(valid_json)}\nhello\n    continuation\n<span>\n{make_body(standard_json)}",
+        ):
+            with self.subTest(dup_body=dup_body[-40:]):
+                res_dup_tag = MOD.evaluate_pr(dup_body, [".github/CODEOWNERS"], [], self.policy)
+                self.assertFalse(res_dup_tag["ok"], res_dup_tag)
+                self.assertTrue(any("duplicate" in e for e in res_dup_tag["errors"]), res_dup_tag)
 
         # After a blank line following a Type 6 block, or invalid/paragraph-interrupted Type 7, the fence is active.
         for active_body in (
             f"<details><summary>Proof</summary>\n\n{make_body(valid_json)}\n</details>\n",
             f'<span a="1"b="2">\n{make_body(valid_json)}',
             f"hello\n<span>\n{make_body(valid_json)}</span>\n",
+            f"hello\n    continuation\n<span>\n{make_body(valid_json)}",
+            f"hello\n2. # Review\n<span>\n{make_body(valid_json)}",
+            f"hello\n1.\n<span>\n{make_body(valid_json)}",
             f"> quote\n<span>\n{make_body(valid_json)}",
             f"- item\n<span>\n{make_body(valid_json)}",
         ):
@@ -292,6 +302,13 @@ class EvaluatePrTest(unittest.TestCase):
         many_attrs = "<a " + ("b=1 " * 4000) + "!\n" + make_body(valid_json)
         self.assertTrue(MOD.evaluate_pr(many_attrs, [".github/CODEOWNERS"], [], self.policy)["ok"])
         self.assertLess(time.monotonic() - t_tag, 0.2)
+
+        # F-44: repeated container prefix markers must stay linear O(n).
+        for prefix in (("- " * 8000) + "x\n", ("- " * 8000) + "\n"):
+            with self.subTest(prefix_tail=prefix[-4:]):
+                t_cont = time.monotonic()
+                self.assertTrue(MOD.evaluate_pr(prefix + make_body(valid_json), [".github/CODEOWNERS"], [], self.policy)["ok"])
+                self.assertLess(time.monotonic() - t_cont, 0.2)
 
     def test_f32_diff_git_mode_only_and_binary_files(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -467,6 +484,23 @@ class EvaluatePrTest(unittest.TestCase):
                     "reversed_sides",
                     "diff --git a/old.bin b/new.bin\n"
                     "Binary files b/new.bin and a/old.bin differ\n",
+                ),
+                (
+                    "conflicting_headers",
+                    "diff --git a/src/run.py b/src/run.py\n"
+                    "--- a/logo.png\n"
+                    "+++ b/logo.png\n"
+                    "Binary files a/src/run.py and b/src/run.py differ\n",
+                ),
+                (
+                    "empty_norm_dot",
+                    "diff --git a/./ b/./\n"
+                    "Binary files a/./ and b/./ differ\n",
+                ),
+                (
+                    "empty_norm_slash",
+                    "diff --git a// b//\n"
+                    "Binary files a// and b// differ\n",
                 ),
             ):
                 with self.subTest(binary_case=label):
