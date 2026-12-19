@@ -356,6 +356,26 @@ class EvaluatePrTest(unittest.TestCase):
             with self.subTest(unicode_ctrl_ok=unicode_ctrl_ok[:12]):
                 self.assertTrue(MOD.evaluate_pr(unicode_ctrl_ok, [".github/CODEOWNERS"], [], self.policy)["ok"])
 
+        # F-55: strip exactly one leading U+FEFF before block extraction (Pandoc parity).
+        for bom_bad in (
+            f"\ufeff<!--\n\n{make_body(valid_json)}-->\n",
+            f"\ufeff<pre>\n\n{make_body(valid_json)}</pre>\n",
+            f"\ufeff~~~\n\n{make_body(valid_json)}~~~\n",
+            f"\ufeff````markdown\n\n{make_body(valid_json)}````\n",
+            f"\ufeff<!--\r\n\r\n{make_body(valid_json).replace(chr(10), chr(13) + chr(10))}-->\r\n",
+            f"\ufeff\ufeff{make_body(valid_json)}",
+        ):
+            with self.subTest(bom_bad=repr(bom_bad[:18])):
+                self.assertFalse(MOD.evaluate_pr(bom_bad, [".github/CODEOWNERS"], [], self.policy)["ok"])
+
+        for bom_ok in (
+            f"\ufeff{make_body(valid_json)}",
+            f"\ufeff<div>\n~~~\n</div>\n\n{make_body(valid_json)}",
+            f"\ufeff\ufeff<!--\n\n{make_body(valid_json)}-->\n",
+        ):
+            with self.subTest(bom_ok=repr(bom_ok[:18])):
+                self.assertTrue(MOD.evaluate_pr(bom_ok, [".github/CODEOWNERS"], [], self.policy)["ok"])
+
         # Unclosed indented HTML/fence ambiguity and non-top-level openers fail closed.
         for ambig_body in (
             f"{make_body(valid_json)}\n- item\n\n  <!--\n\n{make_body(standard_json)}",

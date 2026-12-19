@@ -1303,7 +1303,7 @@ def evaluate_pr(
     binary_files: list[str] | None = None,
 ) -> dict[str, Any]:
     errors: list[str] = []
-    pr_body = pr_body.replace("\r\n", "\n").replace("\r", "\n")
+    pr_body = pr_body.removeprefix("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
 
     norm_files = [normalize_posix_path(f) for f in changed_files if f.strip()]
     code_files = [f for f in norm_files if not _is_doc_file(f)]
