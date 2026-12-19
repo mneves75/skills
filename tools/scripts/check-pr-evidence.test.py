@@ -253,8 +253,16 @@ class EvaluatePrTest(unittest.TestCase):
             f"<div>\n\u00a0\n{make_body(valid_json)}</div>\n",
             f"<span>\n{make_body(valid_json)}</span>\n",
             f"<span/>\n{make_body(valid_json)}",
+            f"<span hidden inert>\n{make_body(valid_json)}",
+            f"<input disabled name=demo>\n{make_body(valid_json)}",
+            f"  \tcode\n<span>\n{make_body(valid_json)}",
             f'<x-a title="a>b">\n{make_body(valid_json)}',
             f"# Review\n<span>\n{make_body(valid_json)}",
+            f"> # Review\n<span>\n{make_body(valid_json)}",
+            f"- # Review\n<span>\n{make_body(valid_json)}",
+            f"1. # Review\n<span>\n{make_body(valid_json)}",
+            f"> ---\n<span>\n{make_body(valid_json)}",
+            f">\n<span>\n{make_body(valid_json)}",
             f"---\n<span>\n{make_body(valid_json)}",
             f"Title\n===\n<span>\n{make_body(valid_json)}",
             f"<!--\n{make_body(valid_json)}-->\n",
@@ -269,9 +277,10 @@ class EvaluatePrTest(unittest.TestCase):
         self.assertFalse(res_dup_tag["ok"], res_dup_tag)
         self.assertTrue(any("duplicate" in e for e in res_dup_tag["errors"]), res_dup_tag)
 
-        # After a blank line following a Type 6 block, or Type 7 interrupting a paragraph, the fence is active.
+        # After a blank line following a Type 6 block, or invalid/paragraph-interrupted Type 7, the fence is active.
         for active_body in (
             f"<details><summary>Proof</summary>\n\n{make_body(valid_json)}\n</details>\n",
+            f'<span a="1"b="2">\n{make_body(valid_json)}',
             f"hello\n<span>\n{make_body(valid_json)}</span>\n",
             f"> quote\n<span>\n{make_body(valid_json)}",
             f"- item\n<span>\n{make_body(valid_json)}",
@@ -444,6 +453,21 @@ class EvaluatePrTest(unittest.TestCase):
                     "diff --git a/docs/readme.md b/\n"
                     "GIT binary patch\n",
                 ),
+                (
+                    "and_in_path_mismatch",
+                    "diff --git a/image.png b/image.png\n"
+                    "Binary files a/src/a and b.py and b/src/a and b.py differ\n",
+                ),
+                (
+                    "empty_sides",
+                    "diff --git a/image.png b/image.png\n"
+                    "Binary files a/ and b/ differ\n",
+                ),
+                (
+                    "reversed_sides",
+                    "diff --git a/old.bin b/new.bin\n"
+                    "Binary files b/new.bin and a/old.bin differ\n",
+                ),
             ):
                 with self.subTest(binary_case=label):
                     bf = Path(tmp) / f"bin_{label}.diff"
@@ -456,6 +480,39 @@ class EvaluatePrTest(unittest.TestCase):
                         check=False,
                     )
                     self.assertEqual(bp.returncode, 2, bp.stderr + bp.stdout)
+
+            # Valid --no-prefix binary diff for literal `a/logo.png` passes standard PR template.
+            np_lit = Path(tmp) / "np_lit.diff"
+            np_lit.write_text(
+                "diff --git a/logo.png a/logo.png\n"
+                "Binary files a/logo.png and a/logo.png differ\n",
+                encoding="utf-8",
+            )
+            np_lit_ok = subprocess.run(
+                [sys.executable, str(SCRIPT), "--policy", str(POLICY_PATH), "--diff-file", str(np_lit), "--pr-body-env", "PR_BODY"],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(np_lit_ok.returncode, 0, np_lit_ok.stderr + np_lit_ok.stdout)
+
+            # Valid prefixed binary diff for `src/a and b.py` is caught as uninspected binary diff (exit 1).
+            and_bin = Path(tmp) / "and_bin.diff"
+            and_bin.write_text(
+                "diff --git a/src/a and b.py b/src/a and b.py\n"
+                "Binary files a/src/a and b.py and b/src/a and b.py differ\n",
+                encoding="utf-8",
+            )
+            and_bin_fail = subprocess.run(
+                [sys.executable, str(SCRIPT), "--policy", str(POLICY_PATH), "--diff-file", str(and_bin), "--pr-body-env", "PR_BODY"],
+                env=env_neg,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(and_bin_fail.returncode, 1, and_bin_fail.stderr + and_bin_fail.stdout)
+            self.assertIn("uninspected binary diff", and_bin_fail.stdout)
 
     def test_strict_json_and_field_rejections(self) -> None:
         raw_bad_json = [
