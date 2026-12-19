@@ -3,9 +3,11 @@
 
 Python 3.11+, standard library only. Single-file portable script.
 
-Validates a single column-0 fenced ```pr-evidence JSON block (schema "pr-evidence-1")
-in the PR body. No CommonMark inline heuristics or natural-language refusal regexes are
-used; CI verifies structural attestation while CODEOWNERS / human review verifies semantics.
+Validates a single blank-line-isolated column-0 fenced ```pr-evidence JSON block
+(schema "pr-evidence-1") in the PR body. The opener must appear at the start of the PR
+body or immediately after an ASCII blank line, outside outer fences and HTML block
+types 1–5; CI verifies structural attestation while CODEOWNERS / human review verifies
+semantics.
 
 Required top-level JSON keys:
   - schema: "pr-evidence-1"
@@ -57,21 +59,6 @@ HTML_BLOCK_PAIRS: tuple[tuple[re.Pattern[str], re.Pattern[str]], ...] = (
     (re.compile(r"^ {0,3}<![A-Za-z]"), re.compile(r">")),
     (re.compile(r"^ {0,3}<!\[CDATA\["), re.compile(r"\]\]>")),
 )
-HTML_TYPE6_START_RE = re.compile(
-    r"^ {0,3}</?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup"
-    r"|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset"
-    r"|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol"
-    r"|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr"
-    r"|track|ul)(?:[ \t>]|/>|$)",
-    re.IGNORECASE,
-)
-ATX_HEADING_RE = re.compile(r"^ {0,3}#{1,6}(?:[ \t]|$)")
-THEMATIC_BREAK_RE = re.compile(r"^ {0,3}(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$")
-SETEXT_UNDERLINE_RE = re.compile(r"^ {0,3}(?:=+|-+)[ \t]*$")
-BQ_PREFIX_RE = re.compile(r" {0,3}>[ \t]?")
-BULLET_PREFIX_RE = re.compile(r" {0,3}[-*+](?:[ \t]+|$)")
-OLIST_PREFIX_RE = re.compile(r" {0,3}(\d{1,9})[.)](?:[ \t]+|$)")
-UNQUOTED_ATTR_BAD_CHARS = frozenset(" \t\"'=<>`")
 
 ALLOWED_TOP_KEYS = frozenset(
     {
@@ -301,147 +288,36 @@ def _has_concrete_result_token(result: str) -> bool:
     return False
 
 
-def _is_html_type7_line(line: str) -> bool:
-    """Match CommonMark §6.6 Type 7 standalone open/closing tag lines in linear O(n) time."""
-    n = len(line)
-    i = 0
-    while i < n and i < 3 and line[i] == " ":
-        i += 1
-    if i >= n or line[i] != "<":
+def _is_pr_evidence_opener(line: str) -> bool:
+    m = OPEN_FENCE_RE.match(line)
+    if not m:
         return False
-    i += 1
-    if i >= n:
+    ticks, info = m.group(2), m.group(3)
+    if ticks[0] == "`" and "`" in info:
         return False
-    is_close = line[i] == "/"
-    if is_close:
-        i += 1
-    if i >= n or not (line[i].isascii() and line[i].isalpha()):
-        return False
-    i += 1
-    while i < n and ((line[i].isascii() and line[i].isalnum()) or line[i] == "-"):
-        i += 1
-    if is_close:
-        while i < n and line[i] in (" ", "\t"):
-            i += 1
-        return i < n and line[i] == ">" and line[i + 1 :].strip(" \t") == ""
-    while i < n:
-        ws = 0
-        while i < n and line[i] in (" ", "\t"):
-            ws += 1
-            i += 1
-        if i >= n:
-            return False
-        if line[i] == ">":
-            return line[i + 1 :].strip(" \t") == ""
-        if line[i] == "/" and i + 1 < n and line[i + 1] == ">":
-            return line[i + 2 :].strip(" \t") == ""
-        if ws == 0:
-            return False
-        if not ((line[i].isascii() and line[i].isalpha()) or line[i] in ("_", ":")):
-            return False
-        i += 1
-        while i < n and ((line[i].isascii() and line[i].isalnum()) or line[i] in ("_", ".", ":", "-")):
-            i += 1
-        after_name = i
-        while i < n and line[i] in (" ", "\t"):
-            i += 1
-        if i < n and line[i] == "=":
-            i += 1
-            while i < n and line[i] in (" ", "\t"):
-                i += 1
-            if i >= n:
-                return False
-            if line[i] in ('"', "'"):
-                quote = line[i]
-                i += 1
-                while i < n and line[i] != quote:
-                    i += 1
-                if i >= n:
-                    return False
-                i += 1
-            else:
-                val_start = i
-                while i < n and line[i] not in UNQUOTED_ATTR_BAD_CHARS:
-                    i += 1
-                if i == val_start:
-                    return False
-        else:
-            i = after_name
-    return False
+    info_s = info.strip(" \t")
+    return info_s == "pr-evidence" or info_s.startswith(("pr-evidence ", "pr-evidence\t"))
 
 
-def _leading_columns_from(line: str, pos: int) -> int:
-    col = 0
-    for i in range(pos, len(line)):
-        ch = line[i]
-        if ch == " ":
-            col += 1
-        elif ch == "\t":
-            col += 4 - (col % 4)
-        else:
-            break
-    return col
+def _extract_pr_evidence_blocks(pr_body: str) -> tuple[list[str], bool, list[str]]:
+    """Extract blank-line-isolated column-0 fenced ```pr-evidence blocks in O(n) time.
 
-
-def _leading_columns(line: str) -> int:
-    return _leading_columns_from(line, 0)
-
-
-def _strip_container_prefixes(line: str, *, in_paragraph: bool) -> tuple[str, bool]:
-    tail = line.rstrip(" \t")
-    last_nonblank = len(tail)
-    hr_char = tail[-1] if tail and tail[-1] in ("-", "*", "_") else ""
-    if hr_char:
-        k = last_nonblank - 1
-        while k >= 0 and line[k] in (hr_char, " ", "\t"):
-            k -= 1
-        hr_floor = k + 1
-    else:
-        hr_floor = len(line) + 1
-
-    pos = 0
-    peeled = False
-    cur_in_para = in_paragraph
-    while _leading_columns_from(line, pos) < 4:
-        if pos >= hr_floor and line.count(hr_char, pos) >= 3:
-            break
-        match = BQ_PREFIX_RE.match(line, pos)
-        if match:
-            pos = match.end()
-            peeled = True
-            cur_in_para = False
-            continue
-        match = BULLET_PREFIX_RE.match(line, pos)
-        if match and (not cur_in_para or match.end() < last_nonblank):
-            pos = match.end()
-            peeled = True
-            cur_in_para = False
-            continue
-        match = OLIST_PREFIX_RE.match(line, pos)
-        if match and (not cur_in_para or (match.group(1) == "1" and match.end() < last_nonblank)):
-            pos = match.end()
-            peeled = True
-            cur_in_para = False
-            continue
-        break
-    return line[pos:], peeled
-
-
-def _extract_pr_evidence_blocks(pr_body: str) -> tuple[list[str], bool]:
-    """Extract column-0 fenced ```pr-evidence blocks in a single O(n) pass.
-
-    Follows CommonMark §4.6 line-start HTML block boundaries (Types 1–7) with ASCII
-    space/tab blank-line checks (§2.2) so inline code spans like `<!--` never start an
-    HTML comment block, while ignoring blocks inside real HTML blocks, outer fences,
-    blockquotes, and indented lines.
+    Because an ASCII space/tab blank line (§2.2) unconditionally terminates CommonMark
+    HTML block types 6–7, paragraphs, setext headings, lists, and blockquotes, only
+    outer fenced code blocks and HTML block types 1–5 can still wrap a column-0
+    `pr-evidence` fence across a blank line. Any `pr-evidence` fence that is indented,
+    carries trailing info tokens, lacks a preceding blank line, or appears inside an
+    unclosed indented fence/HTML block is reported as a placement error (fail-closed).
     """
     blocks: list[str] = []
+    placement_errors: list[str] = []
     fence_char: str | None = None
     fence_len = 0
     in_target = False
+    fence_indented = False
     html_end_re: re.Pattern[str] | None = None
-    html_end_blank = False
-    in_paragraph = False
+    html_indented = False
+    prev_is_blank = True
     buf: list[str] = []
 
     for line in _split_lf_lines(pr_body):
@@ -453,41 +329,52 @@ def _extract_pr_evidence_blocks(pr_body: str) -> tuple[list[str], bool]:
                 fence_char = None
                 fence_len = 0
                 in_target = False
-                in_paragraph = False
+                fence_indented = False
                 buf = []
+                prev_is_blank = False
             elif in_target:
                 buf.append(line)
+            elif fence_indented and _is_pr_evidence_opener(line):
+                placement_errors.append("ambiguous 'pr-evidence' fenced block inside unclosed indented fence")
             continue
 
         if html_end_re is not None:
+            if html_indented and _is_pr_evidence_opener(line):
+                placement_errors.append("ambiguous 'pr-evidence' fenced block inside unclosed indented HTML block")
             if html_end_re.search(line):
                 html_end_re = None
-                in_paragraph = False
-            continue
-
-        if html_end_blank:
-            if line.strip(" \t") == "":
-                html_end_blank = False
-                in_paragraph = False
+                html_indented = False
+                prev_is_blank = False
             continue
 
         if line.strip(" \t") == "":
-            in_paragraph = False
-            continue
-
-        if not in_paragraph and _leading_columns(line) >= 4:
-            in_paragraph = False
+            prev_is_blank = True
             continue
 
         fence_m = OPEN_FENCE_RE.match(line)
         if fence_m:
             indent, ticks, info = fence_m.group(1), fence_m.group(2), fence_m.group(3)
             if not (ticks[0] == "`" and "`" in info):
+                info_s = info.strip(" \t")
+                is_ev_tag = info_s == "pr-evidence" or info_s.startswith(("pr-evidence ", "pr-evidence\t"))
                 fence_char = ticks[0]
                 fence_len = len(ticks)
-                in_target = indent == "" and info.strip(" \t") == "pr-evidence"
-                in_paragraph = False
                 buf = []
+                in_target = False
+                fence_indented = indent != ""
+                if is_ev_tag:
+                    if indent != "":
+                        placement_errors.append("'pr-evidence' fenced block must start at column 0")
+                    elif info_s != "pr-evidence":
+                        placement_errors.append("'pr-evidence' fenced block must not include trailing info tokens")
+                    elif not prev_is_blank:
+                        placement_errors.append(
+                            "'pr-evidence' fenced block must start at the beginning of the PR body "
+                            "or after an ASCII blank line"
+                        )
+                    else:
+                        in_target = True
+                prev_is_blank = False
                 continue
 
         matched_html = False
@@ -495,37 +382,16 @@ def _extract_pr_evidence_blocks(pr_body: str) -> tuple[list[str], bool]:
             if start_re.match(line):
                 if not end_re.search(line):
                     html_end_re = end_re
-                in_paragraph = False
+                    html_indented = line.startswith(" ")
+                prev_is_blank = False
                 matched_html = True
                 break
         if matched_html:
             continue
 
-        if HTML_TYPE6_START_RE.match(line) or (not in_paragraph and _is_html_type7_line(line)):
-            html_end_blank = True
-            in_paragraph = False
-            continue
+        prev_is_blank = False
 
-        if in_paragraph and SETEXT_UNDERLINE_RE.match(line):
-            in_paragraph = False
-            continue
-
-        leaf, peeled = _strip_container_prefixes(line, in_paragraph=in_paragraph)
-        if (
-            leaf.strip(" \t") == ""
-            or ((peeled or not in_paragraph) and _leading_columns(leaf) >= 4)
-            or ATX_HEADING_RE.match(leaf)
-            or THEMATIC_BREAK_RE.match(leaf)
-            or OPEN_FENCE_RE.match(leaf)
-            or HTML_TYPE6_START_RE.match(leaf)
-            or any(start_re.match(leaf) for start_re, _ in HTML_BLOCK_PAIRS)
-        ):
-            in_paragraph = False
-            continue
-
-        in_paragraph = True
-
-    return blocks, fence_char is not None and in_target
+    return blocks, fence_char is not None and in_target, placement_errors
 
 
 def _no_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -827,14 +693,6 @@ def _scan_quoted_git_token(text: str, start: int) -> int:
     return -1
 
 
-def _strip_side_prefix(path: str, prefix: str) -> str:
-    if path == "/dev/null":
-        return ""
-    if path.startswith(prefix):
-        path = path[len(prefix) :]
-    return normalize_posix_path(path)
-
-
 def _strip_raw_prefix(path: str, prefix: str) -> str:
     if path == "/dev/null":
         return ""
@@ -953,9 +811,17 @@ def _extract_raw_git_paths(diff_text: str) -> set[str]:
     return paths
 
 
-def _strip_diff_prefix(raw_path: str, prefix: str) -> str:
-    path = _unquote_git_path(raw_path.split("\t", 1)[0].strip())
-    return _strip_side_prefix(path, prefix)
+def _parse_text_header_path(raw_header: str, prefix: str) -> str | None:
+    raw_tok = _unquote_git_path(raw_header.split("\t", 1)[0].strip())
+    if raw_tok == "/dev/null":
+        return None
+    if not raw_tok:
+        raise ValueError(f"empty diff file header path: {raw_header!r}")
+    stripped = raw_tok[len(prefix) :] if (prefix and raw_tok.startswith(prefix)) else raw_tok
+    norm = normalize_posix_path(stripped)
+    if not norm:
+        raise ValueError(f"empty normalized diff path in header: {raw_header!r}")
+    return norm
 
 
 def _is_weakening_candidate(path: str, policy: Policy) -> bool:
@@ -983,6 +849,9 @@ def parse_diff_details(diff_text: str) -> tuple[list[str], list[tuple[str, int, 
     is_prefixed = True
     binary_seen_for_stanza = False
     saw_text_headers = False
+    stanza_pending = False
+    saw_rename_or_copy = False
+    pending_from_kind: str | None = None
     new_line_no = 0
     rem_old = 0
     rem_new = 0
@@ -997,11 +866,23 @@ def parse_diff_details(diff_text: str) -> tuple[list[str], list[tuple[str, int, 
             seen_binary.add(path)
             binary_files.append(path)
 
+    def _flush_stanza() -> None:
+        nonlocal stanza_pending, pending_from_kind
+        if pending_from_kind is not None:
+            raise ValueError(f"incomplete {pending_from_kind} header without matching target")
+        if stanza_pending:
+            if old_file:
+                _record_file(old_file)
+            if current_file:
+                _record_file(current_file)
+            stanza_pending = False
+
     for line in _split_lf_lines(diff_text):
         if rem_old > 0 or rem_new > 0:
             if line.startswith("+"):
-                if current_file is not None:
-                    added_lines.append((current_file, new_line_no, line[1:]))
+                if current_file is None:
+                    raise ValueError("added hunk line with no destination file")
+                added_lines.append((current_file, new_line_no, line[1:]))
                 new_line_no += 1
                 rem_new = max(0, rem_new - 1)
             elif line.startswith("-"):
@@ -1015,6 +896,7 @@ def parse_diff_details(diff_text: str) -> tuple[list[str], list[tuple[str, int, 
 
         hdr = line.rstrip("\r")
         if hdr.startswith("diff --git "):
+            _flush_stanza()
             hl, hr, rl, rr, pref = _parse_diff_git_tokens(hdr[len("diff --git ") :])
             norm_l = normalize_posix_path(rl) if rl else ""
             norm_r = normalize_posix_path(rr) if rr else ""
@@ -1029,20 +911,47 @@ def parse_diff_details(diff_text: str) -> tuple[list[str], list[tuple[str, int, 
             current_file = norm_r
             binary_seen_for_stanza = False
             saw_text_headers = False
-            _record_file(old_file)
-            _record_file(current_file)
+            saw_rename_or_copy = False
+            pending_from_kind = None
+            stanza_pending = True
         elif hdr.startswith(("rename from ", "copy from ")):
+            kind = "rename" if hdr.startswith("rename ") else "copy"
+            if pending_from_kind is not None or saw_text_headers or binary_seen_for_stanza:
+                raise ValueError(f"unexpected {kind} from header: {hdr!r}")
             raw_from = _unquote_git_path(hdr.split(" ", 2)[2])
             norm_from = normalize_posix_path(raw_from)
             if not norm_from:
                 raise ValueError(f"empty rename/copy path: {hdr!r}")
             if norm_hdr_left is not None and norm_from != norm_hdr_left:
-                raise ValueError(f"conflicting rename/copy source {hdr!r} for diff header {hdr_left!r}")
+                if (
+                    is_prefixed
+                    and not saw_rename_or_copy
+                    and hdr_left is not None
+                    and hdr_right is not None
+                    and normalize_posix_path(hdr_left) == norm_from
+                ):
+                    lit_l = normalize_posix_path(hdr_left)
+                    lit_r = normalize_posix_path(hdr_right)
+                    if not lit_l or not lit_r:
+                        raise ValueError(f"empty normalized prefixless diff header: {hdr_left!r} -> {hdr_right!r}")
+                    is_prefixed = False
+                    norm_hdr_left = lit_l
+                    norm_hdr_right = lit_r
+                    old_file = lit_l
+                    current_file = lit_r
+                else:
+                    raise ValueError(f"conflicting rename/copy source {hdr!r} for diff header {hdr_left!r}")
             hdr_left = ("a/" + raw_from) if is_prefixed else raw_from
             norm_hdr_left = norm_from
             old_file = norm_from
-            _record_file(old_file)
+            saw_rename_or_copy = True
+            pending_from_kind = kind
+            if not stanza_pending:
+                _record_file(old_file)
         elif hdr.startswith(("rename to ", "copy to ")):
+            kind = "rename" if hdr.startswith("rename ") else "copy"
+            if pending_from_kind != kind or saw_text_headers or binary_seen_for_stanza:
+                raise ValueError(f"unexpected {kind} to header without matching {kind} from: {hdr!r}")
             raw_to = _unquote_git_path(hdr.split(" ", 2)[2])
             norm_to = normalize_posix_path(raw_to)
             if not norm_to:
@@ -1052,28 +961,38 @@ def parse_diff_details(diff_text: str) -> tuple[list[str], list[tuple[str, int, 
             hdr_right = ("b/" + raw_to) if is_prefixed else raw_to
             norm_hdr_right = norm_to
             current_file = norm_to
-            _record_file(current_file)
+            saw_rename_or_copy = True
+            pending_from_kind = None
+            if not stanza_pending:
+                _record_file(current_file)
         elif hdr.startswith("--- "):
-            p_old = _strip_diff_prefix(hdr[4:], "a/" if is_prefixed else "")
-            if norm_hdr_left is not None and p_old and p_old != norm_hdr_left:
+            _flush_stanza()
+            p_old = _parse_text_header_path(hdr[4:], "a/" if is_prefixed else "")
+            if p_old is None and hdr_left is not None and (saw_rename_or_copy or norm_hdr_left != norm_hdr_right):
+                raise ValueError(f"contradictory /dev/null --- header {hdr!r}")
+            if norm_hdr_left is not None and p_old is not None and p_old != norm_hdr_left:
                 raise ValueError(f"conflicting --- header {hdr!r} for diff header {hdr_left!r}")
             saw_text_headers = True
             if hdr_left is None:
                 binary_seen_for_stanza = False
-            old_file = p_old or None
+            old_file = p_old
             if old_file:
                 _record_file(old_file)
         elif hdr.startswith("+++ "):
-            new_path = _strip_diff_prefix(hdr[4:], "b/" if is_prefixed else "")
-            if norm_hdr_right is not None and new_path and new_path != norm_hdr_right:
+            _flush_stanza()
+            new_path = _parse_text_header_path(hdr[4:], "b/" if is_prefixed else "")
+            if new_path is None and hdr_right is not None and (saw_rename_or_copy or norm_hdr_left != norm_hdr_right):
+                raise ValueError(f"contradictory /dev/null +++ header {hdr!r}")
+            if norm_hdr_right is not None and new_path is not None and new_path != norm_hdr_right:
                 raise ValueError(f"conflicting +++ header {hdr!r} for diff header {hdr_right!r}")
             saw_text_headers = True
-            current_file = new_path or None
+            current_file = new_path
             if new_path:
                 _record_file(new_path)
             elif old_file:
                 _record_file(old_file)
         elif (hdr.startswith("Binary files ") and hdr.endswith(" differ")) or hdr == "GIT binary patch":
+            _flush_stanza()
             if binary_seen_for_stanza or saw_text_headers:
                 raise ValueError(f"repeated or conflicting binary diff marker: {hdr!r}")
             if current_file is None and old_file is None:
@@ -1082,10 +1001,11 @@ def parse_diff_details(diff_text: str) -> tuple[list[str], list[tuple[str, int, 
                 if hdr_left is None or hdr_right is None:
                     raise ValueError(f"binary diff marker without diff header: {hdr!r}")
                 pair = hdr[len("Binary files ") : -len(" differ")]
-                expected_pairs = (
-                    (hdr_left, hdr_right),
-                    ("/dev/null", hdr_right),
-                    (hdr_left, "/dev/null"),
+                allow_devnull = (not saw_rename_or_copy) and (norm_hdr_left == norm_hdr_right)
+                expected_pairs: tuple[tuple[str, str], ...] = (
+                    ((hdr_left, hdr_right), ("/dev/null", hdr_right), (hdr_left, "/dev/null"))
+                    if allow_devnull
+                    else ((hdr_left, hdr_right),)
                 )
                 matched_pair = next(
                     ((el, er) for el, er in expected_pairs if _matches_binary_pair(pair, el, er)),
@@ -1099,11 +1019,13 @@ def parse_diff_details(diff_text: str) -> tuple[list[str], list[tuple[str, int, 
             binary_seen_for_stanza = True
             _record_binary(binary_target)
         elif hdr.startswith("@@ "):
+            _flush_stanza()
             hunk_m = HUNK_RE.match(hdr)
             if hunk_m:
                 rem_old = int(hunk_m.group(2)) if hunk_m.group(2) is not None else 1
                 new_line_no = int(hunk_m.group(3))
                 rem_new = int(hunk_m.group(4)) if hunk_m.group(4) is not None else 1
+    _flush_stanza()
     return changed_files, added_lines, binary_files
 
 
@@ -1260,15 +1182,18 @@ def evaluate_pr(
                 "(re-generate diff with text hunks or use --base/--head)"
             )
 
-    blocks, unclosed = _extract_pr_evidence_blocks(pr_body)
+    blocks, unclosed, placement_errors = _extract_pr_evidence_blocks(pr_body)
     data: dict[str, Any] | None = None
+    if placement_errors:
+        errors.extend(placement_errors)
     if unclosed:
         errors.append("unclosed 'pr-evidence' fenced block")
     elif not blocks:
-        errors.append("missing 'pr-evidence' fenced JSON block (schema 'pr-evidence-1')")
+        if not placement_errors:
+            errors.append("missing 'pr-evidence' fenced JSON block (schema 'pr-evidence-1')")
     elif len(blocks) > 1:
         errors.append(f"duplicate 'pr-evidence' fenced JSON blocks found ({len(blocks)}; keep exactly one)")
-    else:
+    elif not placement_errors:
         data = _parse_evidence_json(blocks[0], errors)
 
     declared_ids = _parse_weakening_exceptions(data, errors) if data is not None else set()

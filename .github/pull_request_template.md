@@ -8,8 +8,8 @@
 
 ## Proof & Verification
 
-<!-- Keep exactly one column-0 ```pr-evidence JSON block (schema "pr-evidence-1").
-Do not indent the fence or place it inside HTML comments, outer fences, or blockquotes.
+<!-- Keep exactly one column-0 ```pr-evidence JSON block (schema "pr-evidence-1") at the start of the PR body or preceded by a blank line.
+Do not indent the fence, add extra info tokens, or place it inside HTML blocks, outer fences, or blockquotes.
 Required keys: schema, proof_commands, risk_gate, weakening_exceptions.
 Conditional keys (omit or set to null when not triggered; always validated when non-null):
 - ui_evidence: required when UI paths change (status verified | no-visual-change); use not-applicable or null only when no UI paths change.

@@ -15,7 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `weakening_patterns`).
 - **PR evidence and verification-integrity guard** (`tools/scripts/check-pr-evidence.py`,
   `tools/scripts/check-pr-evidence.test.py`, CI job `pr-evidence` in `.github/workflows/ci.yml`):
-  standalone Python 3.11+ stdlib check validating a single column-0 ```` ```pr-evidence ```` JSON
+  standalone Python 3.11+ stdlib check validating a single blank-line-isolated column-0 ```` ```pr-evidence ```` JSON
   block (`schema: "pr-evidence-1"`) with strict duplicate-key and exact-key checks (`proof_commands`,
   `risk_gate`, exact lowercase ASCII `weakening_exceptions`, conditional `ui_evidence`,
   `motion_evidence`, and `negative_control` with `failed_as_expected: true`), added-line weakening

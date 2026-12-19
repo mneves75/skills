@@ -54,7 +54,7 @@ boundaries explicit:
 - **`.github/pull_request_template.md`** captures Problem & Solution, Locked Decisions, Proof &
   Verification (with the `pr-evidence` JSON block), and Attribution.
 - **`.github/pr-risk-policy.json`** + **`tools/scripts/check-pr-evidence.py`** (CI job
-  `pr-evidence`) validate a single column-0 ```` ```pr-evidence ```` JSON block
+  `pr-evidence`) validate a single blank-line-isolated column-0 ```` ```pr-evidence ```` JSON block
   (`schema: "pr-evidence-1"`) with strict duplicate-key and exact-key checks: required
   `proof_commands`, `risk_gate` (`human-review-required` when high-risk paths change), and
   exact lowercase ASCII `weakening_exceptions` (must match detected weakening findings), plus

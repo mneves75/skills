@@ -184,6 +184,9 @@ class EvaluatePrTest(unittest.TestCase):
             f"> ```pr-evidence\n> {valid_json}\n> ```\n",
             f"    ```pr-evidence\n    {valid_json}\n    ```\n",
             f" ```pr-evidence\n{valid_json}\n ```\n",
+            f"```pr-evidence extra\n{valid_json}\n```\n",
+            make_body(valid_json) + "\n ```pr-evidence\n" + valid_json + "\n ```\n",
+            make_body(valid_json) + "\n```pr-evidence extra\n" + valid_json + "\n```\n",
             f"Inline ```pr-evidence``` {valid_json}\n",
             f"```pr-evidence\n{valid_json}\n```\x0c\n",
         ]
@@ -208,13 +211,19 @@ class EvaluatePrTest(unittest.TestCase):
         # Tilde fence works at column 0.
         self.assertTrue(MOD.evaluate_pr(make_body(valid_json, fence="~~~"), ["src/util.py"], [], self.policy)["ok"])
 
-        # Linear-time fence extraction and proof-result validation on pathological inputs.
-        evil_body = ("[" * 8000) + ("`" * 4000) + "\n" + make_body(valid_json)
+        # Linear-time fence extraction (both blank-line-separated valid and missing-blank-line invalid).
+        evil_prefix = ("[" * 8000) + ("`" * 4000)
         t0 = time.monotonic()
-        res_fast = MOD.evaluate_pr(evil_body, ["src/util.py"], [], self.policy)
+        res_fast = MOD.evaluate_pr(evil_prefix + "\n\n" + make_body(valid_json), ["src/util.py"], [], self.policy)
         elapsed = time.monotonic() - t0
         self.assertTrue(res_fast["ok"], res_fast)
         self.assertLess(elapsed, 0.5, f"fence extraction too slow: {elapsed:.3f}s")
+
+        t0_nb = time.monotonic()
+        res_fast_nb = MOD.evaluate_pr(evil_prefix + "\n" + make_body(valid_json), ["src/util.py"], [], self.policy)
+        elapsed_nb = time.monotonic() - t0_nb
+        self.assertFalse(res_fast_nb["ok"], res_fast_nb)
+        self.assertLess(elapsed_nb, 0.5, f"fence extraction (no blank line) too slow: {elapsed_nb:.3f}s")
 
         for bad_res in ("a" * 16000, "./" + "a" * 16000 + "@", "." * 16000 + ".json"):
             with self.subTest(bad_res_prefix=bad_res[:12]):
@@ -244,71 +253,68 @@ class EvaluatePrTest(unittest.TestCase):
         )
         self.assertFalse(MOD.evaluate_pr(dup_after_inline, [".github/CODEOWNERS"], [], self.policy)["ok"])
 
-        # Real CommonMark §4.6 HTML blocks still mask wrapped pr-evidence fences.
-        masked_html = [
-            f"<pre>\n{make_body(valid_json)}</pre>\n",
-            f"<script>\n{make_body(valid_json)}</script>\n",
-            f"<![CDATA[\n{make_body(valid_json)}]]>\n",
-            f"<div>\n{make_body(valid_json)}</div>\n",
-            f"<div>\n\u00a0\n{make_body(valid_json)}</div>\n",
-            f"<span>\n{make_body(valid_json)}</span>\n",
-            f"<span/>\n{make_body(valid_json)}",
-            f"<span hidden inert>\n{make_body(valid_json)}",
-            f"<input disabled name=demo>\n{make_body(valid_json)}",
-            f"  \tcode\n<span>\n{make_body(valid_json)}",
-            f'<x-a title="a>b">\n{make_body(valid_json)}',
-            f"# Review\n<span>\n{make_body(valid_json)}",
-            f"> # Review\n<span>\n{make_body(valid_json)}",
-            f"- # Review\n<span>\n{make_body(valid_json)}",
-            f"1. # Review\n<span>\n{make_body(valid_json)}",
-            f"> ---\n<span>\n{make_body(valid_json)}",
-            f">\n<span>\n{make_body(valid_json)}",
-            f"hello\n1. # Review\n<span>\n{make_body(valid_json)}",
-            f"hello\n-\n<span>\n{make_body(valid_json)}",
-            f"hello\n>     code\n<span>\n{make_body(valid_json)}",
-            f"---\n<span>\n{make_body(valid_json)}",
-            f"Title\n===\n<span>\n{make_body(valid_json)}",
-            f"<!--\n{make_body(valid_json)}-->\n",
+        # Column-0 HTML block types 1–5 mask wrapped pr-evidence fences across blank lines.
+        masked_html_types_1_to_5 = [
+            f"<pre>\n\n{make_body(valid_json)}</pre>\n",
+            f"<script>\n\n{make_body(valid_json)}</script>\n",
+            f"<![CDATA[\n\n{make_body(valid_json)}]]>\n",
+            f"<!--\n\n{make_body(valid_json)}-->\n",
+            f"<!DOCTYPE\nhtml\n\n{make_body(valid_json)}>\n",
+            f"  <!--\n\n{make_body(valid_json)}-->\n",
         ]
-        for body in masked_html:
-            with self.subTest(body=body[:24]):
+        for body in masked_html_types_1_to_5:
+            with self.subTest(masked_type15=body[:24]):
                 self.assertFalse(MOD.evaluate_pr(body, ["src/util.py"], [], self.policy)["ok"])
 
-        # Invalid tag or indented/olist-2 continuation between two valid blocks must NOT hide duplicates.
-        for dup_body in (
-            f"{make_body(valid_json)}\n<span x=>\n{make_body(standard_json)}",
+        # A closed HTML comment followed by a blank line leaves the active evidence fence valid.
+        comment_then_valid = f"<!--\n{make_body(standard_json)}-->\n\n{make_body(valid_json)}"
+        self.assertTrue(MOD.evaluate_pr(comment_then_valid, [".github/CODEOWNERS"], [], self.policy)["ok"])
+
+        # Non-blank-preceded fences (including F-45, F-46, Type 6/7, nbsp, paragraphs) fail closed.
+        no_blank_prefixes = [
+            "<div>\n",
+            "<div>\n\u00a0\n",
+            "<span>\n",
+            "<span/>\n",
+            "<span hidden inert>\n",
+            "hello\n01. # Review\n<span>\n",
+            "1. hello\n2. # Review\n<span>\n",
+            "> hello\n> ===\n<span>\n",
+            "hello\n",
+            "<details><summary>Proof</summary>\n",
+            "hello\n    continuation\n<span>\n",
+            "<!-- closed -->\n",
+        ]
+        for prefix in no_blank_prefixes:
+            with self.subTest(no_blank_prefix=prefix[:28]):
+                self.assertFalse(MOD.evaluate_pr(prefix + make_body(valid_json), [".github/CODEOWNERS"], [], self.policy)["ok"])
+            with self.subTest(blank_isolated_prefix=prefix[:28]):
+                # Adding an ASCII blank line guarantees top-level CodeBlock isolation in GFM.
+                isolated_single = prefix + "\n" + make_body(valid_json)
+                self.assertTrue(MOD.evaluate_pr(isolated_single, [".github/CODEOWNERS"], [], self.policy)["ok"], isolated_single)
+                isolated_dup = isolated_single + "\n" + prefix + "\n" + make_body(standard_json)
+                res_dup = MOD.evaluate_pr(isolated_dup, [".github/CODEOWNERS"], [], self.policy)
+                self.assertFalse(res_dup["ok"], res_dup)
+                self.assertTrue(any("duplicate" in e for e in res_dup["errors"]), res_dup)
+
+        # Unclosed indented HTML/fence ambiguity fails closed; closed indented fence followed by blank line passes.
+        for ambig_body in (
+            f"{make_body(valid_json)}\n- item\n\n  <!--\n\n{make_body(standard_json)}",
+            f"{make_body(valid_json)}\n- item\n\n  ```markdown\n\n{make_body(standard_json)}",
             f"{make_body(valid_json)}\nhello\n    continuation\n<span>\n{make_body(standard_json)}",
         ):
-            with self.subTest(dup_body=dup_body[-40:]):
-                res_dup_tag = MOD.evaluate_pr(dup_body, [".github/CODEOWNERS"], [], self.policy)
-                self.assertFalse(res_dup_tag["ok"], res_dup_tag)
-                self.assertTrue(any("duplicate" in e for e in res_dup_tag["errors"]), res_dup_tag)
+            with self.subTest(ambig_body=ambig_body[-36:]):
+                self.assertFalse(MOD.evaluate_pr(ambig_body, [".github/CODEOWNERS"], [], self.policy)["ok"])
 
-        # After a blank line following a Type 6 block, or invalid/paragraph-interrupted Type 7, the fence is active.
-        for active_body in (
-            f"<details><summary>Proof</summary>\n\n{make_body(valid_json)}\n</details>\n",
-            f'<span a="1"b="2">\n{make_body(valid_json)}',
-            f"hello\n<span>\n{make_body(valid_json)}</span>\n",
-            f"hello\n    continuation\n<span>\n{make_body(valid_json)}",
-            f"hello\n2. # Review\n<span>\n{make_body(valid_json)}",
-            f"hello\n1.\n<span>\n{make_body(valid_json)}",
-            f"> quote\n<span>\n{make_body(valid_json)}",
-            f"- item\n<span>\n{make_body(valid_json)}",
-        ):
-            with self.subTest(active_body=active_body[:24]):
-                self.assertTrue(MOD.evaluate_pr(active_body, [".github/CODEOWNERS"], [], self.policy)["ok"])
+        closed_indented_ok = f"- item\n\n  ```bash\n  echo hi\n  ```\n\n{make_body(valid_json)}"
+        self.assertTrue(MOD.evaluate_pr(closed_indented_ok, [".github/CODEOWNERS"], [], self.policy)["ok"])
 
-        t_tag = time.monotonic()
-        many_attrs = "<a " + ("b=1 " * 4000) + "!\n" + make_body(valid_json)
-        self.assertTrue(MOD.evaluate_pr(many_attrs, [".github/CODEOWNERS"], [], self.policy)["ok"])
-        self.assertLess(time.monotonic() - t_tag, 0.2)
-
-        # F-44: repeated container prefix markers must stay linear O(n).
-        for prefix in (("- " * 8000) + "x\n", ("- " * 8000) + "\n"):
-            with self.subTest(prefix_tail=prefix[-4:]):
-                t_cont = time.monotonic()
-                self.assertTrue(MOD.evaluate_pr(prefix + make_body(valid_json), [".github/CODEOWNERS"], [], self.policy)["ok"])
-                self.assertLess(time.monotonic() - t_cont, 0.2)
+        # Repeated container prefix markers must stay linear O(n).
+        t_cont = time.monotonic()
+        self.assertTrue(
+            MOD.evaluate_pr(("- " * 8000) + "x\n\n" + make_body(valid_json), [".github/CODEOWNERS"], [], self.policy)["ok"]
+        )
+        self.assertLess(time.monotonic() - t_cont, 0.2)
 
     def test_f32_diff_git_mode_only_and_binary_files(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -502,6 +508,40 @@ class EvaluatePrTest(unittest.TestCase):
                     "diff --git a// b//\n"
                     "Binary files a// and b// differ\n",
                 ),
+                (
+                    "rename_binary_devnull",
+                    "diff --git a/old.bin b/src/run.py\n"
+                    "rename from old.bin\n"
+                    "rename to src/run.py\n"
+                    "Binary files a/old.bin and /dev/null differ\n",
+                ),
+                (
+                    "diff_paths_binary_devnull",
+                    "diff --git a/old.bin b/src/run.py\n"
+                    "Binary files a/old.bin and /dev/null differ\n",
+                ),
+                (
+                    "empty_norm_text_dest",
+                    "diff --git a/src/run.py b/src/run.py\n"
+                    "--- a/src/run.py\n"
+                    "+++ b/./\n"
+                    "@@ -0,0 +1 @@\n"
+                    "+pytest.skip()\n",
+                ),
+                (
+                    "added_line_on_devnull",
+                    "diff --git a/src/run.py b/src/run.py\n"
+                    "--- a/src/run.py\n"
+                    "+++ /dev/null\n"
+                    "@@ -0,0 +1 @@\n"
+                    "+pytest.skip()\n",
+                ),
+                (
+                    "mixed_prefixless_rename",
+                    "diff --git a/LICENSE b/LICENSE\n"
+                    "rename from a/LICENSE\n"
+                    "rename to LICENSE\n",
+                ),
             ):
                 with self.subTest(binary_case=label):
                     bf = Path(tmp) / f"bin_{label}.diff"
@@ -530,6 +570,49 @@ class EvaluatePrTest(unittest.TestCase):
                 check=False,
             )
             self.assertEqual(np_lit_ok.returncode, 0, np_lit_ok.stderr + np_lit_ok.stdout)
+
+            # F-48: valid prefixless 100% rename disambiguates a/LICENSE -> b/LICENSE with no stale LICENSE.
+            p0_ren = Path(tmp) / "p0_ren.diff"
+            p0_ren.write_text(
+                "diff --git a/LICENSE b/LICENSE\n"
+                "similarity index 100%\n"
+                "rename from a/LICENSE\n"
+                "rename to b/LICENSE\n",
+                encoding="utf-8",
+            )
+            p0_ren_ok = subprocess.run(
+                [sys.executable, str(SCRIPT), "--policy", str(POLICY_PATH), "--diff-file", str(p0_ren), "--pr-body-env", "PR_BODY", "--json"],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(p0_ren_ok.returncode, 0, p0_ren_ok.stderr + p0_ren_ok.stdout)
+            self.assertEqual(json.loads(p0_ren_ok.stdout)["changed_files"], ["a/LICENSE", "b/LICENSE"])
+
+            # F-48: valid prefixless rename with edit still scans weakening patterns on b/src/run.py.
+            p0_edit = Path(tmp) / "p0_edit.diff"
+            p0_edit.write_text(
+                "diff --git a/LICENSE b/src/run.py\n"
+                "similarity index 80%\n"
+                "rename from a/LICENSE\n"
+                "rename to b/src/run.py\n"
+                "--- a/LICENSE\n"
+                "+++ b/src/run.py\n"
+                "@@ -1 +1 @@\n"
+                "-x\n"
+                "+pytest.skip()\n",
+                encoding="utf-8",
+            )
+            p0_edit_fail = subprocess.run(
+                [sys.executable, str(SCRIPT), "--policy", str(POLICY_PATH), "--diff-file", str(p0_edit), "--pr-body-env", "PR_BODY"],
+                env=env_neg,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(p0_edit_fail.returncode, 1, p0_edit_fail.stderr + p0_edit_fail.stdout)
+            self.assertIn("py-test-skip", p0_edit_fail.stdout)
 
             # Valid prefixed binary diff for `src/a and b.py` is caught as uninspected binary diff (exit 1).
             and_bin = Path(tmp) / "and_bin.diff"
