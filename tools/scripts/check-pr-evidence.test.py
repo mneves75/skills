@@ -274,6 +274,33 @@ class EvaluatePrTest(unittest.TestCase):
         )
         self.assertFalse(res_sub["ok"], res_sub)
 
+        for bad_cite in ("py-test-skip_", "_py-test-skip"):
+            with self.subTest(bad_cite=bad_cite):
+                bad_body = (
+                    "## Proof\n\nRan `pytest` -> 1 passed.\n\n"
+                    "## Verification Integrity & Risk\n\n"
+                    f"Mentioned `{bad_cite}` with negative control proving invalid input fails.\n"
+                )
+                self.assertFalse(
+                    MOD.evaluate_pr(
+                        bad_body, ["tests/test_app.py"], [("tests/test_app.py", 3, "pytest.skip('later')")], self.policy
+                    )["ok"]
+                )
+
+        valid_backtick_body = (
+            "## Proof\n\nRan `pytest` -> 1 passed.\n\n"
+            "## Verification Integrity & Risk\n\n"
+            "Mentioned `py-test-skip` with negative control proving invalid input fails.\n"
+        )
+        self.assertTrue(
+            MOD.evaluate_pr(
+                valid_backtick_body,
+                ["tests/test_app.py"],
+                [("tests/test_app.py", 3, "pytest.skip('later')")],
+                self.policy,
+            )["ok"]
+        )
+
     def test_f03_offset_preservation_and_multiline_comment_heading(self) -> None:
         fenced_then_valid = (
             "## Notes\n\n```markdown\nline one longer text\n## Proof\nTBD\n```\n\n"

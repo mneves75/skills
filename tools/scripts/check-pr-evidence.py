@@ -120,7 +120,7 @@ _DENIED_RISK_RE = re.compile(
     re.IGNORECASE,
 )
 _NEGATED_CONTROL_RE = re.compile(
-    r"\b(?:no|not|without|didn't|did not|never|skip(?:ped)?|unable to|missing|absent|none)[ \t]+(?:[a-z]+[ \t]+){0,3}"
+    r"(?<![a-z0-9_-])(?:no|not|without|didn't|did not|never|skip(?:ped)?|unable to|missing|absent|none)[ \t]+(?:[a-z]+[ \t]+){0,3}"
     r"(?:negative[\s-]controls?|planted[\s-](?:failure|regression|violation)|still fails?|failed before|fails? on broken)\b"
     r"|\b(?:negative[\s-]controls?|planted[\s-](?:failure|regression|violation))(?:[ \t]*[:=][ \t]*|[ \t]+(?:(?:is|was|were|are)[ \t]+)?)"
     r"(?:none|n/?a|missing|absent|no|false|not[ \t]+(?:run|performed|executed|tested|added|needed|applicable)|skipped|omitted)\b",
@@ -654,7 +654,7 @@ def _scan_weakening_patterns(
     positive_integrity = _NEGATED_CONTROL_RE.sub("", norm_integrity)
     has_control = bool(WEAKENING_CONTROL_RE.search(positive_integrity))
     for finding in findings:
-        if not (_has_finding_citation(norm_integrity, finding["id"]) and has_control):
+        if not (_has_finding_citation(integrity_text, finding["id"]) and has_control):
             unacknowledged.append(finding)
             errors.append(
                 f"unacknowledged weakening pattern '{finding['id']}' in {finding['file']}:{finding['line']} "
