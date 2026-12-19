@@ -65,7 +65,10 @@ HTML_TYPE6_START_RE = re.compile(
     r"|track|ul)(?:[ \t>]|/>|$)",
     re.IGNORECASE,
 )
-HTML_TYPE7_START_RE = re.compile(r"^ {0,3}</?[A-Za-z][A-Za-z0-9-]*(?:[ \t][^<>]*)?>[ \t]*$")
+ATX_HEADING_RE = re.compile(r"^ {0,3}#{1,6}(?:[ \t]|$)")
+THEMATIC_BREAK_RE = re.compile(r"^ {0,3}(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$")
+SETEXT_UNDERLINE_RE = re.compile(r"^ {0,3}(?:=+|-+)[ \t]*$")
+UNQUOTED_ATTR_BAD_CHARS = frozenset(" \t\"'=<>`")
 
 ALLOWED_TOP_KEYS = frozenset(
     {
@@ -146,9 +149,9 @@ RESULT_FILE_SUFFIXES = (
     ".js",
     ".sh",
 )
-RESULT_REL_PATH_RE = re.compile(r"^(?:\./|~/)[A-Za-z0-9._/-]*[A-Za-z0-9_-][A-Za-z0-9._/-]*$")
+RESULT_REL_PATH_RE = re.compile(r"^(?:\./|~/)[A-Za-z0-9._/-]+$")
+RESULT_STEM_RE = re.compile(r"^[A-Za-z0-9._/-]+$")
 RESULT_MULTI_SEGMENT_RE = re.compile(r"^/?[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+){2,}$")
-RESULT_FILENAME_RE = re.compile(r"^[A-Za-z0-9._/-]*[A-Za-z0-9_-]\.[A-Za-z0-9]+$")
 GIT_ESCAPE_MAP = {"\\": "\\", '"': '"', "t": "\t", "n": "\n", "r": "\r", "a": "\a", "b": "\b", "f": "\f", "v": "\v"}
 GIT_DIFF_CHUNK_SIZE = 200
 CONCRETE_FAILURE_RE = re.compile(
@@ -280,12 +283,84 @@ def _has_concrete_result_token(result: str) -> bool:
             return True
         if tok.startswith("https://") and len(tok) > len("https://"):
             return True
-        if tok.startswith(("./", "~/")) and RESULT_REL_PATH_RE.fullmatch(tok):
+        if (
+            tok.startswith(("./", "~/"))
+            and RESULT_REL_PATH_RE.fullmatch(tok) is not None
+            and any(c.isalnum() or c in "_-" for c in tok[2:])
+        ):
             return True
         if tok.count("/") >= 2 and RESULT_MULTI_SEGMENT_RE.fullmatch(tok):
             return True
-        if tok.lower().endswith(RESULT_FILE_SUFFIXES) and RESULT_FILENAME_RE.fullmatch(tok):
-            return True
+        if tok.lower().endswith(RESULT_FILE_SUFFIXES):
+            stem, _ = tok.rsplit(".", 1)
+            if stem and RESULT_STEM_RE.fullmatch(stem) is not None and (stem[-1].isalnum() or stem[-1] in "_-"):
+                return True
+    return False
+
+
+def _is_html_type7_line(line: str) -> bool:
+    """Match CommonMark §6.6 Type 7 standalone open/closing tag lines in linear O(n) time."""
+    n = len(line)
+    i = 0
+    while i < n and i < 3 and line[i] == " ":
+        i += 1
+    if i >= n or line[i] != "<":
+        return False
+    i += 1
+    if i >= n:
+        return False
+    is_close = line[i] == "/"
+    if is_close:
+        i += 1
+    if i >= n or not (line[i].isascii() and line[i].isalpha()):
+        return False
+    i += 1
+    while i < n and ((line[i].isascii() and line[i].isalnum()) or line[i] == "-"):
+        i += 1
+    if is_close:
+        while i < n and line[i] in (" ", "\t"):
+            i += 1
+        return i < n and line[i] == ">" and line[i + 1 :].strip(" \t") == ""
+    while i < n:
+        ws = 0
+        while i < n and line[i] in (" ", "\t"):
+            ws += 1
+            i += 1
+        if i >= n:
+            return False
+        if line[i] == ">":
+            return line[i + 1 :].strip(" \t") == ""
+        if line[i] == "/" and i + 1 < n and line[i + 1] == ">":
+            return line[i + 2 :].strip(" \t") == ""
+        if ws == 0:
+            return False
+        if not ((line[i].isascii() and line[i].isalpha()) or line[i] in ("_", ":")):
+            return False
+        i += 1
+        while i < n and ((line[i].isascii() and line[i].isalnum()) or line[i] in ("_", ".", ":", "-")):
+            i += 1
+        while i < n and line[i] in (" ", "\t"):
+            i += 1
+        if i < n and line[i] == "=":
+            i += 1
+            while i < n and line[i] in (" ", "\t"):
+                i += 1
+            if i >= n:
+                return False
+            if line[i] in ('"', "'"):
+                quote = line[i]
+                i += 1
+                while i < n and line[i] != quote:
+                    i += 1
+                if i >= n:
+                    return False
+                i += 1
+            else:
+                val_start = i
+                while i < n and line[i] not in UNQUOTED_ATTR_BAD_CHARS:
+                    i += 1
+                if i == val_start:
+                    return False
     return False
 
 
@@ -303,7 +378,7 @@ def _extract_pr_evidence_blocks(pr_body: str) -> tuple[list[str], bool]:
     in_target = False
     html_end_re: re.Pattern[str] | None = None
     html_end_blank = False
-    prev_was_blank = True
+    in_paragraph = False
     buf: list[str] = []
 
     for line in _split_lf_lines(pr_body):
@@ -315,7 +390,7 @@ def _extract_pr_evidence_blocks(pr_body: str) -> tuple[list[str], bool]:
                 fence_char = None
                 fence_len = 0
                 in_target = False
-                prev_was_blank = True
+                in_paragraph = False
                 buf = []
             elif in_target:
                 buf.append(line)
@@ -324,17 +399,21 @@ def _extract_pr_evidence_blocks(pr_body: str) -> tuple[list[str], bool]:
         if html_end_re is not None:
             if html_end_re.search(line):
                 html_end_re = None
-                prev_was_blank = True
+                in_paragraph = False
             continue
 
         if html_end_blank:
             if line.strip(" \t") == "":
                 html_end_blank = False
-                prev_was_blank = True
+                in_paragraph = False
             continue
 
         if line.strip(" \t") == "":
-            prev_was_blank = True
+            in_paragraph = False
+            continue
+
+        if not in_paragraph and (line.startswith("    ") or line.startswith("\t")):
+            in_paragraph = False
             continue
 
         fence_m = OPEN_FENCE_RE.match(line)
@@ -344,29 +423,35 @@ def _extract_pr_evidence_blocks(pr_body: str) -> tuple[list[str], bool]:
                 fence_char = ticks[0]
                 fence_len = len(ticks)
                 in_target = indent == "" and info.strip(" \t") == "pr-evidence"
-                prev_was_blank = False
+                in_paragraph = False
                 buf = []
                 continue
 
         matched_html = False
         for start_re, end_re in HTML_BLOCK_PAIRS:
             if start_re.match(line):
-                if end_re.search(line):
-                    prev_was_blank = True
-                else:
+                if not end_re.search(line):
                     html_end_re = end_re
-                    prev_was_blank = False
+                in_paragraph = False
                 matched_html = True
                 break
         if matched_html:
             continue
 
-        if HTML_TYPE6_START_RE.match(line) or (prev_was_blank and HTML_TYPE7_START_RE.match(line)):
+        if HTML_TYPE6_START_RE.match(line) or (not in_paragraph and _is_html_type7_line(line)):
             html_end_blank = True
-            prev_was_blank = False
+            in_paragraph = False
             continue
 
-        prev_was_blank = False
+        if (
+            ATX_HEADING_RE.match(line)
+            or THEMATIC_BREAK_RE.match(line)
+            or (in_paragraph and SETEXT_UNDERLINE_RE.match(line))
+        ):
+            in_paragraph = False
+            continue
+
+        in_paragraph = True
 
     return blocks, fence_char is not None and in_target
 
@@ -678,36 +763,94 @@ def _strip_side_prefix(path: str, prefix: str) -> str:
     return normalize_posix_path(path)
 
 
-def _parse_diff_git_header(rest: str) -> tuple[str, str]:
+def _strip_raw_prefix(path: str, prefix: str) -> str:
+    if path == "/dev/null":
+        return ""
+    if path.startswith(prefix):
+        return path[len(prefix) :]
+    return ""
+
+
+def _parse_diff_git_raw_pair(rest: str) -> tuple[str, str]:
     if rest.startswith('"'):
         end1 = _scan_quoted_git_token(rest, 0)
         if end1 == -1 or end1 >= len(rest) or rest[end1] != " ":
             return "", ""
         t1 = _unquote_git_path(rest[:end1])
         t2_raw = rest[end1 + 1 :]
-        t2 = _unquote_git_path(t2_raw) if t2_raw.startswith('"') else t2_raw
+        if t2_raw.startswith('"'):
+            end2 = _scan_quoted_git_token(t2_raw, 0)
+            if end2 != len(t2_raw):
+                return "", ""
+            t2 = _unquote_git_path(t2_raw)
+        else:
+            t2 = t2_raw
         if t1.startswith("a/") and t2.startswith("b/"):
-            return _strip_side_prefix(t1, "a/"), _strip_side_prefix(t2, "b/")
+            p1, p2 = _strip_raw_prefix(t1, "a/"), _strip_raw_prefix(t2, "b/")
+            return (p1, p2) if (p1 and p2) else ("", "")
         if t1 and t1 == t2:
-            return normalize_posix_path(t1), normalize_posix_path(t2)
+            return t1, t2
         return "", ""
     if rest.endswith('"') and rest.startswith("a/") and ' "b/' in rest:
         idx = rest.rfind(' "b/')
         t1 = rest[:idx]
-        t2 = _unquote_git_path(rest[idx + 1 :])
-        return _strip_side_prefix(t1, "a/"), _strip_side_prefix(t2, "b/")
+        t2_raw = rest[idx + 1 :]
+        end2 = _scan_quoted_git_token(t2_raw, 0)
+        if end2 != len(t2_raw):
+            return "", ""
+        t2 = _unquote_git_path(t2_raw)
+        p1, p2 = _strip_raw_prefix(t1, "a/"), _strip_raw_prefix(t2, "b/")
+        return (p1, p2) if (p1 and p2) else ("", "")
     if (len(rest) - 1) % 2 == 0:
         mid = (len(rest) - 1) // 2
         if rest[mid] == " ":
             left, right = rest[:mid], rest[mid + 1 :]
             if left.startswith("a/") and right.startswith("b/") and left[2:] == right[2:]:
-                return _strip_side_prefix(left, "a/"), _strip_side_prefix(right, "b/")
+                p1, p2 = _strip_raw_prefix(left, "a/"), _strip_raw_prefix(right, "b/")
+                return (p1, p2) if (p1 and p2) else ("", "")
             if left and left == right:
-                return normalize_posix_path(left), normalize_posix_path(right)
+                return left, right
     if rest.startswith("a/") and rest.count(" b/") == 1:
         t1, t2 = rest.split(" b/", 1)
-        return _strip_side_prefix(t1, "a/"), _strip_side_prefix("b/" + t2, "b/")
+        p1, p2 = _strip_raw_prefix(t1, "a/"), _strip_raw_prefix("b/" + t2, "b/")
+        return (p1, p2) if (p1 and p2) else ("", "")
     return "", ""
+
+
+def _parse_diff_git_header(rest: str) -> tuple[str, str]:
+    r1, r2 = _parse_diff_git_raw_pair(rest)
+    if not r1 or not r2:
+        return "", ""
+    return normalize_posix_path(r1), normalize_posix_path(r2)
+
+
+def _extract_raw_git_paths(diff_text: str) -> set[str]:
+    paths: set[str] = set()
+    rem_old = 0
+    rem_new = 0
+    for line in _split_lf_lines(diff_text):
+        if rem_old > 0 or rem_new > 0:
+            if line.startswith("+"):
+                rem_new = max(0, rem_new - 1)
+            elif line.startswith("-"):
+                rem_old = max(0, rem_old - 1)
+            elif line.startswith(" "):
+                rem_old = max(0, rem_old - 1)
+                rem_new = max(0, rem_new - 1)
+            continue
+        hdr = line.rstrip("\r")
+        if hdr.startswith("diff --git "):
+            r1, r2 = _parse_diff_git_raw_pair(hdr[len("diff --git ") :])
+            if r1:
+                paths.add(r1)
+            if r2:
+                paths.add(r2)
+        elif hdr.startswith("@@ "):
+            hunk_m = HUNK_RE.match(hdr)
+            if hunk_m:
+                rem_old = int(hunk_m.group(2)) if hunk_m.group(2) is not None else 1
+                rem_new = int(hunk_m.group(4)) if hunk_m.group(4) is not None else 1
+    return paths
 
 
 def _strip_diff_prefix(raw_path: str, prefix: str) -> str:
@@ -733,6 +876,7 @@ def parse_diff_details(diff_text: str) -> tuple[list[str], list[tuple[str, int, 
     added_lines: list[tuple[str, int, str]] = []
     current_file: str | None = None
     old_file: str | None = None
+    binary_seen_for_stanza = False
     new_line_no = 0
     rem_old = 0
     rem_new = 0
@@ -766,10 +910,11 @@ def parse_diff_details(diff_text: str) -> tuple[list[str], list[tuple[str, int, 
         hdr = line.rstrip("\r")
         if hdr.startswith("diff --git "):
             p1, p2 = _parse_diff_git_header(hdr[len("diff --git ") :])
-            if not p1 and not p2:
+            if not p1 or not p2:
                 raise ValueError(f"unsupported or unparseable diff header: {hdr!r}")
-            old_file = p1 or None
-            current_file = p2 or None
+            old_file = p1
+            current_file = p2
+            binary_seen_for_stanza = False
             _record_file(p1)
             _record_file(p2)
         elif hdr.startswith(("rename from ", "copy from ")):
@@ -779,6 +924,8 @@ def parse_diff_details(diff_text: str) -> tuple[list[str], list[tuple[str, int, 
             current_file = normalize_posix_path(_unquote_git_path(hdr.split(" ", 2)[2]))
             _record_file(current_file)
         elif hdr.startswith("--- "):
+            if current_file is None or binary_seen_for_stanza:
+                binary_seen_for_stanza = False
             old_file = _strip_diff_prefix(hdr[4:], "a/") or None
             if old_file:
                 _record_file(old_file)
@@ -790,8 +937,20 @@ def parse_diff_details(diff_text: str) -> tuple[list[str], list[tuple[str, int, 
             elif old_file:
                 _record_file(old_file)
         elif (hdr.startswith("Binary files ") and hdr.endswith(" differ")) or hdr == "GIT binary patch":
+            if binary_seen_for_stanza:
+                raise ValueError(f"repeated or orphaned binary diff marker: {hdr!r}")
             if current_file is None and old_file is None:
                 raise ValueError(f"binary diff marker without file header: {hdr!r}")
+            if hdr.startswith("Binary files "):
+                pair = hdr[len("Binary files ") : -len(" differ")]
+                if pair.count(" and ") == 1:
+                    left_raw, right_raw = pair.split(" and ", 1)
+                    bl = _strip_diff_prefix(left_raw, "a/")
+                    br = _strip_diff_prefix(right_raw, "b/")
+                    allowed = {p for p in (old_file, current_file) if p}
+                    if any(side and side not in allowed for side in (bl, br)):
+                        raise ValueError(f"binary diff marker does not match file header: {hdr!r}")
+            binary_seen_for_stanza = True
             _record_binary(current_file or old_file)
         elif hdr.startswith("@@ "):
             hunk_m = HUNK_RE.match(hdr)
@@ -882,7 +1041,7 @@ def _read_git_diff(
     added_lines: list[tuple[str, int, str]] = []
     binary_files: list[str] = []
     seen_binary: set[str] = set()
-    inspected_norm: set[str] = set()
+    inspected_raw: set[str] = set()
 
     for i in range(0, len(candidate_pairs), GIT_DIFF_CHUNK_SIZE):
         chunk = candidate_pairs[i : i + GIT_DIFF_CHUNK_SIZE]
@@ -911,22 +1070,20 @@ def _read_git_diff(
         if diff_proc.returncode != 0:
             err_msg = diff_proc.stderr.decode("utf-8", errors="replace").strip()
             raise RuntimeError(f"git diff failed: {err_msg}")
-        parsed_files, chunk_added, chunk_binary = parse_diff_details(
-            diff_proc.stdout.decode("utf-8", errors="strict")
-        )
+        decoded_diff = diff_proc.stdout.decode("utf-8", errors="strict")
+        inspected_raw.update(_extract_raw_git_paths(decoded_diff))
+        parsed_files, chunk_added, chunk_binary = parse_diff_details(decoded_diff)
         for f in parsed_files:
-            if f:
-                inspected_norm.add(f)
-                if f not in seen:
-                    seen.add(f)
-                    merged.append(f)
+            if f and f not in seen:
+                seen.add(f)
+                merged.append(f)
         added_lines.extend(chunk_added)
         for bf in chunk_binary:
             if bf and bf not in seen_binary:
                 seen_binary.add(bf)
                 binary_files.append(bf)
-    for raw, norm in candidate_pairs:
-        if norm not in inspected_norm:
+    for raw, _ in candidate_pairs:
+        if raw not in inspected_raw:
             raise RuntimeError(f"failed to inspect git diff for weakening-covered file: {raw!r}")
     return merged, added_lines, binary_files
 

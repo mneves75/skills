@@ -216,16 +216,18 @@ class EvaluatePrTest(unittest.TestCase):
         self.assertTrue(res_fast["ok"], res_fast)
         self.assertLess(elapsed, 0.5, f"fence extraction too slow: {elapsed:.3f}s")
 
-        t1 = time.monotonic()
-        res_quad = MOD.evaluate_pr(
-            make_body(base_payload(proof_commands=[{"command": "python3 test.py", "result": "a" * 16000}])),
-            ["src/util.py"],
-            [],
-            self.policy,
-        )
-        elapsed_res = time.monotonic() - t1
-        self.assertFalse(res_quad["ok"], res_quad)
-        self.assertLess(elapsed_res, 0.2, f"result validation too slow: {elapsed_res:.3f}s")
+        for bad_res in ("a" * 16000, "./" + "a" * 16000 + "@", "." * 16000 + ".json"):
+            with self.subTest(bad_res_prefix=bad_res[:12]):
+                t1 = time.monotonic()
+                res_quad = MOD.evaluate_pr(
+                    make_body(base_payload(proof_commands=[{"command": "python3 test.py", "result": bad_res}])),
+                    ["src/util.py"],
+                    [],
+                    self.policy,
+                )
+                elapsed_res = time.monotonic() - t1
+                self.assertFalse(res_quad["ok"], res_quad)
+                self.assertLess(elapsed_res, 0.2, f"result validation too slow: {elapsed_res:.3f}s")
 
     def test_f30_html_block_boundaries_and_inline_comment(self) -> None:
         valid_json = json.dumps(base_payload(risk_gate="human-review-required"))
@@ -250,17 +252,37 @@ class EvaluatePrTest(unittest.TestCase):
             f"<div>\n{make_body(valid_json)}</div>\n",
             f"<div>\n\u00a0\n{make_body(valid_json)}</div>\n",
             f"<span>\n{make_body(valid_json)}</span>\n",
+            f"<span/>\n{make_body(valid_json)}",
+            f'<x-a title="a>b">\n{make_body(valid_json)}',
+            f"# Review\n<span>\n{make_body(valid_json)}",
+            f"---\n<span>\n{make_body(valid_json)}",
+            f"Title\n===\n<span>\n{make_body(valid_json)}",
             f"<!--\n{make_body(valid_json)}-->\n",
         ]
         for body in masked_html:
             with self.subTest(body=body[:24]):
                 self.assertFalse(MOD.evaluate_pr(body, ["src/util.py"], [], self.policy)["ok"])
 
-        # After a blank line following a Type 6 block, or Type 7 after prose, the fence is active.
-        after_details = f"<details><summary>Proof</summary>\n\n{make_body(valid_json)}\n</details>\n"
-        self.assertTrue(MOD.evaluate_pr(after_details, [".github/CODEOWNERS"], [], self.policy)["ok"])
-        after_para_span = f"hello\n<span>\n{make_body(valid_json)}</span>\n"
-        self.assertTrue(MOD.evaluate_pr(after_para_span, [".github/CODEOWNERS"], [], self.policy)["ok"])
+        # Invalid tag between two valid blocks must NOT hide the duplicate block.
+        invalid_tag_dup = f"{make_body(valid_json)}\n<span x=>\n{make_body(standard_json)}"
+        res_dup_tag = MOD.evaluate_pr(invalid_tag_dup, [".github/CODEOWNERS"], [], self.policy)
+        self.assertFalse(res_dup_tag["ok"], res_dup_tag)
+        self.assertTrue(any("duplicate" in e for e in res_dup_tag["errors"]), res_dup_tag)
+
+        # After a blank line following a Type 6 block, or Type 7 interrupting a paragraph, the fence is active.
+        for active_body in (
+            f"<details><summary>Proof</summary>\n\n{make_body(valid_json)}\n</details>\n",
+            f"hello\n<span>\n{make_body(valid_json)}</span>\n",
+            f"> quote\n<span>\n{make_body(valid_json)}",
+            f"- item\n<span>\n{make_body(valid_json)}",
+        ):
+            with self.subTest(active_body=active_body[:24]):
+                self.assertTrue(MOD.evaluate_pr(active_body, [".github/CODEOWNERS"], [], self.policy)["ok"])
+
+        t_tag = time.monotonic()
+        many_attrs = "<a " + ("b=1 " * 4000) + "!\n" + make_body(valid_json)
+        self.assertTrue(MOD.evaluate_pr(many_attrs, [".github/CODEOWNERS"], [], self.policy)["ok"])
+        self.assertLess(time.monotonic() - t_tag, 0.2)
 
     def test_f32_diff_git_mode_only_and_binary_files(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -403,6 +425,37 @@ class EvaluatePrTest(unittest.TestCase):
                 check=False,
             )
             self.assertEqual(bad_hdr_proc.returncode, 2, bad_hdr_proc.stderr + bad_hdr_proc.stdout)
+
+            # F-38: repeated, mismatched, and incomplete binary headers must exit 2.
+            for label, bad_text in (
+                (
+                    "repeated",
+                    "diff --git a/image.png b/image.png\n"
+                    "Binary files a/image.png and b/image.png differ\n"
+                    "Binary files a/src/run.py and b/src/run.py differ\n",
+                ),
+                (
+                    "mismatched",
+                    "diff --git a/image.png b/image.png\n"
+                    "Binary files a/src/run.py and b/src/run.py differ\n",
+                ),
+                (
+                    "incomplete",
+                    "diff --git a/docs/readme.md b/\n"
+                    "GIT binary patch\n",
+                ),
+            ):
+                with self.subTest(binary_case=label):
+                    bf = Path(tmp) / f"bin_{label}.diff"
+                    bf.write_text(bad_text, encoding="utf-8")
+                    bp = subprocess.run(
+                        [sys.executable, str(SCRIPT), "--policy", str(POLICY_PATH), "--diff-file", str(bf), "--pr-body-env", "PR_BODY"],
+                        env=env,
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                    self.assertEqual(bp.returncode, 2, bp.stderr + bp.stdout)
 
     def test_strict_json_and_field_rejections(self) -> None:
         raw_bad_json = [
