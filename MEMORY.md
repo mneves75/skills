@@ -14,7 +14,21 @@ measure whether a *target* codebase is ready for agents.
 
 ## Where things stand
 
-- **2.6.0 candidate**: adds T3 Code dispatch (`references/t3-dispatch.md`), read-only workspace usage measurement (`tools/scripts/t3-usage.py`), GPT-6.3 Astra / Opus 5.5 (`high`) / DeepSeek-V4.1-Flash-1214 routing defaults (`collections/pstack` + `autoreview`), owner-restricted manual GitHub Pages publications, and `council` `agy_member.py` monotonic timeout and process-group cleanup. See [routing evidence](docs/specs/routing-eval/progress.md). Binding results belong in private records and the release tag.
+- **2.7.0 candidate**: adds repository governance templates and risk policy (`.github/CODEOWNERS`,
+  `.github/ISSUE_TEMPLATE/decision-locked-ticket.md`, `.github/pull_request_template.md`,
+  `.github/pr-risk-policy.json`), standalone PR evidence/verification-integrity guard and CI job
+  (`tools/scripts/check-pr-evidence.py`, `pr-evidence`), portable JIT path-triggered `PreToolUse`
+  skill hook (`tools/scripts/skill-route-hook.py`, `.claude/skill-triggers.json`), workflow hardening
+  across `full-stop`, `babysit-pr`, `mneves-verify`, `mneves-agent-readiness`, `t3-dispatch.md`, and
+  `mneves-mode` playbooks, and governance docs in `CONTRIBUTING.md`, `docs/skill-routing.md`, and
+  `AGENTS.md`. Defaults re-verified on `2026-12-19` with no model id change. Binding results live in
+  private gate records and the `v2.7.0` tag message.
+- **2.6.0** (2026-12-16): merged as `1b8e9a4` (PR #99, tagged `v2.6.0`, tree `317df77`; CI
+  `49941871177`, Pages `49944929613`), adding T3 Code dispatch (`references/t3-dispatch.md`),
+  read-only workspace usage measurement (`tools/scripts/t3-usage.py`), GPT-6.3 Astra / Opus 5.5
+  (`high`) / DeepSeek-V4.1-Flash-1214 routing defaults (`collections/pstack` + `autoreview`),
+  owner-restricted manual GitHub Pages publications, and `council` `agy_member.py` monotonic timeout
+  and process-group cleanup. See [routing evidence](docs/specs/routing-eval/progress.md).
 - **2.5.0** (2026-12-16): merged as `0803952` (PR #105, tagged `v2.5.0`, tree `4aa4d96`), adding `mneves-bot-mncode-bridge` (carries the originating mncode thread id on OpenBot notices so user-approved OpenBot replies return to the same thread with `mncode thread send`, including `/btw` side-chat handling for busy threads), taking the root catalog from `28 -> 29`, updating README/HOWTO/AGENTS/ledger/routing docs, and regenerating the GitHub Pages catalog and guide.
 - **2.4.0** (2026-12-16): merged as `a6356e5` (PR #104, tagged `v2.4.0`, tree `b8793e6`; CI `49814681251`, Pages `49818180475`), adding five portable OpenBot-originated skills (`mneves-youtube-decision-system`, `mneves-openbot-routine-pre-wake-checks`, `mneves-explainer-documentary`, `mneves-shorts-2d-in-3d`, `mneves-shorts-mechanism-inside`, root catalog `23 -> 28`), `council` Antigravity Gemini member (PR #101 + ADC/SIGTERM hardening), `mneves-fable-orchestrator` macOS Codex Seatbelt Chrome SIGABRT rule (PR #103), regenerated site/guides, and folded `2.3.4` binding into the ledger (cursor `6b724d1`).
 - **2.3.4** (2026-12-11 UTC closeout): merged as `6b724d1` (PR #98, audit `38dd248`, identical tree `98ae4c6`, tagged `v2.3.4`); CI run `48694406067` and Pages run `48696256382` green, served files byte-verified. Hardens `mneves-security` (`references/audit.md`, `references/attack-classes.md`, `references/launch-controls.md`) for PostgreSQL RLS role-chain isolation and folds the `2.3.3` binding into the ledger (`e92170d`). Ledger bookkeeping is folded into `2.4.0` (cursor `6b724d1`).
