@@ -51,15 +51,16 @@ boundaries explicit:
   security/release/verification/routing skills).
 - **`.github/ISSUE_TEMPLATE/decision-locked-ticket.md`** locks upfront copy, component,
   technical, and risk-tier decisions before unattended execution (one issue per PR).
-- **`.github/pull_request_template.md`** captures Problem & Solution, Locked Decisions, Proof,
-  Verification Integrity & Risk, and Attribution.
+- **`.github/pull_request_template.md`** captures Problem & Solution, Locked Decisions, Proof &
+  Verification (with the `pr-evidence` JSON block), and Attribution.
 - **`.github/pr-risk-policy.json`** + **`tools/scripts/check-pr-evidence.py`** (CI job
-  `pr-evidence`) enforce substantive proof tokens, visual/motion evidence rules, conditional
-  column-0 structured fields inside `## Verification Integrity & Risk` (`Risk-Gate:` when
-  high-risk paths change, `Negative-Control:` when verification/test/CI/hook paths or
-  weakening patterns change, and `Weakening-Exceptions:` with exact lowercase ASCII finding
-  IDs when added non-doc lines trigger weakening rules), and server-side
-  `high-risk-human-gate` classification.
+  `pr-evidence`) validate a single column-0 ```` ```pr-evidence ```` JSON block
+  (`schema: "pr-evidence-1"`) with strict duplicate-key and exact-key checks: required
+  `proof_commands`, `risk_gate` (`human-review-required` when high-risk paths change), and
+  exact lowercase ASCII `weakening_exceptions` (must match detected weakening findings), plus
+  conditional `ui_evidence`, `motion_evidence` (static screenshots cannot satisfy motion), and
+  `negative_control` (`failed_as_expected: true` with an observed failure), alongside server-side
+  `high-risk-human-gate` classification. `CODEOWNERS` and human review verify semantic honesty.
 
 Recommended server-side GitHub settings on `main` (local hooks never replace these):
 

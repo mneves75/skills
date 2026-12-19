@@ -3,25 +3,24 @@
 
 Python 3.11+, standard library only. Single-file portable script.
 
-Checks:
-  1. Single substantive Proof section (ignores fenced code blocks when locating
-     headings, strips HTML comments and unchecked checkboxes, rejects duplicates,
-     placeholders, and prose without concrete proof tokens).
-  2. UI and motion evidence requirements (ignores negated disclaimers including
-     colon/copula forms; static screenshots alone do not satisfy motion).
-  3. Structured key-value fields inside a single '## Verification Integrity & Risk'
-     section:
-       - Risk-Gate: human-review-required | standard
-       - Negative-Control: <concrete non-refusal command/proof >= 20 chars>
-       - Weakening-Exceptions: <none | comma-separated exact ASCII finding IDs>
-     Conditional requirements: Risk-Gate is required when high-risk paths change;
-     Negative-Control when verification/test/CI/hook paths or weakening patterns change;
-     Weakening-Exceptions when added non-doc lines trigger weakening rules.
-     Rejects duplicate headings/fields, fields inside comments/fences/blockquotes/
-     unchecked checkboxes/indented lines, link/HTML smuggling, backtick-pair smuggling,
-     and contradicting low/standard risk declarations anywhere in the PR body when
-     high-risk files change.
-  4. Server-side high-risk surface classification (`high-risk-human-gate` vs `standard`).
+Validates a single column-0 fenced ```pr-evidence JSON block (schema "pr-evidence-1")
+in the PR body. No CommonMark inline heuristics or natural-language refusal regexes are
+used; CI verifies structural attestation while CODEOWNERS / human review verifies semantics.
+
+Required top-level JSON keys:
+  - schema: "pr-evidence-1"
+  - proof_commands: non-empty array of {"command": str, "result": str}
+  - risk_gate: "standard" | "human-review-required"
+  - weakening_exceptions: array of exact lowercase ASCII finding IDs
+
+Conditional top-level JSON keys (may be omitted or null when not triggered; always
+validated when non-null):
+  - ui_evidence: {"status": "verified" | "no-visual-change" | "not-applicable", "summary": str}
+    (required when UI paths change; "not-applicable" rejected for UI diffs)
+  - motion_evidence: {"status": "verified" | "no-motion-change" | "not-applicable", "kind": str, "summary": str}
+    (required when motion paths change; "verified" requires kind in video|recording|frames|playback)
+  - negative_control: {"command": str, "failed_as_expected": true, "observed_failure": str}
+    (required when verification/test/CI/hook paths or weakening patterns change)
 
 Exit codes:
   0: all checks passed
@@ -41,39 +40,29 @@ import sys
 from typing import Any
 
 REQUIRED_POLICY_SCHEMA = "pr-risk-policy-1"
+REQUIRED_EVIDENCE_SCHEMA = "pr-evidence-1"
 DOC_SUFFIXES = frozenset({".md", ".txt"})
 SAFE_REF_RE = re.compile(r"^[A-Za-z0-9._/@^{}~:-]+$")
-FENCE_RE = re.compile(r"^\s*(`{3,}|~{3,})")
-UNCHECKED_BOX_RE = re.compile(r"^\s*[-*+]\s+\[\s\]\s.*$", re.MULTILINE)
-CHECKED_BOX_PREFIX_RE = re.compile(r"^\s*[-*+]\s+\[[xX]\]\s*", re.MULTILINE)
-HEADING_RE = re.compile(r"^ {0,3}(#{1,6})(?:[ \t]+([^\r\n]*?))?[ \t]*$", re.MULTILINE)
-PROOF_HEADING_NAMES = frozenset({"proof", "verification", "testing", "evidence"})
-INTEGRITY_HEADING_NAMES = frozenset(
+OPEN_FENCE_RE = re.compile(r"^( {0,3})(`{3,}|~{3,})([^\r\n]*)$")
+HUNK_RE = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
+FINDING_ID_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+
+ALLOWED_TOP_KEYS = frozenset(
     {
-        "verification integrity",
-        "verification integrity & risk",
-        "verification integrity and risk",
+        "schema",
+        "proof_commands",
+        "ui_evidence",
+        "motion_evidence",
+        "risk_gate",
+        "negative_control",
+        "weakening_exceptions",
     }
 )
-STRUCTURED_FIELD_RE = re.compile(
-    r"^(?:[-*+][ \t]+(?:\[[xX]\][ \t]+)?)?"
-    r"(?:\*\*(Risk-Gate|Negative-Control|Weakening-Exceptions)(?:\*\*[ \t]*:|[ \t]*:\*\*)"
-    r"|(Risk-Gate|Negative-Control|Weakening-Exceptions)[ \t]*:)"
-    r"[ \t]*(.*)$",
-    re.IGNORECASE,
-)
-ANY_RISK_GATE_LINE_RE = re.compile(
-    r"^[ \t]*(?:[-*+][ \t]+(?:\[[xX]\][ \t]+)?)?Risk-Gate[ \t]*:[ \t]*(.*)$",
-    re.IGNORECASE,
-)
-UNCHECKED_START_RE = re.compile(r"^ {0,3}[-*+][ \t]+\[[ \t]\](?:[ \t]|$)")
-BLOCKQUOTE_START_RE = re.compile(r"^ {0,3}>")
 ALLOWED_RISK_GATES = frozenset({"standard", "human-review-required"})
-FINDING_ID_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
-CHECKED_LOW_RISK_RE = re.compile(
-    r"^[ \t]*[-*+][ \t]+\[[xX]\][ \t]+(?:`|[*_]{2})?(?:standard|low)(?:`|[*_]{2})?(?:[ \t]*risk)?(?:[ \t]*$|[ \t]*[\(:;—–-])",
-    re.IGNORECASE,
-)
+ALLOWED_UI_STATUSES = frozenset({"verified", "no-visual-change", "not-applicable"})
+ALLOWED_MOTION_STATUSES = frozenset({"verified", "no-motion-change", "not-applicable"})
+ALLOWED_MOTION_KINDS = frozenset({"video", "recording", "frames", "playback"})
+
 PLACEHOLDER_PHRASES = frozenset(
     {
         "tbd",
@@ -82,6 +71,20 @@ PLACEHOLDER_PHRASES = frozenset(
         "n/a",
         "na",
         "none",
+        "null",
+        "unavailable",
+        "unrecorded",
+        "pending",
+        "deferred",
+        "skipped",
+        "omitted",
+        "missing",
+        "absent",
+        "not run",
+        "not tested",
+        "not yet run",
+        "not yet available",
+        "not yet recorded",
         "tests pass",
         "all tests pass",
         "checks pass",
@@ -96,67 +99,32 @@ PLACEHOLDER_PHRASES = frozenset(
         "done",
         "pass",
         "passed",
+        "ok",
     }
 )
-CONCRETE_PROOF_RE = re.compile(
+CONCRETE_RESULT_RE = re.compile(
     r"https?://\S+"
-    r"|!\[[^\]]*\]\([^)]+\)"
-    r"|\b\d+\s+(?:pass(?:ed|ing)?|fail(?:ed|ing)?|tests?|checks?|assertions?|errors?|warnings?|ok)\b"
+    r"|\b\d+\s+(?:pass(?:ed|ing)?|fail(?:ed|ing)?|tests?|checks?|assertions?|errors?|warnings?|files?|skills?|cases?|anchors?|ok)\b"
     r"|\b0\s+fail(?:s|ed|ures?)?\b"
-    r"|\bexit(?:\s+code)?\s+0\b"
+    r"|\bexit(?:ed|s)?(?:\s+code)?\s+0\b"
     r"|\b(?:PASS|OK)\b"
     r"|(?:\./|~/)[A-Za-z0-9._/-]+"
     r"|(?:[A-Za-z0-9._-]+/){2,}[A-Za-z0-9._-]+"
     r"|[A-Za-z0-9._/-]+\.(?:log|png|jpe?g|webp|gif|mp4|webm|mov|json|txt|py|ts|tsx|js|sh)\b"
 )
-NEGATIVE_CONTROL_PROOF_RE = re.compile(
-    r"https?://\S+"
-    r"|!\[[^\]]*\]\([^)]+\)"
-    r"|\b\d+\s+(?:pass(?:ed|ing)?|fail(?:ed|ing)?|tests?|checks?|assertions?|errors?|warnings?|ok)\b"
-    r"|\b0\s+fail(?:s|ed|ures?)?\b"
-    r"|\bexits?(?:\s+code)?\s+\d+\b"
-    r"|\b(?:FAIL|PASS|OK)\b"
-    r"|(?:\./|~/)[A-Za-z0-9._/-]+"
-    r"|(?:[A-Za-z0-9._-]+/){2,}[A-Za-z0-9._-]+"
-    r"|[A-Za-z0-9._/-]+\.(?:log|png|jpe?g|webp|gif|mp4|webm|mov|json|txt|py|ts|tsx|js|sh)\b"
-)
-_UI_TERMS = r"(?:screenshots?|captures?|browser|viewports?|renders?|rendered|simulators?|maestro|playwright|agent-browser)"
-_MOTION_TERMS = r"(?:videos?|recordings?|frames?|fps|ffmpeg|playback|motion checks?|screen recordings?)"
-_UNAVAILABLE_STATES = (
-    r"(?:none|n/?a|missing|absent|no|false|skipped|omitted|unavailable|unrecorded|pending|deferred|todo|tbd|blocked|failed"
-    r"|not\s+(?:taken|captured|available|recorded|run|performed|included|provided|applicable|needed|verified))"
-)
-_NEGATED_UI_RE = re.compile(
-    rf"\b(?:no|not|without|didn't|did not|never|skip(?:ped)?|unable to|missing)\s+(?:[a-z]+\s+){{0,2}}{_UI_TERMS}\b"
-    rf"|\b{_UI_TERMS}(?:\s*[:=]\s*|\s+(?:is|was|were|are)\s+){_UNAVAILABLE_STATES}\b",
+CONCRETE_FAILURE_RE = re.compile(
+    r"\b(?:exit(?:ed|s)?(?:\s+code)?\s+[1-9]\d*"
+    r"|fail(?:s|ed|ing|ure)?"
+    r"|errors?"
+    r"|reject(?:s|ed)?"
+    r"|refus(?:es|ed)"
+    r"|block(?:s|ed)?"
+    r"|denied"
+    r"|invalid"
+    r"|mismatch"
+    r"|assertionerror)\b",
     re.IGNORECASE,
 )
-_NEGATED_MOTION_RE = re.compile(
-    rf"\b(?:no|not|without|didn't|did not|never|skip(?:ped)?|unable to|missing)\s+(?:[a-z]+\s+){{0,2}}{_MOTION_TERMS}\b"
-    rf"|\b{_MOTION_TERMS}(?:\s*[:=]\s*|\s+(?:is|was|were|are)\s+){_UNAVAILABLE_STATES}\b",
-    re.IGNORECASE,
-)
-_REFUSAL_VALUE_RE = re.compile(
-    r"^\s*[-–—*•]*\s*(?:none|n/?a|tbd|todo|tba|skipped|omitted|missing|absent|false|no)\b"
-    r"|(?<![a-z0-9_])(?<![a-z0-9]-)(?:"
-    r"(?:not|never)\s+(?:yet\s+)?(?:run|ran|tested|executed|performed|applicable|needed|added)"
-    r"|(?:didn't|did\s+not|wasn't|was\s+not|weren't|were\s+not|isn't|is\s+not|aren't|are\s+not|won't|will\s+not)\s+(?:be\s+)?(?:run|ran|tested|executed|performed|added)"
-    r"|unable\s+to\s+(?:run|test|execute|verify|perform)"
-    r"|(?<!do not )(?<!don't )(?<!never )(?<!not )(?:skipped|omitted)\s+(?:running|testing|executing|verifying|checking|the\s+(?:negative[\s-]control|planted[\s-](?:failure|regression|violation)|control)|(?:negative[\s-]control|planted[\s-](?:failure|regression|violation)|control))"
-    r"|(?:no|without|missing|absent)\s+(?:negative[\s-]control|planted[\s-](?:failure|regression|violation)|control)"
-    r"|(?:negative[\s-]control|planted[\s-](?:failure|regression|violation)|control)(?:\s*[:=]\s*|\s+(?:is|was|were|are)\s+|\s+)(?:none|n/?a|no|false|missing|absent|skipped|omitted|(?:not|wasn't|weren't|isn't|aren't)\s+(?:run|tested|executed|performed|applicable|needed|verified))"
-    r")\b",
-    re.IGNORECASE,
-)
-UI_EVIDENCE_RE = re.compile(
-    r"\b(?:screenshots?|captures?|browser|viewports?|renders?|rendered|simulators?|maestro|playwright|agent-browser|no visual change)\b",
-    re.IGNORECASE,
-)
-MOTION_EVIDENCE_RE = re.compile(
-    r"\b(?:videos?|recordings?|frames?|fps|ffmpeg|playback|motion check|screen recording|no motion change)\b",
-    re.IGNORECASE,
-)
-HUNK_RE = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 
 
 @dataclass(frozen=True)
@@ -248,27 +216,20 @@ def _is_doc_file(path: str) -> bool:
     return Path(path).suffix.lower() in DOC_SUFFIXES
 
 
-def _split_lf_keepends(text: str) -> list[str]:
-    """Split strictly on LF (never form-feed or Unicode separators), preserving line endings."""
-    if not text:
-        return []
-    parts = text.split("\n")
-    lines = [part + "\n" for part in parts[:-1]]
-    if parts[-1]:
-        lines.append(parts[-1])
-    return lines
-
-
 def _collapse_ws(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
 def _split_lf_lines(text: str) -> list[str]:
-    """Split strictly on LF so bare CR, form-feed, and Unicode separators stay inside hunk lines."""
+    """Split strictly on LF so bare CR, form-feed, and Unicode separators stay inside lines."""
     if not text:
         return []
     parts = text.split("\n")
     return parts[:-1] if text.endswith("\n") else parts
+
+
+def _normalize_phrase(text: str) -> str:
+    return re.sub(r"[^a-z0-9/ ]+", "", text.lower()).strip()
 
 
 def _mask_comment_line(stripped: str, in_comment: bool) -> tuple[str, bool]:
@@ -297,259 +258,306 @@ def _mask_comment_line(stripped: str, in_comment: bool) -> tuple[str, bool]:
     return "".join(chars), in_comment
 
 
-def _mask_markdown(text: str) -> tuple[str, str]:
-    """Return (no_comments, no_comments_no_fences) with exact offsets in one document-order pass."""
-    no_comments: list[str] = []
-    no_fences: list[str] = []
-    in_fence: str | None = None
-    in_comment = False
-    for line in _split_lf_keepends(text):
-        stripped = line.rstrip("\r\n")
-        eol = line[len(stripped) :]
-        if in_fence is not None:
-            no_comments.append(line)
-            no_fences.append(" " * len(stripped) + eol)
-            close_re = rf"^[ \t]*{re.escape(in_fence[0])}{{{len(in_fence)},}}[ \t]*$"
-            if re.match(close_re, stripped):
-                in_fence = None
-            continue
-        if not in_comment:
-            fence_m = FENCE_RE.match(stripped)
-            if fence_m:
-                in_fence = fence_m.group(1)
-                no_comments.append(line)
-                no_fences.append(" " * len(stripped) + eol)
-                continue
-        masked_line, in_comment = _mask_comment_line(stripped, in_comment)
-        masked_full = masked_line + eol
-        no_comments.append(masked_full)
-        no_fences.append(masked_full)
-    return "".join(no_comments), "".join(no_fences)
+def _extract_pr_evidence_blocks(pr_body: str) -> tuple[list[str], bool]:
+    """Extract column-0 fenced ```pr-evidence blocks in a single O(n) pass.
 
-
-def _clean_text_for_length(text: str) -> str:
-    cleaned = CHECKED_BOX_PREFIX_RE.sub("", text)
-    cleaned = re.sub(r"^\s*[-*+]\s+", "", cleaned, flags=re.MULTILINE)
-    return _collapse_ws(cleaned)
-
-
-def _normalize_phrase(text: str) -> str:
-    return re.sub(r"[^a-z0-9/ ]+", "", text.lower()).strip()
-
-
-def _is_substantive_text(text: str, min_chars: int = 20) -> tuple[bool, str]:
-    cleaned = _clean_text_for_length(text)
-    if not cleaned:
-        return False, "section is empty after removing HTML comments and unchecked boxes"
-    if _normalize_phrase(cleaned) in PLACEHOLDER_PHRASES:
-        return False, f"section contains placeholder text only ({cleaned!r})"
-    if len(cleaned) < min_chars:
-        return False, f"section is too short ({len(cleaned)} chars, need >= {min_chars})"
-    return True, cleaned
-
-
-def _extract_heading_sections(
-    no_comments: str, no_fences: str, names: frozenset[str]
-) -> list[tuple[str, str]]:
-    headings = list(HEADING_RE.finditer(no_fences))
-    sections: list[tuple[str, str]] = []
-    for idx, match in enumerate(headings):
-        level = len(match.group(1))
-        raw_title = (match.group(2) or "").strip()
-        raw_title = re.sub(r"(?:^|[ \t]+)#+[ \t]*$", "", raw_title).strip()
-        title = re.sub(r"\s+", " ", raw_title.lower()).rstrip(":")
-        if title in names:
-            start = match.end()
-            end = len(no_comments)
-            for nxt in headings[idx + 1 :]:
-                if len(nxt.group(1)) <= level:
-                    end = nxt.start()
-                    break
-            sections.append((no_comments[start:end], no_fences[start:end]))
-    return sections
-
-
-def _split_code_spans(text: str) -> tuple[str, list[str]]:
-    """Split text into (non-code visible text, matched inline code spans) per CommonMark runs.
-
-    Matches an opening run of k backticks only to a closing run of exactly k backticks on
-    the same line, so two whitespace-only code spans can never manufacture a span from
-    intervening prose.
+    Ignores blocks inside HTML comments, outer fences, blockquotes, and indented lines.
     """
-    visible_lines: list[str] = []
-    spans: list[str] = []
-    for line in _split_lf_lines(text):
-        out: list[str] = []
-        i = 0
-        n = len(line)
-        while i < n:
-            if line[i] != "`":
-                out.append(line[i])
-                i += 1
-                continue
-            run_end = i
-            while run_end < n and line[run_end] == "`":
-                run_end += 1
-            k = run_end - i
-            j = run_end
-            close_pos = -1
-            while j < n:
-                if line[j] != "`":
-                    j += 1
-                    continue
-                c_end = j
-                while c_end < n and line[c_end] == "`":
-                    c_end += 1
-                if c_end - j == k:
-                    close_pos = j
-                    break
-                j = c_end
-            if close_pos != -1:
-                spans.append(line[run_end:close_pos])
-                out.append(" ")
-                i = close_pos + k
-            else:
-                out.append(line[i:run_end])
-                i = run_end
-        visible_lines.append("".join(out))
-    return "\n".join(visible_lines), spans
+    blocks: list[str] = []
+    fence_char: str | None = None
+    fence_len = 0
+    in_target = False
+    in_comment = False
+    buf: list[str] = []
 
-
-def _strip_fence_marker_lines(text: str) -> str:
-    """Drop outer fenced code block opener/closer lines while keeping fence content."""
-    out: list[str] = []
-    in_fence: str | None = None
-    for line in _split_lf_lines(text):
-        if in_fence is not None:
-            close_re = rf"^[ \t]*{re.escape(in_fence[0])}{{{len(in_fence)},}}[ \t]*$"
+    for line in _split_lf_lines(pr_body):
+        if fence_char is not None:
+            close_re = rf"^ {{0,3}}{re.escape(fence_char)}{{{fence_len},}}[ \t]*$"
             if re.match(close_re, line):
-                in_fence = None
-                continue
-            out.append(line)
+                if in_target:
+                    blocks.append("\n".join(buf))
+                fence_char = None
+                fence_len = 0
+                in_target = False
+                buf = []
+            elif in_target:
+                buf.append(line)
             continue
-        fence_m = FENCE_RE.match(line)
-        if fence_m:
-            in_fence = fence_m.group(1)
-            continue
-        out.append(line)
-    return "\n".join(out)
 
-
-def _scan_balanced(text: str, start: int, open_ch: str, close_ch: str) -> int:
-    depth = 1
-    i = start
-    n = len(text)
-    while i < n:
-        ch = text[i]
-        if ch == "\\" and i + 1 < n:
-            i += 2
-            continue
-        if ch == open_ch:
-            depth += 1
-        elif ch == close_ch:
-            depth -= 1
-            if depth == 0:
-                return i
-        i += 1
-    return -1
-
-
-def _strip_markdown_links(text: str, *, keep_images: bool = False) -> str:
-    """Replace [label](dest) with label using balanced delimiters so URLs cannot leak."""
-    out: list[str] = []
-    i = 0
-    n = len(text)
-    while i < n:
-        if text[i] == "`":
-            run_end = i
-            while run_end < n and text[run_end] == "`":
-                run_end += 1
-            k = run_end - i
-            j = run_end
-            close_end = -1
-            while j < n:
-                if text[j] != "`":
-                    j += 1
+        if not in_comment:
+            fence_m = OPEN_FENCE_RE.match(line)
+            if fence_m:
+                indent, ticks, info = fence_m.group(1), fence_m.group(2), fence_m.group(3)
+                if not (ticks[0] == "`" and "`" in info):
+                    fence_char = ticks[0]
+                    fence_len = len(ticks)
+                    in_target = indent == "" and info.strip() == "pr-evidence"
+                    buf = []
                     continue
-                c_end = j
-                while c_end < n and text[c_end] == "`":
-                    c_end += 1
-                if c_end - j == k:
-                    close_end = c_end
-                    break
-                j = c_end
-            if close_end != -1:
-                out.append(text[i:close_end])
-                i = close_end
-                continue
-            out.append(text[i:run_end])
-            i = run_end
+
+        _, in_comment = _mask_comment_line(line, in_comment)
+
+    return blocks, fence_char is not None and in_target
+
+
+def _no_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    obj: dict[str, Any] = {}
+    for key, val in pairs:
+        if key in obj:
+            raise ValueError(f"duplicate JSON key: {key!r}")
+        obj[key] = val
+    return obj
+
+
+def _reject_json_constant(token: str) -> Any:
+    raise ValueError(f"non-standard JSON constant not allowed: {token!r}")
+
+
+def _parse_evidence_json(raw: str, errors: list[str]) -> dict[str, Any] | None:
+    try:
+        data = json.loads(
+            raw,
+            object_pairs_hook=_no_duplicate_keys,
+            parse_constant=_reject_json_constant,
+        )
+    except (json.JSONDecodeError, ValueError, RecursionError) as exc:
+        errors.append(f"invalid 'pr-evidence' JSON: {exc}")
+        return None
+    if type(data) is not dict:
+        errors.append("'pr-evidence' JSON root must be an object")
+        return None
+    if data.get("schema") != REQUIRED_EVIDENCE_SCHEMA:
+        errors.append(f"'pr-evidence' schema must be {REQUIRED_EVIDENCE_SCHEMA!r}")
+        return None
+    unknown_keys = sorted(set(data.keys()) - ALLOWED_TOP_KEYS)
+    if unknown_keys:
+        errors.append(f"unknown key(s) in 'pr-evidence' JSON: {', '.join(unknown_keys)}")
+        return None
+    return data
+
+
+def _check_non_placeholder_str(val: Any, label: str, min_len: int, errors: list[str]) -> str | None:
+    if type(val) is not str:
+        errors.append(f"{label} must be a string")
+        return None
+    cleaned = _collapse_ws(val)
+    if not cleaned:
+        errors.append(f"{label} must not be empty")
+        return None
+    if _normalize_phrase(cleaned) in PLACEHOLDER_PHRASES:
+        errors.append(f"{label} contains placeholder text only ({cleaned!r})")
+        return None
+    if len(cleaned) < min_len:
+        errors.append(f"{label} is too short ({len(cleaned)} chars, need >= {min_len})")
+        return None
+    return cleaned
+
+
+def _check_proof_commands(data: dict[str, Any], errors: list[str]) -> None:
+    entries = data.get("proof_commands")
+    if type(entries) is not list or not entries:
+        errors.append("'proof_commands' must be a non-empty array of {\"command\", \"result\"} objects")
+        return
+    for idx, entry in enumerate(entries):
+        label = f"proof_commands[{idx}]"
+        if type(entry) is not dict or set(entry.keys()) != {"command", "result"}:
+            errors.append(f"{label} must be an object with exact keys 'command' and 'result'")
             continue
-        is_image = text[i] == "!" and i + 1 < n and text[i + 1] == "["
-        if is_image or text[i] == "[":
-            bracket_start = i + 1 if is_image else i
-            bracket_end = _scan_balanced(text, bracket_start + 1, "[", "]")
-            if bracket_end != -1 and bracket_end + 1 < n and text[bracket_end + 1] == "(":
-                paren_end = _scan_balanced(text, bracket_end + 2, "(", ")")
-                if paren_end != -1:
-                    if is_image and keep_images:
-                        out.append(text[i : paren_end + 1])
-                    else:
-                        out.append(text[bracket_start + 1 : bracket_end])
-                    i = paren_end + 1
-                    continue
-        out.append(text[i])
-        i += 1
-    return "".join(out)
+        _check_non_placeholder_str(entry["command"], f"{label}.command", 3, errors)
+        result = _check_non_placeholder_str(entry["result"], f"{label}.result", 4, errors)
+        if result is not None and not CONCRETE_RESULT_RE.search(result):
+            errors.append(
+                f"{label}.result lacks a concrete proof token "
+                "(test count/status, exit 0, URL, or file/log path)"
+            )
 
 
-def _has_proof_token(text: str, pattern: re.Pattern[str]) -> bool:
-    visible, code_spans = _split_code_spans(text)
-    if any(span.strip() for span in code_spans):
-        return True
-    return bool(pattern.search(visible))
+def _check_ui_evidence(data: dict[str, Any], ui_files: list[str], errors: list[str]) -> None:
+    val = data.get("ui_evidence")
+    if val is None:
+        if ui_files:
+            errors.append(
+                "UI files changed without 'ui_evidence' object in 'pr-evidence' JSON: "
+                + ", ".join(ui_files[:5])
+            )
+        return
+    if type(val) is not dict or set(val.keys()) != {"status", "summary"}:
+        errors.append("'ui_evidence' must be an object with exact keys 'status' and 'summary'")
+        return
+    status = val["status"]
+    if type(status) is not str or status not in ALLOWED_UI_STATUSES:
+        errors.append(
+            f"'ui_evidence.status' must be one of {sorted(ALLOWED_UI_STATUSES)} (got {status!r})"
+        )
+        return
+    if type(val["summary"]) is not str:
+        errors.append("'ui_evidence.summary' must be a string")
+        return
+    if status == "not-applicable":
+        if ui_files:
+            errors.append(
+                "'ui_evidence.status' cannot be 'not-applicable' when UI files changed: "
+                + ", ".join(ui_files[:5])
+            )
+    else:
+        _check_non_placeholder_str(val["summary"], "ui_evidence.summary", 10, errors)
 
 
-def _normalize_prose(text: str) -> str:
-    """Strip inline Markdown emphasis, link destinations, inline HTML tags, and collapse whitespace."""
-    out = _strip_markdown_links(text, keep_images=True)
-    out = re.sub(r"</?(?!img\b)[a-z][a-z0-9]*\b[^>]*>", "", out, flags=re.IGNORECASE)
-    out = re.sub(r"\\([*_`:\-])", r"\1", out)
-    out = re.sub(r"\*\*|__|(?<!`)`(?!`)", "", out)
-    out = re.sub(r"(?<!\w)[*_]+|[*_]+(?!\w)", "", out)
-    return _collapse_ws(out)
+def _check_motion_evidence(data: dict[str, Any], motion_files: list[str], errors: list[str]) -> None:
+    val = data.get("motion_evidence")
+    if val is None:
+        if motion_files:
+            errors.append(
+                "motion/animation files changed without 'motion_evidence' object in 'pr-evidence' JSON: "
+                + ", ".join(motion_files[:5])
+            )
+        return
+    if type(val) is not dict or set(val.keys()) != {"status", "kind", "summary"}:
+        errors.append("'motion_evidence' must be an object with exact keys 'status', 'kind', and 'summary'")
+        return
+    status, kind, summary = val["status"], val["kind"], val["summary"]
+    if type(status) is not str or status not in ALLOWED_MOTION_STATUSES:
+        errors.append(
+            f"'motion_evidence.status' must be one of {sorted(ALLOWED_MOTION_STATUSES)} (got {status!r})"
+        )
+        return
+    if type(kind) is not str:
+        errors.append("'motion_evidence.kind' must be a string")
+        return
+    if type(summary) is not str:
+        errors.append("'motion_evidence.summary' must be a string")
+        return
+    if status == "not-applicable":
+        if kind != "none":
+            errors.append("'motion_evidence.kind' must be 'none' when status is 'not-applicable'")
+        if motion_files:
+            errors.append(
+                "'motion_evidence.status' cannot be 'not-applicable' when motion files changed: "
+                + ", ".join(motion_files[:5])
+            )
+    elif status == "no-motion-change":
+        if kind != "none":
+            errors.append("'motion_evidence.kind' must be 'none' when status is 'no-motion-change'")
+        _check_non_placeholder_str(summary, "motion_evidence.summary", 10, errors)
+    else:
+        if kind not in ALLOWED_MOTION_KINDS:
+            errors.append(
+                f"'motion_evidence.kind' must be one of {sorted(ALLOWED_MOTION_KINDS)} "
+                f"when status is 'verified' (got {kind!r})"
+            )
+        _check_non_placeholder_str(summary, "motion_evidence.summary", 10, errors)
 
 
-def _unwrap_single_backticks(token: str) -> str:
-    t = token.strip()
-    if len(t) >= 3 and t[0] == "`" and t[-1] == "`" and "`" not in t[1:-1]:
-        return t[1:-1]
-    return t
+def _check_risk_gate(data: dict[str, Any], high_risk_files: list[str], errors: list[str]) -> None:
+    if "risk_gate" not in data:
+        errors.append("missing required 'risk_gate' field ('standard' or 'human-review-required')")
+        return
+    gate = data["risk_gate"]
+    if type(gate) is not str or gate not in ALLOWED_RISK_GATES:
+        errors.append(
+            f"'risk_gate' must be one of {sorted(ALLOWED_RISK_GATES)} (got {gate!r})"
+        )
+        return
+    if high_risk_files and gate != "human-review-required":
+        errors.append(
+            f"high-risk files changed; 'risk_gate' must be 'human-review-required' (got {gate!r}): "
+            + ", ".join(high_risk_files[:5])
+        )
 
 
-def _parse_structured_fields(integrity_no_fences: str, errors: list[str]) -> dict[str, str]:
-    """Parse column-0 structured fields, ignoring blockquotes, unchecked items, and continuations."""
-    fields: dict[str, str] = {}
-    in_blocked_context = False
-    for line in _split_lf_lines(integrity_no_fences):
-        if line.strip() == "":
-            in_blocked_context = False
+def _parse_weakening_exceptions(data: dict[str, Any], errors: list[str]) -> set[str]:
+    if "weakening_exceptions" not in data:
+        errors.append("missing required 'weakening_exceptions' array")
+        return set()
+    entries = data["weakening_exceptions"]
+    if type(entries) is not list:
+        errors.append("'weakening_exceptions' must be an array of exact lowercase ASCII finding IDs")
+        return set()
+    declared: set[str] = set()
+    for idx, item in enumerate(entries):
+        if type(item) is not str or not FINDING_ID_RE.fullmatch(item):
+            errors.append(
+                f"weakening_exceptions[{idx}] invalid finding id {item!r} "
+                "(must be an exact lowercase ASCII kebab-case finding ID)"
+            )
             continue
-        if BLOCKQUOTE_START_RE.match(line) or UNCHECKED_START_RE.match(line):
-            in_blocked_context = True
+        if item in declared:
+            errors.append(f"duplicate finding id {item!r} in 'weakening_exceptions'")
             continue
-        if in_blocked_context:
+        declared.add(item)
+    return declared
+
+
+def _scan_weakening_patterns(
+    added_lines: list[tuple[str, int, str]],
+    declared_ids: set[str],
+    policy: Policy,
+    errors: list[str],
+    *,
+    check_unexpected: bool,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    findings: list[dict[str, Any]] = []
+    for file_path, line_no, content in added_lines:
+        if _is_doc_file(file_path):
             continue
-        match = STRUCTURED_FIELD_RE.match(line)
-        if not match:
-            continue
-        key = (match.group(1) or match.group(2)).lower()
-        val = match.group(3).strip()
-        if key in fields:
-            errors.append(f"duplicate '{key}' field in '## Verification Integrity & Risk'")
-        else:
-            fields[key] = val
-    return fields
+        for rule in policy.weakening_rules:
+            if matches_any(file_path, rule.paths) and rule.regex.search(content):
+                findings.append(
+                    {
+                        "id": rule.id,
+                        "file": file_path,
+                        "line": line_no,
+                        "snippet": content.strip()[:120],
+                    }
+                )
+    unacknowledged: list[dict[str, Any]] = []
+    for finding in findings:
+        if finding["id"] not in declared_ids:
+            unacknowledged.append(finding)
+            errors.append(
+                f"unacknowledged weakening pattern '{finding['id']}' in {finding['file']}:{finding['line']} "
+                "(list its exact finding id in 'weakening_exceptions' and provide 'negative_control')"
+            )
+    if check_unexpected:
+        found_ids = {finding["id"] for finding in findings}
+        for extra_id in sorted(declared_ids - found_ids):
+            errors.append(
+                f"unexpected finding id '{extra_id}' in 'weakening_exceptions' "
+                "(not present in detected weakening findings)"
+            )
+    return findings, unacknowledged
+
+
+def _check_negative_control(
+    data: dict[str, Any],
+    verification_files: list[str],
+    weakening_findings: list[dict[str, Any]],
+    errors: list[str],
+) -> None:
+    val = data.get("negative_control")
+    if val is None:
+        if verification_files or weakening_findings:
+            targets = ", ".join(verification_files[:5]) if verification_files else "added weakening pattern(s)"
+            errors.append(
+                "verification/test/CI/hook files or weakening patterns changed without "
+                f"'negative_control' object in 'pr-evidence' JSON: {targets}"
+            )
+        return
+    if type(val) is not dict or set(val.keys()) != {"command", "failed_as_expected", "observed_failure"}:
+        errors.append(
+            "'negative_control' must be an object with exact keys "
+            "'command', 'failed_as_expected', and 'observed_failure'"
+        )
+        return
+    _check_non_placeholder_str(val["command"], "negative_control.command", 3, errors)
+    if type(val["failed_as_expected"]) is not bool or val["failed_as_expected"] is not True:
+        errors.append("'negative_control.failed_as_expected' must be boolean true")
+    observed = _check_non_placeholder_str(val["observed_failure"], "negative_control.observed_failure", 10, errors)
+    if observed is not None and not CONCRETE_FAILURE_RE.search(observed):
+        errors.append(
+            "'negative_control.observed_failure' must describe an observed failure "
+            "(e.g. exit 1, fail, error, rejected, refused, blocked, invalid, AssertionError)"
+        )
 
 
 def _strip_diff_prefix(raw_path: str, prefix: str) -> str:
@@ -711,213 +719,6 @@ def _read_git_diff(repo: Path, base: str, head: str) -> tuple[list[str], list[tu
     return merged, added_lines
 
 
-def _check_proof_section(proof_text: str, errors: list[str]) -> None:
-    if not proof_text:
-        errors.append("missing Proof section (add '## Proof' with observed commands/evidence)")
-        return
-    ok_proof, proof_detail = _is_substantive_text(proof_text, min_chars=20)
-    if not ok_proof:
-        errors.append(f"invalid Proof section: {proof_detail}")
-        return
-    unwrapped = _strip_markdown_links(_strip_fence_marker_lines(proof_text), keep_images=True)
-    if not _has_proof_token(unwrapped, CONCRETE_PROOF_RE):
-        errors.append(
-            "Proof section lacks a concrete proof token "
-            "(backticked command, test count/status, URL/image, or file/log path)"
-        )
-
-
-def _check_ui_and_motion(
-    code_files: list[str], proof_text: str, policy: Policy, errors: list[str]
-) -> tuple[list[str], list[str]]:
-    norm_proof = _normalize_prose(proof_text)
-    ui_files = [f for f in code_files if matches_any(f, policy.ui_paths)]
-    ui_text = _NEGATED_UI_RE.sub("", norm_proof)
-    if ui_files and not UI_EVIDENCE_RE.search(ui_text):
-        errors.append(
-            "UI files changed without visual/runtime evidence in Proof "
-            "(mention screenshot, browser, viewport, render, simulator, Maestro, Playwright, "
-            f"or 'no visual change'): {', '.join(ui_files[:5])}"
-        )
-    motion_files = [f for f in code_files if matches_any(f, policy.motion_paths)]
-    motion_text = _NEGATED_MOTION_RE.sub("", norm_proof)
-    if motion_files and not MOTION_EVIDENCE_RE.search(motion_text):
-        errors.append(
-            "motion/animation files changed without dynamic evidence in Proof "
-            "(static screenshots alone do not prove motion; mention video, recording, frame, fps, "
-            f"ffmpeg, playback, motion check, or 'no motion change'): {', '.join(motion_files[:5])}"
-        )
-    return ui_files, motion_files
-
-
-def _parse_weakening_exceptions(fields: dict[str, str], errors: list[str]) -> set[str]:
-    if "weakening-exceptions" not in fields:
-        return set()
-    raw = fields["weakening-exceptions"].strip()
-    if not raw:
-        errors.append("empty 'Weakening-Exceptions:' field (use 'none' or comma-separated exact finding IDs)")
-        return set()
-    parts = raw.split(",")
-    if len(parts) == 1 and _unwrap_single_backticks(parts[0]) == "none":
-        return set()
-    declared: set[str] = set()
-    for part in parts:
-        token = _unwrap_single_backticks(part)
-        if not token or token == "none" or not FINDING_ID_RE.fullmatch(token):
-            errors.append(
-                f"invalid token {part.strip()!r} in 'Weakening-Exceptions:' "
-                "(use 'none' or comma-separated exact lowercase ASCII finding IDs)"
-            )
-            continue
-        if token in declared:
-            errors.append(f"duplicate finding id {token!r} in 'Weakening-Exceptions:'")
-            continue
-        declared.add(token)
-    return declared
-
-
-def _scan_weakening_patterns(
-    added_lines: list[tuple[str, int, str]],
-    declared_ids: set[str],
-    policy: Policy,
-    errors: list[str],
-) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    findings: list[dict[str, Any]] = []
-    for file_path, line_no, content in added_lines:
-        if _is_doc_file(file_path):
-            continue
-        for rule in policy.weakening_rules:
-            if matches_any(file_path, rule.paths) and rule.regex.search(content):
-                findings.append(
-                    {
-                        "id": rule.id,
-                        "file": file_path,
-                        "line": line_no,
-                        "snippet": content.strip()[:120],
-                    }
-                )
-    unacknowledged: list[dict[str, Any]] = []
-    for finding in findings:
-        if finding["id"] not in declared_ids:
-            unacknowledged.append(finding)
-            errors.append(
-                f"unacknowledged weakening pattern '{finding['id']}' in {finding['file']}:{finding['line']} "
-                "(list its exact finding id in 'Weakening-Exceptions:' and provide 'Negative-Control:')"
-            )
-    found_ids = {finding["id"] for finding in findings}
-    for extra_id in sorted(declared_ids - found_ids):
-        errors.append(
-            f"unexpected finding id '{extra_id}' in 'Weakening-Exceptions:' "
-            "(not present in detected weakening findings)"
-        )
-    return findings, unacknowledged
-
-
-def _check_negative_control(
-    verification_files: list[str],
-    weakening_findings: list[dict[str, Any]],
-    integrity_present: bool,
-    fields: dict[str, str],
-    errors: list[str],
-) -> None:
-    if not verification_files and not weakening_findings:
-        return
-    if not integrity_present:
-        targets = ", ".join(verification_files[:5]) if verification_files else "added weakening pattern(s)"
-        errors.append(
-            "verification/test/CI/hook files or weakening patterns changed without "
-            f"'## Verification Integrity & Risk' section ('Negative-Control:' required): {targets}"
-        )
-        return
-    if "negative-control" not in fields:
-        errors.append(
-            "missing 'Negative-Control:' field in '## Verification Integrity & Risk' "
-            "(provide a concrete command/proof >= 20 chars showing the check still fails on broken input)"
-        )
-        return
-    raw_val = fields["negative-control"]
-    visible_raw = re.sub(
-        r"</?[a-z][a-z0-9]*\b[^>]*>",
-        "",
-        _strip_markdown_links(raw_val, keep_images=False),
-        flags=re.IGNORECASE,
-    )
-    visible_norm = _normalize_prose(visible_raw)
-    if len(visible_norm) < 20:
-        errors.append(
-            f"invalid 'Negative-Control:' field: too short ({len(visible_norm)} chars, need >= 20)"
-        )
-    elif _normalize_phrase(visible_norm) in PLACEHOLDER_PHRASES:
-        errors.append(
-            f"invalid 'Negative-Control:' field: placeholder text only ({visible_norm!r})"
-        )
-    elif _REFUSAL_VALUE_RE.search(visible_norm):
-        errors.append(
-            f"invalid 'Negative-Control:' field: refusal or negated control ({visible_norm!r})"
-        )
-    elif not _has_proof_token(visible_raw, NEGATIVE_CONTROL_PROOF_RE):
-        errors.append(
-            "invalid 'Negative-Control:' field: lacks a concrete proof token "
-            "(backticked command, exit code, test count/status, URL/image, or file/log path)"
-        )
-
-
-def _check_high_risk_paths(
-    norm_files: list[str],
-    no_fences: str,
-    integrity_present: bool,
-    fields: dict[str, str],
-    policy: Policy,
-    errors: list[str],
-) -> tuple[str, list[str]]:
-    gate_val = ""
-    if "risk-gate" in fields:
-        gate_val = _unwrap_single_backticks(fields["risk-gate"]).lower()
-        if gate_val not in ALLOWED_RISK_GATES:
-            errors.append(
-                f"invalid 'Risk-Gate:' value {fields['risk-gate']!r} "
-                "(expected 'human-review-required' or 'standard')"
-            )
-    high_risk_files = [f for f in norm_files if matches_any(f, policy.high_risk_paths)]
-    if not high_risk_files:
-        return "standard", []
-    if not integrity_present:
-        errors.append(
-            "high-risk files changed; add '## Verification Integrity & Risk' with "
-            "'Risk-Gate: human-review-required': "
-            + ", ".join(high_risk_files[:5])
-        )
-    elif "risk-gate" not in fields:
-        errors.append(
-            "high-risk files changed; missing 'Risk-Gate: human-review-required' in "
-            "'## Verification Integrity & Risk': "
-            + ", ".join(high_risk_files[:5])
-        )
-    elif gate_val != "human-review-required":
-        errors.append(
-            f"high-risk files changed; 'Risk-Gate:' must be 'human-review-required' (got {fields['risk-gate']!r}): "
-            + ", ".join(high_risk_files[:5])
-        )
-    body_no_unchecked = UNCHECKED_BOX_RE.sub("", no_fences)
-    for line in _split_lf_lines(body_no_unchecked):
-        norm_line = _normalize_prose(line)
-        match = ANY_RISK_GATE_LINE_RE.match(norm_line)
-        if match:
-            val = match.group(1).strip().lower()
-            if val != "human-review-required":
-                errors.append(
-                    f"high-risk files changed; contradicting 'Risk-Gate: {match.group(1).strip()}' "
-                    "found in PR body: "
-                    + ", ".join(high_risk_files[:5])
-                )
-        elif CHECKED_LOW_RISK_RE.match(line):
-            errors.append(
-                "high-risk files changed; PR body checks a low/standard risk option: "
-                + ", ".join(high_risk_files[:5])
-            )
-    return "high-risk-human-gate", high_risk_files
-
-
 def evaluate_pr(
     pr_body: str,
     changed_files: list[str],
@@ -926,49 +727,36 @@ def evaluate_pr(
 ) -> dict[str, Any]:
     errors: list[str] = []
     pr_body = pr_body.replace("\r\n", "\n").replace("\r", "\n")
-    no_comments, no_fences = _mask_markdown(pr_body)
 
-    proof_sections = _extract_heading_sections(no_comments, no_fences, PROOF_HEADING_NAMES)
-    if len(proof_sections) > 1:
-        errors.append("duplicate Proof section heading (keep exactly one '## Proof' section)")
-        proof_text = ""
-    elif proof_sections:
-        proof_text = UNCHECKED_BOX_RE.sub("", proof_sections[0][0]).strip()
-    else:
-        proof_text = ""
-
-    integrity_sections = _extract_heading_sections(no_comments, no_fences, INTEGRITY_HEADING_NAMES)
-    integrity_present = len(integrity_sections) == 1
-    if len(integrity_sections) > 1:
-        errors.append(
-            "duplicate Verification Integrity section heading "
-            "(keep exactly one '## Verification Integrity & Risk' section)"
-        )
-        integrity_no_fences = ""
-    elif integrity_sections:
-        integrity_no_fences = integrity_sections[0][1].strip("\r\n")
-    else:
-        integrity_no_fences = ""
-
-    fields = _parse_structured_fields(integrity_no_fences, errors) if integrity_present else {}
-    declared_ids = _parse_weakening_exceptions(fields, errors)
     norm_files = [normalize_posix_path(f) for f in changed_files if f.strip()]
     code_files = [f for f in norm_files if not _is_doc_file(f)]
+    ui_files = [f for f in code_files if matches_any(f, policy.ui_paths)]
+    motion_files = [f for f in code_files if matches_any(f, policy.motion_paths)]
     verification_files = [f for f in norm_files if matches_any(f, policy.verification_paths)]
+    high_risk_files = [f for f in norm_files if matches_any(f, policy.high_risk_paths)]
+    risk_tier = "high-risk-human-gate" if high_risk_files else "standard"
 
-    if len(proof_sections) <= 1:
-        _check_proof_section(proof_text, errors)
-    ui_files, motion_files = _check_ui_and_motion(code_files, proof_text, policy, errors)
+    blocks, unclosed = _extract_pr_evidence_blocks(pr_body)
+    data: dict[str, Any] | None = None
+    if unclosed:
+        errors.append("unclosed 'pr-evidence' fenced block")
+    elif not blocks:
+        errors.append("missing 'pr-evidence' fenced JSON block (schema 'pr-evidence-1')")
+    elif len(blocks) > 1:
+        errors.append(f"duplicate 'pr-evidence' fenced JSON blocks found ({len(blocks)}; keep exactly one)")
+    else:
+        data = _parse_evidence_json(blocks[0], errors)
+
+    declared_ids = _parse_weakening_exceptions(data, errors) if data is not None else set()
     weakening_findings, unacknowledged = _scan_weakening_patterns(
-        added_lines, declared_ids, policy, errors
+        added_lines, declared_ids, policy, errors, check_unexpected=data is not None
     )
-    if len(integrity_sections) <= 1:
-        _check_negative_control(
-            verification_files, weakening_findings, integrity_present, fields, errors
-        )
-    risk_tier, high_risk_files = _check_high_risk_paths(
-        norm_files, no_fences, integrity_present, fields, policy, errors
-    )
+    if data is not None:
+        _check_proof_commands(data, errors)
+        _check_ui_evidence(data, ui_files, errors)
+        _check_motion_evidence(data, motion_files, errors)
+        _check_risk_gate(data, high_risk_files, errors)
+        _check_negative_control(data, verification_files, weakening_findings, errors)
 
     return {
         "ok": not errors,

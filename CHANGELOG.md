@@ -15,12 +15,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `weakening_patterns`).
 - **PR evidence and verification-integrity guard** (`tools/scripts/check-pr-evidence.py`,
   `tools/scripts/check-pr-evidence.test.py`, CI job `pr-evidence` in `.github/workflows/ci.yml`):
-  standalone Python 3.11+ stdlib check enforcing a single substantive `## Proof` section (stripping
-  HTML comments and unchecked checkboxes), visual proof for UI changes, dynamic proof for
-  motion/animation changes, conditional column-0 fields in `## Verification Integrity & Risk`
-  (`Risk-Gate:` on high-risk paths, `Negative-Control:` on verification/test/CI/hook/weakening
-  changes, and exact lowercase ASCII `Weakening-Exceptions:` IDs on added weakening patterns),
-  and server-side `high-risk-human-gate` classification with untrusted PR inputs passed via `env:`.
+  standalone Python 3.11+ stdlib check validating a single column-0 ```` ```pr-evidence ```` JSON
+  block (`schema: "pr-evidence-1"`) with strict duplicate-key and exact-key checks (`proof_commands`,
+  `risk_gate`, exact lowercase ASCII `weakening_exceptions`, conditional `ui_evidence`,
+  `motion_evidence`, and `negative_control` with `failed_as_expected: true`), added-line weakening
+  pattern checks, and server-side `high-risk-human-gate` classification with untrusted PR inputs
+  passed via `env:`.
 - **Just-in-time path-triggered skill hook** (`tools/scripts/skill-route-hook.py`,
   `tools/scripts/skill-route-hook.test.py`, `.claude/skill-triggers.json`): portable Claude Code
   `PreToolUse` hook emitting `additionalContext` on matching edits and `permissionDecision: "ask"`

@@ -6,23 +6,33 @@
 
 <!-- Link the decision-locked issue/spec, or write "N/A — no product decisions". -->
 
-## Proof
+## Proof & Verification
 
-<!-- Replace this comment with observed evidence from this session: exact commands and pass/fail summaries.
-For UI changes, include desktop and mobile visual captures (or explain "no visual change").
-For animation, transition, or motion changes, include video/recording or multi-frame proof — static screenshots alone do not prove motion.
-For persistent-state changes, note whether upgrade/rehydration compatibility was exercised or remains NOT TESTED. -->
+<!-- Keep exactly one column-0 ```pr-evidence JSON block (schema "pr-evidence-1").
+Do not indent the fence or place it inside HTML comments, outer fences, or blockquotes.
+Required keys: schema, proof_commands, risk_gate, weakening_exceptions.
+Conditional keys (omit or set to null when not triggered; always validated when non-null):
+- ui_evidence: required when UI paths change; status verified | no-visual-change | not-applicable.
+- motion_evidence: required when motion paths change; verified requires kind video | recording | frames | playback.
+- negative_control: required when verification/test/CI/hook paths or weakening patterns change; failed_as_expected must be true.
+For persistent-state changes, note upgrade/rehydration status in prose below. -->
 
-## Verification Integrity & Risk
-
-<!-- Conditional single-line column-0 fields (do not wrap active values in comments, fences, blockquotes, indentation, or unchecked boxes):
-- Risk-Gate (required when high-risk paths change; use `standard` only outside high-risk paths):
-- Risk-Gate: human-review-required
-- Weakening-Exceptions (required when added non-doc lines trigger weakening rules; exact lowercase ASCII finding IDs or `none`):
-- Weakening-Exceptions: none
-- Negative-Control (required when verification/test/CI/hook paths or weakening patterns change):
-- Negative-Control: `python3 tools/scripts/check-pr-evidence.test.py` exits 1 on planted broken input
--->
+```pr-evidence
+{
+  "schema": "pr-evidence-1",
+  "proof_commands": [
+    {
+      "command": "python3 tools/scripts/check-pr-evidence.test.py",
+      "result": "Ran 15 tests, OK"
+    }
+  ],
+  "ui_evidence": null,
+  "motion_evidence": null,
+  "risk_gate": "standard",
+  "negative_control": null,
+  "weakening_exceptions": []
+}
+```
 
 ## Attribution
 
