@@ -42,11 +42,11 @@ UNCHECKED_BOX_RE = re.compile(r"^\s*[-*+]\s+\[\s\]\s.*$", re.MULTILINE)
 CHECKED_BOX_PREFIX_RE = re.compile(r"^\s*[-*+]\s+\[[xX]\]\s*", re.MULTILINE)
 HEADING_RE = re.compile(r"^(#{1,6})[ \t]+([^\r\n]+?)[ \t]*$", re.MULTILINE)
 INLINE_PROOF_RE = re.compile(
-    r"^[ \t]*(?:\*\*|__)?(proof|verification|testing|evidence)(?:\*\*|__)?[ \t]*:[ \t]*([^\r\n]+)$",
+    r"^[ \t]*(?:\*\*|__)?(proof|verification|testing|evidence)(?:\*\*|__)?[ \t]*:[ \t]*(?:\*\*|__)?[ \t]*([^\r\n]*)$",
     re.IGNORECASE | re.MULTILINE,
 )
 INLINE_INTEGRITY_RE = re.compile(
-    r"^[ \t]*(?:\*\*|__)?(verification\s+integrity(?:\s*&\s*risk)?|negative\s+control)(?:\*\*|__)?[ \t]*:[ \t]*([^\r\n]+)$",
+    r"^[ \t]*(?:\*\*|__)?(verification\s+integrity(?:\s*&\s*risk)?|negative\s+control)(?:\*\*|__)?[ \t]*:[ \t]*(?:\*\*|__)?[ \t]*([^\r\n]*)$",
     re.IGNORECASE | re.MULTILINE,
 )
 PROOF_HEADING_NAMES = frozenset({"proof", "verification", "testing", "evidence"})
@@ -366,15 +366,41 @@ def _extract_heading_section(no_comments: str, no_fences: str, names: frozenset[
     return None
 
 
+def _normalize_prose(text: str) -> str:
+    """Strip inline Markdown emphasis, links, simple HTML tags, and collapse whitespace."""
+    out = re.sub(r"(?<!!)\[([^\]]+)\]\([^)]*\)", r"\1", text)
+    out = re.sub(r"</?(?:b|strong|i|em|code|span|u|mark)\b[^>]*>", "", out, flags=re.IGNORECASE)
+    out = re.sub(r"\\([*_`:\-])", r"\1", out)
+    out = re.sub(r"\*\*|__|(?<!`)`(?!`)", "", out)
+    out = re.sub(r"(?<!\w)[*_]+|[*_]+(?!\w)", "", out)
+    return _collapse_ws(out)
+
+
+def _extract_inline_section(no_comments: str, no_fences: str, inline_re: re.Pattern[str]) -> str:
+    match = inline_re.search(no_fences)
+    if not match:
+        return ""
+    nc_lines = _split_lf_lines(no_comments)
+    nf_lines = _split_lf_lines(no_fences)
+    start_idx = no_fences[: match.start()].count("\n")
+    label_end_col = match.start(2) - match.start(0)
+    collected = [nc_lines[start_idx][label_end_col:]]
+    for idx in range(start_idx + 1, len(nc_lines)):
+        if nc_lines[idx].strip() == "":
+            break
+        nf_line = nf_lines[idx]
+        if HEADING_RE.match(nf_line) or INLINE_PROOF_RE.match(nf_line) or INLINE_INTEGRITY_RE.match(nf_line):
+            break
+        collected.append(nc_lines[idx])
+    return UNCHECKED_BOX_RE.sub("", "\n".join(collected)).strip()
+
+
 def extract_section(no_comments: str, no_fences: str, names: frozenset[str], inline_re: re.Pattern[str]) -> str:
     """Extract a named markdown section (or matching inline label) from pre-masked views."""
     raw = _extract_heading_section(no_comments, no_fences, names)
     if raw is not None:
         return UNCHECKED_BOX_RE.sub("", raw).strip()
-    inline_match = inline_re.search(no_fences)
-    if inline_match:
-        return UNCHECKED_BOX_RE.sub("", inline_match.group(2)).strip()
-    return ""
+    return _extract_inline_section(no_comments, no_fences, inline_re)
 
 
 def _strip_diff_prefix(raw_path: str, prefix: str) -> str:
@@ -558,8 +584,9 @@ def _check_proof_section(proof_text: str, errors: list[str]) -> None:
 def _check_ui_and_motion(
     code_files: list[str], proof_text: str, policy: Policy, errors: list[str]
 ) -> tuple[list[str], list[str]]:
+    norm_proof = _normalize_prose(proof_text)
     ui_files = [f for f in code_files if matches_any(f, policy.ui_paths)]
-    ui_text = _NEGATED_UI_RE.sub("", proof_text)
+    ui_text = _NEGATED_UI_RE.sub("", norm_proof)
     if ui_files and not UI_EVIDENCE_RE.search(ui_text):
         errors.append(
             "UI files changed without visual/runtime evidence in Proof "
@@ -567,7 +594,7 @@ def _check_ui_and_motion(
             f"or 'no visual change'): {', '.join(ui_files[:5])}"
         )
     motion_files = [f for f in code_files if matches_any(f, policy.motion_paths)]
-    motion_text = _NEGATED_MOTION_RE.sub("", proof_text)
+    motion_text = _NEGATED_MOTION_RE.sub("", norm_proof)
     if motion_files and not MOTION_EVIDENCE_RE.search(motion_text):
         errors.append(
             "motion/animation files changed without dynamic evidence in Proof "
@@ -590,7 +617,7 @@ def _check_verification_integrity(
         )
         return verification_files
     ok_int, int_detail = _is_substantive_text(integrity_text, min_chars=20)
-    norm_integrity = _collapse_ws(integrity_text)
+    norm_integrity = _normalize_prose(integrity_text)
     positive_integrity = _NEGATED_CONTROL_RE.sub("", norm_integrity)
     if not ok_int:
         errors.append(f"invalid Verification Integrity section: {int_detail}")
@@ -623,7 +650,7 @@ def _scan_weakening_patterns(
                     }
                 )
     unacknowledged: list[dict[str, Any]] = []
-    norm_integrity = _collapse_ws(integrity_text)
+    norm_integrity = _normalize_prose(integrity_text)
     positive_integrity = _NEGATED_CONTROL_RE.sub("", norm_integrity)
     has_control = bool(WEAKENING_CONTROL_RE.search(positive_integrity))
     for finding in findings:
@@ -646,13 +673,13 @@ def _check_high_risk_paths(
     high_risk_files = [f for f in norm_files if matches_any(f, policy.high_risk_paths)]
     if not high_risk_files:
         return "standard", []
-    stripped_body = _collapse_ws(UNCHECKED_BOX_RE.sub("", no_comments_body))
+    stripped_body = _normalize_prose(UNCHECKED_BOX_RE.sub("", no_comments_body))
     if UNSAFE_AUTOMERGE_RE.search(stripped_body):
         errors.append(
             "high-risk files changed; PR must not claim low/standard risk or auto-merge eligibility: "
             + ", ".join(high_risk_files[:5])
         )
-    norm_integrity = _collapse_ws(integrity_text)
+    norm_integrity = _normalize_prose(integrity_text)
     if _DENIED_RISK_RE.search(norm_integrity):
         errors.append(
             "high-risk files changed; '## Verification Integrity & Risk' must not deny "

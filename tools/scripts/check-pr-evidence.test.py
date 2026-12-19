@@ -307,6 +307,73 @@ class EvaluatePrTest(unittest.TestCase):
         mixed_bleed = "## Proof\r\n\n## Attribution\nRan `pytest` -> 10 passed.\n"
         self.assertFalse(MOD.evaluate_pr(mixed_bleed, ["src/util.py"], [], self.policy)["ok"])
 
+    def test_f02_inline_continuation_and_f12_emphasis_normalization(self) -> None:
+        skip_line = [("tests/test_app.py", 3, "pytest.skip('later')")]
+
+        # Inline wrapped denial must FAIL; inline wrapped affirmative must PASS.
+        inline_denied = (
+            "Proof: Ran `pytest` -> 1 passed.\n\n"
+            "Verification Integrity: py-test-skip. Negative control: broken input fails. Human review is\n"
+            "not required.\n"
+        )
+        self.assertFalse(MOD.evaluate_pr(inline_denied, ["tests/test_app.py", ".github/CODEOWNERS"], skip_line, self.policy)["ok"])
+
+        inline_affirm = (
+            "Proof: Ran `pytest` -> 1 passed.\n\n"
+            "Verification Integrity: py-test-skip. Negative control: broken input fails.\n"
+            "Do not skip human review.\n"
+        )
+        self.assertTrue(MOD.evaluate_pr(inline_affirm, ["tests/test_app.py", ".github/CODEOWNERS"], skip_line, self.policy)["ok"])
+
+        # Inline Proof followed immediately by inline Verification Integrity must not bleed across sections.
+        inline_no_bleed = (
+            "Proof:\nVerification Integrity: Ran `pytest` -> 10 passed. Human review required. Negative control: broken input fails.\n"
+        )
+        self.assertFalse(MOD.evaluate_pr(inline_no_bleed, ["src/util.py"], [], self.policy)["ok"])
+
+        # Emphasis, inline-code, and inline HTML tags must not defeat denial/automerge checks in either format.
+        denied_phrases = (
+            "High-risk. Human review is **not required**. Negative control: broken input fails.",
+            "High-risk. CODEOWNERS review required. **Negative control:** not run.",
+            "High-risk. Human review is _not_ required. Negative control: broken input fails.",
+            "High-risk. Human review is `not required`. Negative control: broken input fails.",
+            "High-risk. Human review is <strong>not required</strong>. Negative control: broken input fails.",
+            "High-risk. CODEOWNERS review required. Negative control: broken input fails. **Auto-merge:** **true**",
+        )
+        for phrase in denied_phrases:
+            with self.subTest(phrase=phrase):
+                as_heading = (
+                    "## Proof\n\nRan `pytest` -> 1 passed.\n\n"
+                    f"## Verification Integrity & Risk\n\n{phrase}\n"
+                )
+                self.assertFalse(
+                    MOD.evaluate_pr(as_heading, [".github/CODEOWNERS", "tools/scripts/check-x.py"], [], self.policy)["ok"],
+                    as_heading,
+                )
+                as_inline = f"Proof: Ran `pytest` -> 1 passed.\n\nVerification Integrity: {phrase}\n"
+                self.assertFalse(
+                    MOD.evaluate_pr(as_inline, [".github/CODEOWNERS", "tools/scripts/check-x.py"], [], self.policy)["ok"],
+                    as_inline,
+                )
+
+        affirm_emphasis = "**High-risk.** Do not skip **human review**. **Negative control:** broken input fails."
+        self.assertTrue(
+            MOD.evaluate_pr(
+                f"## Proof\n\nRan `pytest` -> 1 passed.\n\n## Verification Integrity & Risk\n\n{affirm_emphasis}\n",
+                [".github/CODEOWNERS"],
+                [],
+                self.policy,
+            )["ok"]
+        )
+        self.assertTrue(
+            MOD.evaluate_pr(
+                f"Proof: Ran `pytest` -> 1 passed.\n\nVerification Integrity: {affirm_emphasis}\n",
+                [".github/CODEOWNERS"],
+                [],
+                self.policy,
+            )["ok"]
+        )
+
     def test_f08_fenced_only_proof_section(self) -> None:
         fenced_ok = "## Proof\n\n```text\n10 passed, 0 failed\n```\n"
         self.assertTrue(MOD.evaluate_pr(fenced_ok, ["src/util.py"], [], self.policy)["ok"])
