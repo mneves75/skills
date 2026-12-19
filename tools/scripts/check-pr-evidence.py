@@ -40,13 +40,13 @@ HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
 FENCE_RE = re.compile(r"^\s*(`{3,}|~{3,})")
 UNCHECKED_BOX_RE = re.compile(r"^\s*[-*+]\s+\[\s\]\s.*$", re.MULTILINE)
 CHECKED_BOX_PREFIX_RE = re.compile(r"^\s*[-*+]\s+\[[xX]\]\s*", re.MULTILINE)
-HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*$", re.MULTILINE)
+HEADING_RE = re.compile(r"^(#{1,6})[ \t]+([^\r\n]+?)[ \t]*$", re.MULTILINE)
 INLINE_PROOF_RE = re.compile(
-    r"^\s*(?:\*\*|__)?(proof|verification|testing|evidence)(?:\*\*|__)?\s*:\s*(.+)$",
+    r"^[ \t]*(?:\*\*|__)?(proof|verification|testing|evidence)(?:\*\*|__)?[ \t]*:[ \t]*([^\r\n]+)$",
     re.IGNORECASE | re.MULTILINE,
 )
 INLINE_INTEGRITY_RE = re.compile(
-    r"^\s*(?:\*\*|__)?(verification\s+integrity(?:\s*&\s*risk)?|negative\s+control)(?:\*\*|__)?\s*:\s*(.+)$",
+    r"^[ \t]*(?:\*\*|__)?(verification\s+integrity(?:\s*&\s*risk)?|negative\s+control)(?:\*\*|__)?[ \t]*:[ \t]*([^\r\n]+)$",
     re.IGNORECASE | re.MULTILINE,
 )
 PROOF_HEADING_NAMES = frozenset({"proof", "verification", "testing", "evidence"})
@@ -105,22 +105,25 @@ _NEGATED_MOTION_RE = re.compile(
     re.IGNORECASE,
 )
 _NEGATED_RISK_RE = re.compile(
-    r"\b(?:no|not|without|never|skip(?:ped)?|waive[sd]?)\s+(?:[a-z]+\s+){0,2}"
+    r"\b(?:(?:no|not|without|never)[ \t]+(?:[a-z]+[ \t]+){0,2}"
+    r"|(?<!do not )(?<!don't )(?<!never )(?<!not )(?:skip(?:ped)?|waive[sd]?)[ \t]+(?:[a-z]+[ \t]+){0,2})"
     r"(?:human[\s-]review|codeowners|owner[\s-]review|high[\s-]risk|human[\s-]gate|manual[\s-]merge)\b",
     re.IGNORECASE,
 )
 _DENIED_RISK_RE = re.compile(
     r"\b(?:"
-    r"(?:no|without|skip(?:ped)?|waive[sd]?|not\s+requiring?)\s+(?:[a-z]+\s+){0,2}(?:human[\s-]review|codeowners|owner[\s-]review|human[\s-]gate)"
-    r"|(?:human[\s-]review|codeowners|owner[\s-]review|human[\s-]gate)\s+(?:is\s+)?(?:not\s+required|unnecessary|waived|skipped|none|no|false|n/?a)"
-    r"|not\s+high[\s-]risk"
+    r"(?:no|without|not[ \t]+requiring?)[ \t]+(?:[a-z]+[ \t]+){0,2}(?:human[\s-]review|codeowners|owner[\s-]review|human[\s-]gate)"
+    r"|(?<!do not )(?<!don't )(?<!never )(?<!not )(?:skip(?:ped)?|waive[sd]?)[ \t]+(?:[a-z]+[ \t]+){0,2}(?:human[\s-]review|codeowners|owner[\s-]review|human[\s-]gate)"
+    r"|(?:human[\s-]review|codeowners|owner[\s-]review|human[\s-]gate)(?:[ \t]*[:=][ \t]*|[ \t]+(?:(?:is|was|were|are)[ \t]+)?)(?:not[ \t]+(?:required|needed)|unnecessary|waived|skipped|none|no|false|n/?a)"
+    r"|not[ \t]+high[\s-]risk"
     r")\b",
     re.IGNORECASE,
 )
 _NEGATED_CONTROL_RE = re.compile(
-    r"\b(?:no|not|without|didn't|did not|never|skip(?:ped)?|unable to|missing|absent|none)\s+(?:[a-z]+\s+){0,3}"
+    r"\b(?:no|not|without|didn't|did not|never|skip(?:ped)?|unable to|missing|absent|none)[ \t]+(?:[a-z]+[ \t]+){0,3}"
     r"(?:negative[\s-]controls?|planted[\s-](?:failure|regression|violation)|still fails?|failed before|fails? on broken)\b"
-    r"|\b(?:negative[\s-]controls?|planted[\s-](?:failure|regression|violation))\s*(?::|=|\bis\b)?\s*(?:none|n/?a|missing|absent|no|false|not run|skipped|omitted)\b",
+    r"|\b(?:negative[\s-]controls?|planted[\s-](?:failure|regression|violation))(?:[ \t]*[:=][ \t]*|[ \t]+(?:(?:is|was|were|are)[ \t]+)?)"
+    r"(?:none|n/?a|missing|absent|no|false|not[ \t]+(?:run|performed|executed|tested|added|needed|applicable)|skipped|omitted)\b",
     re.IGNORECASE,
 )
 UI_EVIDENCE_RE = re.compile(
@@ -251,26 +254,71 @@ def _strip_comments_and_unchecked(text: str) -> str:
     return UNCHECKED_BOX_RE.sub("", HTML_COMMENT_RE.sub("", text))
 
 
+def _split_lf_keepends(text: str) -> list[str]:
+    """Split strictly on LF (never form-feed or Unicode separators), preserving line endings."""
+    if not text:
+        return []
+    parts = text.split("\n")
+    lines = [part + "\n" for part in parts[:-1]]
+    if parts[-1]:
+        lines.append(parts[-1])
+    return lines
+
+
+def _split_lf_lines(text: str) -> list[str]:
+    """Split strictly on LF and strip one optional trailing CR per line."""
+    return [line[:-1].rstrip("\r") if line.endswith("\n") else line.rstrip("\r") for line in _split_lf_keepends(text)]
+
+
+def _mask_comment_line(stripped: str, in_comment: bool) -> tuple[str, bool]:
+    """Mask HTML comment spans within a single line while preserving exact length."""
+    chars: list[str] = []
+    i = 0
+    n = len(stripped)
+    while i < n:
+        if in_comment:
+            end = stripped.find("-->", i)
+            if end == -1:
+                chars.append(" " * (n - i))
+                return "".join(chars), True
+            chars.append(" " * (end + 3 - i))
+            i = end + 3
+            in_comment = False
+        else:
+            start = stripped.find("<!--", i)
+            if start == -1:
+                chars.append(stripped[i:])
+                break
+            chars.append(stripped[i:start])
+            chars.append("    ")
+            i = start + 4
+            in_comment = True
+    return "".join(chars), in_comment
+
+
 def _blank_preserving_offsets(text: str) -> str:
-    """Replace fenced-code and HTML-comment chars with spaces, preserving exact length and newlines."""
+    """Mask fenced code blocks and HTML comments in document order, preserving exact offsets."""
     out: list[str] = []
-    fence: str | None = None
-    for line in text.splitlines(keepends=True):
+    in_fence: str | None = None
+    in_comment = False
+    for line in _split_lf_keepends(text):
         stripped = line.rstrip("\r\n")
         eol = line[len(stripped) :]
-        m = FENCE_RE.match(stripped)
-        if fence is None:
-            if m:
-                fence = m.group(1)
-                out.append(" " * len(stripped) + eol)
-            else:
-                out.append(line)
-        else:
+        if in_fence is not None:
             out.append(" " * len(stripped) + eol)
-            if m and m.group(1)[0] == fence[0] and len(m.group(1)) >= len(fence):
-                fence = None
-    no_fences = "".join(out)
-    return HTML_COMMENT_RE.sub(lambda m: re.sub(r"[^\r\n]", " ", m.group(0)), no_fences)
+            close_re = rf"^[ \t]*{re.escape(in_fence[0])}{{{len(in_fence)},}}[ \t]*$"
+            if re.match(close_re, stripped):
+                in_fence = None
+            continue
+        if not in_comment:
+            fence_m = FENCE_RE.match(stripped)
+            if fence_m:
+                in_fence = fence_m.group(1)
+                out.append(" " * len(stripped) + eol)
+                continue
+        masked_line, in_comment = _mask_comment_line(stripped, in_comment)
+        out.append(masked_line + eol)
+    return "".join(out)
 
 
 def _clean_text_for_length(text: str) -> str:
@@ -353,7 +401,7 @@ def parse_unified_diff(diff_text: str) -> tuple[list[str], list[tuple[str, int, 
             seen_files.add(path)
             changed_files.append(path)
 
-    for line in diff_text.splitlines():
+    for line in _split_lf_lines(diff_text):
         if rem_old > 0 or rem_new > 0:
             if line.startswith("+"):
                 if current_file is not None:

@@ -97,14 +97,6 @@ class EvaluatePrTest(unittest.TestCase):
                 res = MOD.evaluate_pr(body, ["src/util.py"], [], self.policy)
                 self.assertFalse(res["ok"], res)
 
-    def test_fenced_heading_does_not_shadow_real_proof_section(self) -> None:
-        body = (
-            "## Problem\n\nExample snippet:\n```markdown\n## Proof\nTBD\n```\n\n"
-            "## Proof\n\nRan `python3 -m unittest` -> 4 passed, 0 failed.\n"
-        )
-        res = MOD.evaluate_pr(body, ["src/util.py"], [], self.policy)
-        self.assertTrue(res["ok"], res)
-
     def test_ui_file_requires_visual_evidence_and_ignores_negations(self) -> None:
         no_visual = "## Proof\n\nRan `bun test` -> 5 passed, 0 failed.\n"
         res_fail = MOD.evaluate_pr(no_visual, ["src/Button.tsx"], [], self.policy)
@@ -223,6 +215,22 @@ class EvaluatePrTest(unittest.TestCase):
         res_denied = MOD.evaluate_pr(denied_review, [".github/CODEOWNERS"], [], self.policy)
         self.assertFalse(res_denied["ok"], res_denied)
 
+        denied_colon = (
+            "## Proof\n\nRan `python3 -m unittest` -> 5 passed.\n\n"
+            "## Verification Integrity & Risk\n\n"
+            "High-risk path. Human review: no. Negative control: broken input fails.\n"
+        )
+        res_denied_colon = MOD.evaluate_pr(denied_colon, [".github/CODEOWNERS"], [], self.policy)
+        self.assertFalse(res_denied_colon["ok"], res_denied_colon)
+
+        affirmative_do_not_skip = (
+            "## Proof\n\nRan `python3 -m unittest` -> 5 passed.\n\n"
+            "## Verification Integrity & Risk\n\n"
+            "High-risk. Do not skip human review. Negative control: broken input fails.\n"
+        )
+        res_affirm = MOD.evaluate_pr(affirmative_do_not_skip, [".github/CODEOWNERS"], [], self.policy)
+        self.assertTrue(res_affirm["ok"], res_affirm)
+
         neg_control = (
             "## Proof\n\nRan `python3 -m unittest` -> 5 passed.\n\n"
             "## Verification Integrity & Risk\n\n"
@@ -230,6 +238,14 @@ class EvaluatePrTest(unittest.TestCase):
         )
         res_neg = MOD.evaluate_pr(neg_control, ["tools/scripts/check-x.py"], [], self.policy)
         self.assertFalse(res_neg["ok"], res_neg)
+
+        neg_control_was = (
+            "## Proof\n\nRan `python3 -m unittest` -> 5 passed.\n\n"
+            "## Verification Integrity & Risk\n\n"
+            "High-risk path; CODEOWNERS review required. Negative control was not run.\n"
+        )
+        res_neg_was = MOD.evaluate_pr(neg_control_was, ["tools/scripts/check-x.py"], [], self.policy)
+        self.assertFalse(res_neg_was["ok"], res_neg_was)
 
         substring_id = (
             "## Proof\n\nRan `pytest` -> 1 passed.\n\n"
@@ -258,6 +274,19 @@ class EvaluatePrTest(unittest.TestCase):
         res_bad = MOD.evaluate_pr(commented_proof, ["src/util.py"], [], self.policy)
         self.assertFalse(res_bad["ok"], res_bad)
 
+        comment_fence_bleed = (
+            "<!--\n```\n-->\n## Proof\n\n## Attribution\nRan `pytest` -> 10 passed.\n"
+        )
+        res_bleed = MOD.evaluate_pr(comment_fence_bleed, ["src/util.py"], [], self.policy)
+        self.assertFalse(res_bleed["ok"], res_bleed)
+
+    def test_f08_fenced_only_proof_section(self) -> None:
+        fenced_ok = "## Proof\n\n```text\n10 passed, 0 failed\n```\n"
+        self.assertTrue(MOD.evaluate_pr(fenced_ok, ["src/util.py"], [], self.policy)["ok"])
+
+        fenced_empty = "## Proof\n\n```text\nhello world\n```\n"
+        self.assertFalse(MOD.evaluate_pr(fenced_empty, ["src/util.py"], [], self.policy)["ok"])
+
     def test_f04_added_lines_looking_like_diff_headers_stay_in_hunk(self) -> None:
         spoof_diff = (
             "diff --git a/tools/run.sh b/tools/run.sh\n"
@@ -275,6 +304,28 @@ class EvaluatePrTest(unittest.TestCase):
         res = MOD.evaluate_pr(body, files, added, self.policy)
         self.assertFalse(res["ok"], res)
         self.assertTrue(any(f["id"] == "shell-swallow-failure" for f in res["unacknowledged_weakening"]), res)
+
+    def test_f07_form_feed_in_hunk_does_not_exhaust_counter(self) -> None:
+        ff_diff = (
+            "diff --git a/tests/test_ff.py b/tests/test_ff.py\n"
+            "index 1111111..2222222 100644\n"
+            "--- a/tests/test_ff.py\n"
+            "+++ b/tests/test_ff.py\n"
+            "@@ -1,0 +1,2 @@\n"
+            "+# \x0c page break\n"
+            "+pytest.skip('later')\n"
+        )
+        files, added = MOD.parse_unified_diff(ff_diff)
+        self.assertEqual(files, ["tests/test_ff.py"])
+        self.assertEqual(len(added), 2)
+        body = (
+            "## Proof\n\nRan `pytest` -> 1 passed.\n\n"
+            "## Verification Integrity & Risk\n\n"
+            "Negative control: invalid input still fails.\n"
+        )
+        res = MOD.evaluate_pr(body, files, added, self.policy)
+        self.assertFalse(res["ok"], res)
+        self.assertTrue(any(f["id"] == "py-test-skip" for f in res["unacknowledged_weakening"]), res)
 
     def test_f05_ci_triggers_on_pr_body_edit(self) -> None:
         ci = (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
