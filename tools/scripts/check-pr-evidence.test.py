@@ -297,19 +297,64 @@ class EvaluatePrTest(unittest.TestCase):
                 self.assertFalse(res_dup["ok"], res_dup)
                 self.assertTrue(any("duplicate" in e for e in res_dup["errors"]), res_dup)
 
-        # Unclosed indented HTML/fence ambiguity fails closed; closed indented fence followed by blank line passes.
+        # Duplicate/non-exact info-string representations must fail standalone and as second blocks.
+        for weird_info in (
+            "pr&#45;evidence",
+            "pr&#x2d;evidence",
+            r"pr\-evidence",
+            r"pr\&#45;evidence",
+            "pr-evidence&#32;extra",
+            "pr-evidence\x0cmore",
+            "pr-evidence\x0bmore",
+            "pr-evidence\u00a0more",
+        ):
+            with self.subTest(weird_info=repr(weird_info)):
+                standalone = f"```{weird_info}\n{valid_json}\n```\n"
+                self.assertFalse(MOD.evaluate_pr(standalone, ["src/util.py"], [], self.policy)["ok"])
+                appended = make_body(valid_json) + "\n" + standalone
+                self.assertFalse(MOD.evaluate_pr(appended, ["src/util.py"], [], self.policy)["ok"])
+
+        # Unclosed indented HTML/fence ambiguity and non-top-level openers fail closed.
         for ambig_body in (
             f"{make_body(valid_json)}\n- item\n\n  <!--\n\n{make_body(standard_json)}",
             f"{make_body(valid_json)}\n- item\n\n  ```markdown\n\n{make_body(standard_json)}",
             f"{make_body(valid_json)}\nhello\n    continuation\n<span>\n{make_body(standard_json)}",
+            f"<div>\n~~~\n</div>\n\n<!--\n~~~\n\n{make_body(valid_json)}-->\n",
+            f"<span>\n~~~\n</span>\n\n<!--\n~~~\n\n{make_body(valid_json)}-->\n",
+            f"- item\n  ~~~\n\n<!--\n~~~\n\n{make_body(valid_json)}-->\n",
+            f"# Heading\n<span>\n~~~\n</span>\n\n<!--\n~~~\n\n{make_body(valid_json)}-->\n",
+            f"  <div>\n  ~~~\n  </div>\n\n<!--\n~~~\n\n{make_body(valid_json)}-->\n",
+            f"<pre>\nhi\n</pre>\n<div>\n~~~\n</div>\n\n<!--\n~~~\n\n{make_body(valid_json)}-->\n",
+            f"- item\n\n  ```bash\n  echo hi\n  ```\n\n{make_body(valid_json)}",
         ):
-            with self.subTest(ambig_body=ambig_body[-36:]):
+            with self.subTest(ambig_body=ambig_body[:36]):
                 self.assertFalse(MOD.evaluate_pr(ambig_body, [".github/CODEOWNERS"], [], self.policy)["ok"])
 
-        closed_indented_ok = f"- item\n\n  ```bash\n  echo hi\n  ```\n\n{make_body(valid_json)}"
-        self.assertTrue(MOD.evaluate_pr(closed_indented_ok, [".github/CODEOWNERS"], [], self.policy)["ok"])
+        # F-50: visible duplicate masked by ~~~ inside Type 6 raw HTML must fail as duplicate.
+        f50_dup = f"{make_body(valid_json)}\n<div>\n~~~\n</div>\n\n{make_body('{}')}"
+        res_f50 = MOD.evaluate_pr(f50_dup, [".github/CODEOWNERS"], [], self.policy)
+        self.assertFalse(res_f50["ok"], res_f50)
+        self.assertTrue(any("duplicate" in e for e in res_f50["errors"]), res_f50)
 
-        # Repeated container prefix markers must stay linear O(n).
+        # F-50 valid controls and top-level closed blocks pass.
+        for ok_ctrl in (
+            f"<div>\n~~~\n</div>\n\n{make_body(valid_json)}",
+            f"<span>\n~~~\n</span>\n\n{make_body(valid_json)}",
+            f"<div>\n<!--\n</div>\n\n{make_body(valid_json)}",
+            f"<pre/>\n~~~\n</pre>\n\n{make_body(valid_json)}",
+            f"- item\n\n```bash\necho hi\n```\n\n{make_body(valid_json)}",
+            f"hello\n<!-- note -->\n\n{make_body(valid_json)}",
+            f"    ~~~\n\n{make_body(valid_json)}",
+        ):
+            with self.subTest(ok_ctrl=ok_ctrl[:28]):
+                self.assertTrue(MOD.evaluate_pr(ok_ctrl, [".github/CODEOWNERS"], [], self.policy)["ok"], ok_ctrl)
+
+        # Linear-time Type 7 attribute scan and repeated container prefix markers must stay O(n).
+        t_tag = time.monotonic()
+        many_attrs = "<a " + ("b=1 " * 4000) + "!\n\n" + make_body(valid_json)
+        self.assertTrue(MOD.evaluate_pr(many_attrs, [".github/CODEOWNERS"], [], self.policy)["ok"])
+        self.assertLess(time.monotonic() - t_tag, 0.2)
+
         t_cont = time.monotonic()
         self.assertTrue(
             MOD.evaluate_pr(("- " * 8000) + "x\n\n" + make_body(valid_json), [".github/CODEOWNERS"], [], self.policy)["ok"]

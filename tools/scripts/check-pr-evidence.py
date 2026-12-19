@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import dataclass
+import html
 import json
 import os
 from pathlib import Path
@@ -59,6 +60,16 @@ HTML_BLOCK_PAIRS: tuple[tuple[re.Pattern[str], re.Pattern[str]], ...] = (
     (re.compile(r"^ {0,3}<![A-Za-z]"), re.compile(r">")),
     (re.compile(r"^ {0,3}<!\[CDATA\["), re.compile(r"\]\]>")),
 )
+HTML_TYPE6_START_RE = re.compile(
+    r"^</?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup"
+    r"|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset"
+    r"|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol"
+    r"|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr"
+    r"|track|ul)(?:[ \t>]|/>|$)",
+    re.IGNORECASE,
+)
+UNQUOTED_ATTR_BAD_CHARS = frozenset(" \t\"'=<>`")
+COMMONMARK_ESCAPABLE_RE = re.compile(r'\\([!"#$%&\'()*+,\-./:;<=>?@\[\\\]^_`{|}~])')
 
 ALLOWED_TOP_KEYS = frozenset(
     {
@@ -288,37 +299,118 @@ def _has_concrete_result_token(result: str) -> bool:
     return False
 
 
-def _is_pr_evidence_opener(line: str) -> bool:
+def _is_html_type7_line(line: str) -> bool:
+    """Match CommonMark §4.6 Type 7 standalone open/closing tag lines at column 0 in O(n) time."""
+    if not line.startswith("<"):
+        return False
+    n = len(line)
+    i = 1
+    if i >= n:
+        return False
+    is_close = line[i] == "/"
+    if is_close:
+        i += 1
+    if i >= n or not (line[i].isascii() and line[i].isalpha()):
+        return False
+    i += 1
+    while i < n and ((line[i].isascii() and line[i].isalnum()) or line[i] == "-"):
+        i += 1
+    if is_close:
+        while i < n and line[i] in (" ", "\t"):
+            i += 1
+        return i < n and line[i] == ">" and line[i + 1 :].strip(" \t") == ""
+    while i < n:
+        ws = 0
+        while i < n and line[i] in (" ", "\t"):
+            ws += 1
+            i += 1
+        if i >= n:
+            return False
+        if line[i] == ">":
+            return line[i + 1 :].strip(" \t") == ""
+        if line[i] == "/" and i + 1 < n and line[i + 1] == ">":
+            return line[i + 2 :].strip(" \t") == ""
+        if ws == 0:
+            return False
+        if not ((line[i].isascii() and line[i].isalpha()) or line[i] in ("_", ":")):
+            return False
+        i += 1
+        while i < n and ((line[i].isascii() and line[i].isalnum()) or line[i] in ("_", ".", ":", "-")):
+            i += 1
+        after_name = i
+        while i < n and line[i] in (" ", "\t"):
+            i += 1
+        if i < n and line[i] == "=":
+            i += 1
+            while i < n and line[i] in (" ", "\t"):
+                i += 1
+            if i >= n:
+                return False
+            if line[i] in ('"', "'"):
+                quote = line[i]
+                i += 1
+                while i < n and line[i] != quote:
+                    i += 1
+                if i >= n:
+                    return False
+                i += 1
+            else:
+                val_start = i
+                while i < n and line[i] not in UNQUOTED_ATTR_BAD_CHARS:
+                    i += 1
+                if i == val_start:
+                    return False
+        else:
+            i = after_name
+    return False
+
+
+def _info_has_pr_evidence_tag(info: str) -> bool:
+    stripped = info.strip()
+    if not stripped:
+        return False
+    first_raw = stripped.split(None, 1)[0]
+    decoded_first = COMMONMARK_ESCAPABLE_RE.sub(r"\1", html.unescape(first_raw))
+    decoded_all = COMMONMARK_ESCAPABLE_RE.sub(r"\1", html.unescape(stripped))
+    first_decoded = decoded_all.split(None, 1)[0] if decoded_all.strip() else ""
+    return decoded_first == "pr-evidence" or first_decoded == "pr-evidence"
+
+
+def _classify_fence_opener(line: str) -> tuple[str, str, int, bool, bool] | None:
     m = OPEN_FENCE_RE.match(line)
     if not m:
-        return False
-    ticks, info = m.group(2), m.group(3)
+        return None
+    indent, ticks, info = m.group(1), m.group(2), m.group(3)
     if ticks[0] == "`" and "`" in info:
-        return False
+        return None
     info_s = info.strip(" \t")
-    return info_s == "pr-evidence" or info_s.startswith(("pr-evidence ", "pr-evidence\t"))
+    is_exact = info_s == "pr-evidence"
+    is_like = is_exact or _info_has_pr_evidence_tag(info)
+    return indent, ticks[0], len(ticks), is_exact, is_like
 
 
 def _extract_pr_evidence_blocks(pr_body: str) -> tuple[list[str], bool, list[str]]:
     """Extract blank-line-isolated column-0 fenced ```pr-evidence blocks in O(n) time.
 
-    Because an ASCII space/tab blank line (§2.2) unconditionally terminates CommonMark
-    HTML block types 6–7, paragraphs, setext headings, lists, and blockquotes, only
-    outer fenced code blocks and HTML block types 1–5 can still wrap a column-0
-    `pr-evidence` fence across a blank line. Any `pr-evidence` fence that is indented,
-    carries trailing info tokens, lacks a preceding blank line, or appears inside an
-    unclosed indented fence/HTML block is reported as a placement error (fail-closed).
+    Strict top-level block grammar: persistent fence and HTML block state (Types 1–7)
+    may only start at column 0 at BOF or immediately after an ASCII space/tab blank
+    line (§2.2). Non-top-level fence openers, non-top-level unclosed HTML Types 1–5
+    openers, and entity/escape/trailing-token `pr-evidence` info strings emit
+    fail-closed placement errors instead of leaking parser state across blank lines.
     """
     blocks: list[str] = []
     placement_errors: list[str] = []
     fence_char: str | None = None
     fence_len = 0
     in_target = False
-    fence_indented = False
     html_end_re: re.Pattern[str] | None = None
-    html_indented = False
+    html_end_blank = False
     prev_is_blank = True
     buf: list[str] = []
+
+    def _add_placement_error(msg: str) -> None:
+        if msg not in placement_errors:
+            placement_errors.append(msg)
 
     for line in _split_lf_lines(pr_body):
         if fence_char is not None:
@@ -329,64 +421,87 @@ def _extract_pr_evidence_blocks(pr_body: str) -> tuple[list[str], bool, list[str
                 fence_char = None
                 fence_len = 0
                 in_target = False
-                fence_indented = False
                 buf = []
                 prev_is_blank = False
             elif in_target:
                 buf.append(line)
-            elif fence_indented and _is_pr_evidence_opener(line):
-                placement_errors.append("ambiguous 'pr-evidence' fenced block inside unclosed indented fence")
             continue
 
         if html_end_re is not None:
-            if html_indented and _is_pr_evidence_opener(line):
-                placement_errors.append("ambiguous 'pr-evidence' fenced block inside unclosed indented HTML block")
             if html_end_re.search(line):
                 html_end_re = None
-                html_indented = False
                 prev_is_blank = False
+            continue
+
+        if html_end_blank:
+            if line.strip(" \t") == "":
+                html_end_blank = False
+                prev_is_blank = True
             continue
 
         if line.strip(" \t") == "":
             prev_is_blank = True
             continue
 
-        fence_m = OPEN_FENCE_RE.match(line)
-        if fence_m:
-            indent, ticks, info = fence_m.group(1), fence_m.group(2), fence_m.group(3)
-            if not (ticks[0] == "`" and "`" in info):
-                info_s = info.strip(" \t")
-                is_ev_tag = info_s == "pr-evidence" or info_s.startswith(("pr-evidence ", "pr-evidence\t"))
-                fence_char = ticks[0]
-                fence_len = len(ticks)
+        is_top_level = prev_is_blank and not line.startswith(" ")
+
+        fence = _classify_fence_opener(line)
+        if fence is not None:
+            indent, f_char, f_len, is_exact, is_like = fence
+            if is_top_level:
+                fence_char = f_char
+                fence_len = f_len
                 buf = []
-                in_target = False
-                fence_indented = indent != ""
-                if is_ev_tag:
-                    if indent != "":
-                        placement_errors.append("'pr-evidence' fenced block must start at column 0")
-                    elif info_s != "pr-evidence":
-                        placement_errors.append("'pr-evidence' fenced block must not include trailing info tokens")
-                    elif not prev_is_blank:
-                        placement_errors.append(
-                            "'pr-evidence' fenced block must start at the beginning of the PR body "
-                            "or after an ASCII blank line"
+                if is_exact:
+                    in_target = True
+                else:
+                    in_target = False
+                    if is_like:
+                        _add_placement_error(
+                            "'pr-evidence' fenced block must use exact info string 'pr-evidence' "
+                            "without entities, escapes, or trailing tokens"
                         )
-                    else:
-                        in_target = True
-                prev_is_blank = False
-                continue
+            elif is_like:
+                if indent != "":
+                    _add_placement_error("'pr-evidence' fenced block must start at column 0")
+                elif not is_exact:
+                    _add_placement_error(
+                        "'pr-evidence' fenced block must use exact info string 'pr-evidence' "
+                        "without entities, escapes, or trailing tokens"
+                    )
+                else:
+                    _add_placement_error(
+                        "'pr-evidence' fenced block must start at the beginning of the PR body "
+                        "or after an ASCII blank line"
+                    )
+            else:
+                _add_placement_error(
+                    "ambiguous non-top-level fenced code block; place fenced code blocks "
+                    "at column 0 after a blank line"
+                )
+            prev_is_blank = False
+            continue
 
         matched_html = False
         for start_re, end_re in HTML_BLOCK_PAIRS:
             if start_re.match(line):
                 if not end_re.search(line):
-                    html_end_re = end_re
-                    html_indented = line.startswith(" ")
+                    if is_top_level:
+                        html_end_re = end_re
+                    else:
+                        _add_placement_error(
+                            "ambiguous non-top-level unclosed HTML block; place multiline HTML blocks "
+                            "at column 0 after a blank line"
+                        )
                 prev_is_blank = False
                 matched_html = True
                 break
         if matched_html:
+            continue
+
+        if is_top_level and (HTML_TYPE6_START_RE.match(line) or _is_html_type7_line(line)):
+            html_end_blank = True
+            prev_is_blank = False
             continue
 
         prev_is_blank = False
