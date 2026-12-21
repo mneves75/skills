@@ -13,11 +13,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Orchestrator Defaults (`skills/mneves-fable-orchestrator/SKILL.md`): the main session alias. Every id
     was re-verified on 2026-12-21 against live lists from Claude Code 2.1.354, Codex, OpenCode and
     Antigravity. On Claude Code 2.1.354 the `sonnet` alias resolves to Sonnet 5.6 on most plans
-    unless the host pins another release.
+    unless the host pins another release. The block's introduction now says that a reasoning level
+    belongs only to the value it is written with, because one eval sample gave the plan advisor the
+    other column's level.
   - autoreview (`skills/autoreview/scripts/autoreview`): the `claude` engine defaults to
     `claude-opus-5-6` at high effort and needs Claude Code 2.1.354 or later for it.
   - `tools/scripts/{routing,catalog,baseline-delta}-eval.py` run on `claude-opus-5-6`; routing-eval
-    revision 18 updates O1, O3, O6, O9, P7, P9 and their anchors.
+    revision 18 updates O1, O3, O6, O9, P7, P9 and their anchors, marks O2 and O5 clarified, and
+    clears 11 `changed` flags that dated from 2.3.4, so the control runs against 2.7.0.
   - pstack adaptation `20`: Pi's `opus` alias resolves to `anthropic/claude-opus-5-6`.
 - pstack adaptation `21`: `technical-writing` drops its controlled-language layer (fixed sentence
   lengths, one-meaning vocabulary, no "-ing" words), following the
