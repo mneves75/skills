@@ -43,7 +43,7 @@ Before dispatch, read the host's model routing policy file when present. Its Pha
 The only place this skill names models. Edit this block on a model release; nothing else.
 
 ```
-main session      = Opus, latest release (Claude alias `claude-opus-5-5`), reasoning high | gpt-6.3-astra, reasoning medium (Codex orchestrator)
+main session      = Opus, latest release (Claude alias `claude-opus-5-6`), reasoning high | gpt-6.3-astra, reasoning medium (Codex orchestrator)
 frontend subagent = Opus, latest release (Claude subagent alias `opus`), reasoning high | gpt-6.2-sol, reasoning high (Codex worker)
 ordinary worker   = Sonnet, latest release (Claude subagent alias `sonnet`), reasoning medium | gpt-6.2-sol, reasoning medium (Codex worker)
 bounded worker    = Haiku, latest release (Claude subagent alias `haiku`), reasoning medium | gpt-6.2-sol, reasoning medium (bounded Codex task)
@@ -90,7 +90,7 @@ Planning and plan advice run only on their own seats. Crossing means the change 
 other provider: authorize that disclosure as you would for any review provider before dispatching
 it.
 
-Verified against the vendor model lists on 2026-12-19; a release re-verifies every id above and
+Verified against the vendor model lists on 2026-12-21; a release re-verifies every id above and
 updates this date (CI requires it to match the release date, and that the values named above
 appear nowhere else in this file). A seat that names a versioned alias stays on that release
 when the host's short alias moves; check what each short alias resolves to on every release.

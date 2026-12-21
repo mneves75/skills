@@ -167,10 +167,10 @@ class CheckTests(unittest.TestCase):
 
 
 class GradeTests(unittest.TestCase):
-    case = {"expected": {"model": ["claude-opus-5-5", "opus"], "effort": ["medium"]}}
+    case = {"expected": {"model": ["claude-opus-5-6", "opus"], "effort": ["medium"]}}
 
     def test_normalised_match_passes(self):
-        fields = routing_eval.grade(self.case, {"model": " `Claude-Opus-5-5` ", "effort": "MEDIUM", "how": "x"})
+        fields = routing_eval.grade(self.case, {"model": " `Claude-Opus-5-6` ", "effort": "MEDIUM", "how": "x"})
         self.assertEqual(fields, {"model": True, "effort": True})
 
     def test_wrong_effort_fails(self):

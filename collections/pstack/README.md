@@ -17,7 +17,7 @@ the agent (see [Support by agent](#support-by-agent)).
 The sync refuses a port whose upstream pins have fallen behind the official commit:
 [`UPSTREAM`](UPSTREAM) records each port component (`pstack` at `ca782ed`, `cursor-team-kit`,
 `thermos`) as identical, on the paths the port takes, to that official commit. On top of the
-port, the sync applies the eighteen patches in [`adaptations/`](adaptations/), in name order; each
+port, the sync applies every patch in [`adaptations/`](adaptations/), in name order; each
 patch opens with what it changes and where it came from (including preserving GitHub app/workflow
 identity in REST `watch-pr/cloud-reader.ts` deduplication). Upstream `0.9.153` also retired
 `poteto-mode/scripts/check-plan.mjs` when simplifying `multi-phase-plan.md` to prose. `UPSTREAM`
@@ -145,6 +145,12 @@ the adaptation.
     (`agents/openai.yaml`) sets `allow_implicit_invocation: false`, and a boundary paragraph says
     that when another operator mode is active, that mode selects skills and gates, the poteto
     playbooks run the steps they cover, and the stricter gate wins.
+15. **Later patches** (`15` to `19`). Each patch's header says what it changes and why.
+16. **Opus 5.6 on Pi** (`20`). Pi's `opus` alias resolves to `anthropic/claude-opus-5-6`.
+17. **Plain sentences in `technical-writing`** (`21`). Drops the controlled-language
+    layer: fixed sentence lengths, one-meaning vocabulary and no "-ing" words. One action per
+    instruction, the warning before its step, and full sentences that keep their articles stay
+    in the Google and Global English sections.
 
 Frontmatter keys outside the Agent Skills spec move under `metadata:` (`poteto-mode`'s
 `menu-description`, `typescript-best-practices`' `paths`), so strict loaders accept every
