@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.9.1] - 2026-12-22
+
+### Fixed
+- The readiness checker keeps progress out of redirected reports. Markdown displays project
+  text as code, HTML shows control characters as escapes and JSON preserves the original values.
+  The launcher preserves trailing newlines in the assessed directory name.
+- The release script treats the records directory as a literal path and refuses the checkout root.
+- Autoreview derives the model defaults in its command help from the same settings it uses at runtime.
+
 ## [2.9.0] - 2026-12-22
 
 ### Changed

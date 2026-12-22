@@ -124,6 +124,9 @@ fi
 # any tracked file below it. Names are read unquoted (-z) and compared case-, normalization- and
 # ignorable-character-insensitively, because APFS, HFS+ and NTFS map such variants onto .scratch on checkout.
 git_prefix=""
+if [ "$records" -ef "$root" ]; then
+  fail "the checkout root cannot be the records folder; select a private directory"
+fi
 if [ -d "$records" ] && records_top=$(git -C "$records" rev-parse --show-toplevel 2>/dev/null); then
   root_real=$(cd "$root" && pwd -P); top_real=$(cd "$records_top" && pwd -P)
   if [ "$top_real" = "$root_real" ]; then
@@ -375,7 +378,7 @@ def verdict_problems(record):
 # 1. Scope: every record that may be an assessment of this tree, the candidate's own folder first of all.
 scope = []
 skipped = []  # records that cannot be opened, so cannot be scoped: named, never dropped in silence
-for path in sorted(glob.glob(os.path.join(records, kind, "*", "production.json"))):
+for path in sorted(glob.glob(os.path.join(glob.escape(records), kind, "*", "production.json"))):
     try:
         with open(path, "rb") as source:
             data = source.read()
