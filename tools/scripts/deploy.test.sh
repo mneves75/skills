@@ -73,6 +73,7 @@ make_repo() {
   (
     cd "$tmp/work"
     mkdir -p site tools/scripts .scratch
+    if [ "${2:-}" = no-site ]; then echo /site/ > .gitignore; fi
     echo "9.9.8" > VERSION
     printf '# Changelog\n\n## [9.9.8] - 2026-01-01\n\n- old\n' > CHANGELOG.md
     printf '![Version](https://img.shields.io/badge/version-9.9.8-blue)\n' > README.md
@@ -243,6 +244,12 @@ out=$(DEPLOY_RECORDS=. run_deploy 7 --dry-run) && code=0 || code=$?
 if [ "$code" -eq 1 ] && grep -q 'checkout root' <<<"$out"; then
   ok "the checkout root cannot serve as a records directory"
 else bad "checkout root (exit $code): $out"; fi
+
+make_repo 9.9.9 no-site
+out=$(run_deploy 7 --tag) && code=0 || code=$?
+if [ "$code" -eq 1 ] && grep -q 'no site files' <<<"$out" && [ ! -f "$FAKE_STATE/merge" ]; then
+  ok "an empty publication stops before merge"
+else bad "empty publication (exit $code): $out"; fi
 
 # 2. No security record for the tree: refused before any merge.
 make_repo; rm "$tmp/work/.scratch/security-gate/$(cat "$FAKE_STATE/head")/production.json"

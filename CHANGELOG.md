@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   text as code, HTML shows control characters as escapes and JSON preserves the original values.
   The launcher preserves trailing newlines in the assessed directory name.
 - The release script treats the records directory as a literal path and refuses the checkout root.
+  It requires a nonempty list of site files before merging and limits each download to 60 seconds.
 - Autoreview derives the model defaults in its command help from the same settings it uses at runtime.
 
 ## [2.9.0] - 2026-12-22

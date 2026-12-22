@@ -134,6 +134,9 @@ own gate. Close a release without a second one:
    a branch could have written it. It reads both records again before the merge and before the tag. If
    either one changed or expired, review the new decision and run the script again.
 
+   The dry run and publication use the same file list from the gated tree. A missing or empty
+   site stops the merge. Each attempt to fetch a published file has a 60-second limit.
+
    If Git rejects the tag push after the script made its local tag, run it again with `--tag`. It reuses
    the local tag when the target and the message match, and keeps a conflicting one for inspection.
 
