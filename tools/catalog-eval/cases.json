@@ -1,6 +1,6 @@
 {
   "schema": "catalog-eval-1",
-  "description": "Frozen 29-case routing confusion-matrix benchmark over live skills/*/SKILL.md metadata (names + descriptions only).",
+  "description": "Frozen 30-case routing confusion-matrix benchmark over live skills/*/SKILL.md metadata (names + descriptions only).",
   "cases": [
     {
       "id": "sec-pre-deploy-gate",
@@ -233,6 +233,14 @@
       "expected": ["autoreview"],
       "forbidden": ["council", "mneves-verify"],
       "notes": "3.0.0 removes council's review mode: a change goes to autoreview."
+    },
+    {
+      "id": "break-the-diff-with-tests",
+      "cluster": "review-vs-verify-vs-council",
+      "prompt": "Before we merge the new rounding code, write tests that try to break it (nulls, limits, two updates at once), keep the ones worth keeping and leave the production code alone.",
+      "expected": ["chaos-engineering"],
+      "forbidden": ["autoreview", "mneves-verify", "none"],
+      "notes": "Added with 2.8.0's chaos-engineering: writing hostile tests is its job; autoreview only reads the diff and mneves-verify only judges the result."
     }
   ]
 }

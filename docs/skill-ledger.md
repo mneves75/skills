@@ -13,19 +13,21 @@ the skill; every collection skill is generated from the pinned sources in
 [`sources.json`](../collections/pstack/sources.json) and passes the Agent Skills reference
 validator inside the sync.
 
-The current root catalog has 25 skills. It is the 23 recorded in the historical refresh plus
+The current root catalog has 26 skills. It is the 23 recorded in the historical refresh plus
 `untangle-codebase` (1.46.0), `mneves-socratic-tutor` (1.47.0), `mneves-mode` (2.0.0), the five
-OpenBot-originated skills added in 2.4.0 and `mneves-bot-mncode-bridge` (2.5.0), minus the three
-retired in 2.0.0 (`mneves-eli5`, `mneves-socratic-tutor`, `mneves-superaudit`), minus the three
-YouTube format skills merged and the one skill archived in 3.0.0.
+OpenBot-originated skills added in 2.4.0, `mneves-bot-mncode-bridge` (2.5.0) and
+`chaos-engineering` (2.8.0), minus the three retired in 2.0.0 (`mneves-eli5`,
+`mneves-socratic-tutor`, `mneves-superaudit`), minus the three YouTube format skills merged and the
+one skill archived in 3.0.0.
 The opening counts describe the historical refresh inventory.
 
-## Root skills (25)
+## Root skills (26)
 
 | Skill | Disposition | Reason and kept controls |
 |---|---|---|
 | `autoreview` | retained | Owns the isolated review CLI, its security tests and the `cccc` complexity guidance; `full-stop` reviews through it. 1.48.0: the Kimi engine needs `--allow-kimi-argv-prompt`, because its prompt is a process argument other local accounts can read. 1.52.0: native `--engine agy` backend. |
 | `babysit-pr` | changed | Canonical PR watcher. Adds one watcher owner per PR, a finite repair bound (same failure surviving two fixes, or three rounds) that yields to a stricter host or user limit, and no force-push or auto-merge change without the user. `pr-wait` and its fake-`gh` test are unchanged; 2.0.0 moves `pr-wait` internals and rate-limit/billing details to `references/pr-wait-and-limits.md`. |
+| `chaos-engineering` | added | Added in 2.8.0. Adapted from `samsantosb/ship-it` (`546a9459`, MIT). Standalone diff-scoped local adversarial regression test writer: production code strictly read-only, 100% synthetic local execution, 8-vector catalog and report template in `references/vectors-and-report.md`, domain-criticality severity anchor, defense-lawyer test, 3-round / 2-inconclusive-try caps, and curated arsenal routing; distinct from `interrogate`, `tdd`, `autoreview`, and `mneves-verify`. |
 | `council` | changed | Bounded, advisory multi-CLI deliberation; states it is not verification, so it does not duplicate `autoreview` or `mneves-verify`. 2.0.0 moves CLI invocation flags and prompt templates to `references/invocations-and-prompts.md` and adds prototype-first empirical fork resolution. 3.0.0 removes review mode: reviewing a change is `autoreview`'s objective, and the router eval accepted either skill for the same request. |
 | `full-stop` | changed | Fixes from PR #38: runs only on an explicit invocation ("Full stop." as punctuation is not one), no force-push or rewrite of pushed history, the user's and project's rules on asking before a test method stay in force, and existing auto-merge or merge-queue state is reported, never changed. Never merges. |
 | `leaving-pr-comments` | retained | The attribution control that `full-stop`, `babysit-pr` and `takeover` name, each with a standalone fallback line. |

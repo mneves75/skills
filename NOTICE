@@ -68,6 +68,15 @@ baselines, caller/behavior evidence, contract and safety preservation, opt-in co
 cleanup with assertion-level replacement proof, and independent review/acceptance gates.
 The upstream pin and adaptation details are recorded in skills/untangle-codebase/UPSTREAM.md.
 
+The chaos-engineering skill is adapted from samsantosb/ship-it:
+https://github.com/samsantosb/ship-it/tree/546a94594fc1de8f96ac7c89f60638d9e196a725/skills/chaos-engineering
+Copyright (c) 2026 Samuel Santos. Distributed under the MIT License preserved in that skill's
+directory. Local modifications make it standalone (removing ship-it shared contracts, project
+config, tracker modes, and automode coupling), use portable Agent Skills metadata, preserve
+host authorization and test-weakening boundaries, and extract the vector catalog and report
+template into references/vectors-and-report.md. The upstream pin and adaptation details are
+recorded in skills/chaos-engineering/UPSTREAM.md.
+
 Original repository work is licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
 You may obtain a copy of the License at

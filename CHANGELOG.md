@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [3.0.0] - 2026-12-22
 
-One skill per objective: 29 root skills become 25. Breaking, because four installable names are gone.
+One skill per objective: 30 root skills become 26. Breaking, because four installable names are gone.
 
 ### Removed
 - **Three YouTube format skills**, merged into `mneves-youtube-decision-system`:
@@ -30,10 +30,6 @@ If you installed one of the four, take it out the way you put it in; a copy left
 - **Catalog evals**: four new cases check that each merged video format selects the YouTube skill
   and that reviewing a diff selects `autoreview`, not `council`.
 - `mneves-mode` routes video work to the YouTube skill.
-
-## [2.8.0] - 2026-12-21
-
-### Changed
 - **Claude Opus 5.6** (`claude-opus-5-6`, released 2026-12-21) replaces Opus 5.5 in every Claude Opus seat;
   effort levels stay as they were.
   - Orchestrator Defaults (`skills/mneves-fable-orchestrator/SKILL.md`): the main session alias. Every id
@@ -86,6 +82,17 @@ If you installed one of the four, take it out the way you put it in; a copy left
 - **CI's shell syntax step checks every listed file.** `bash -n a b` reads only the first one.
 - **Bun 1.5.0** is the version CI runs and the minimum for `tools/` (was 1.4.4). `bun run compile` in
   `tools/` builds an optional standalone checker with Bun's experimental ahead-of-time compiler.
+
+## [2.8.0] - 2026-12-22
+
+### Added
+- **`chaos-engineering`** (`skills/chaos-engineering/`, adapted from `samsantosb/ship-it` at `546a9459`, MIT): standalone diff-scoped local adversarial test writer with strictly read-only production code, 100% synthetic local execution, an 8-vector catalog and report template (`references/vectors-and-report.md`), domain-criticality severity anchor, `KILLED`/`SURVIVED`/`INCONCLUSIVE` classification with a defense-lawyer test, 3-round and 2-try inconclusive caps, and curated regression routing. Updated `README.md`, `HOWTO.md`, `AGENTS.md`, `NOTICE`, `docs/skill-ledger.md`, `docs/skill-routing.md`, `tools/install-profiles.json`, `tools/scripts/install-skills.test.py`, and regenerated `site/` (`29 -> 30` root skills).
+
+### Changed
+- **`skills/mneves-agent-readiness/references/context-file-template.md`**: added a `## Domain criticality` section to the template so repositories can anchor what counts as critical severity.
+- **`skills/mneves-mode/references/playbook-decide.md`**: added a bounded 5-keyword redundancy scan (literal search, stop at 11th match, no recursive expansion) before proposing new modules, schemas, or abstractions.
+- **`skills/mneves-mode/references/playbook-build.md`**: added an optional `chaos-engineering` bullet under Review for critical or edge-case changes.
+- Orchestrator Defaults (`skills/mneves-fable-orchestrator/SKILL.md`) re-verified against live vendor model lists on `2026-12-22` with no model id change.
 
 ## [2.7.0] - 2026-12-19
 

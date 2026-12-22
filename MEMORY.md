@@ -14,15 +14,27 @@ measure whether a *target* codebase is ready for agents.
 
 ## Where things stand
 
-- **2.7.0 candidate**: adds repository governance templates and risk policy (`.github/CODEOWNERS`,
-  `.github/ISSUE_TEMPLATE/decision-locked-ticket.md`, `.github/pull_request_template.md`,
-  `.github/pr-risk-policy.json`), standalone PR evidence/verification-integrity guard and CI job
-  (`tools/scripts/check-pr-evidence.py`, `pr-evidence`), portable JIT path-triggered `PreToolUse`
-  skill hook (`tools/scripts/skill-route-hook.py`, `.claude/skill-triggers.json`), workflow hardening
-  across `full-stop`, `babysit-pr`, `mneves-verify`, `mneves-agent-readiness`, `t3-dispatch.md`, and
+- **3.0.0 candidate** (PR #108): one skill per objective, `30 -> 26` root skills. Three YouTube format
+  skills became references of `mneves-youtube-decision-system`, `imagegen-frontend-mobile` is archived
+  and `council` no longer reviews changes. It also carries PR #107: Opus 5.6 in every Opus seat and the
+  fixes for security findings that 2.7.0 and 2.8.0 shipped with. Binding results live in private gate
+  records.
+- **2.8.0** (2026-12-22): merged as `72bac8b` (PR #113, tagged `v2.8.0`), adding standalone
+  `chaos-engineering` (adapted from `samsantosb/ship-it` `546a9459`, MIT; root catalog `29 -> 30`),
+  `## Domain criticality` in `mneves-agent-readiness/references/context-file-template.md`, a bounded
+  5-keyword redundancy scan in `mneves-mode/references/playbook-decide.md` and an optional
+  `chaos-engineering` step in `playbook-build.md`. Defaults re-verified on `2026-12-22` with no model id
+  change.
+- **2.7.0** (2026-12-19): merged as `9412034` (PR #106, tagged `v2.7.0`, tree `28ab4c4`; CI
+  `50553668013`, Pages `50554777407`), adding repository governance templates and risk policy
+  (`.github/CODEOWNERS`, `.github/ISSUE_TEMPLATE/decision-locked-ticket.md`,
+  `.github/pull_request_template.md`, `.github/pr-risk-policy.json`), standalone PR
+  evidence/verification-integrity guard and CI job (`tools/scripts/check-pr-evidence.py`,
+  `pr-evidence`), portable JIT path-triggered `PreToolUse` skill hook
+  (`tools/scripts/skill-route-hook.py`, `.claude/skill-triggers.json`), workflow hardening across
+  `full-stop`, `babysit-pr`, `mneves-verify`, `mneves-agent-readiness`, `t3-dispatch.md`, and
   `mneves-mode` playbooks, and governance docs in `CONTRIBUTING.md`, `docs/skill-routing.md`, and
-  `AGENTS.md`. Defaults re-verified on `2026-12-19` with no model id change. Binding results live in
-  private gate records and the `v2.7.0` tag message.
+  `AGENTS.md`. Defaults re-verified on `2026-12-19` with no model id change.
 - **2.6.0** (2026-12-16): merged as `1b8e9a4` (PR #99, tagged `v2.6.0`, tree `317df77`; CI
   `49941871177`, Pages `49944929613`), adding T3 Code dispatch (`references/t3-dispatch.md`),
   read-only workspace usage measurement (`tools/scripts/t3-usage.py`), GPT-6.3 Astra / Opus 5.5

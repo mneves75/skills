@@ -77,7 +77,7 @@ stayed. The catalog hygiene guard (`tools/scripts/check-catalog-hygiene.py`) and
 eval (`tools/scripts/catalog-eval.py`) keep descriptions bounded and detect routing conflicts across
 the catalog.
 
-**One skill per objective.** 3.0.0 went through all 29 root skills with one question: if someone asks
+**One skill per objective.** 3.0.0 went through all 30 root skills with one question: if someone asks
 for this, is there exactly one skill that should answer? Three YouTube format skills and the YouTube
 workflow answered the same request at different depths, so the formats became references inside the
 workflow. `council` could also review a diff, which is what `autoreview` is for, so it now argues only

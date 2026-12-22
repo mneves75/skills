@@ -24,6 +24,7 @@ artifacts.
 | Skill | Description |
 |-------|-------------|
 | [autoreview](skills/autoreview/) | Structured, isolated code review of a fixed Git target; ships its helper, security tests, and its own engine defaults |
+| [chaos-engineering](skills/chaos-engineering/) | Write and run local adversarial tests against a diff or scoped code area (boundaries, nulls, money, hostile deps, concurrency), classify KILLED/SURVIVED/INCONCLUSIVE findings with a defense-lawyer check, and curate permanent regressions without editing production code |
 | [untangle-codebase](skills/untangle-codebase/) | Diagnose structural coupling and plan a bounded refactor; implement when explicitly authorized, preserving contracts and safety mechanisms with observed baselines and independent acceptance |
 | [council](skills/council/) | Bounded independent deliberation over a plan: each available member CLI (Claude, Codex, pi, agy) answers without seeing the others, for exactly the requested rounds; advisory, never verification |
 | [full-stop](skills/full-stop/) | Take a change unattended to a proven, reviewed PR that is ready for you to merge: proof, a bounded review by a model that did not build it, a problem-first PR, CI and review bots watched to the merge gate; never merges |
@@ -173,8 +174,9 @@ The current Pages workflow requires the repository owner for manual publication,
 ## License
 
 Original work in this repository is Apache-2.0. The adapted skills (`autoreview`, `babysit-pr`,
-`council`, `full-stop`, `leaving-pr-comments`, `mneves-handoff`, `modernize`, `security-audit`,
-`takeover` and `untangle-codebase`), the archived `imagegen-frontend-mobile` and the [`pstack`](collections/pstack/) collection
+`chaos-engineering`, `council`, `full-stop`, `leaving-pr-comments`, `mneves-handoff`, `modernize`,
+`security-audit`, `takeover` and `untangle-codebase`), the archived `imagegen-frontend-mobile` and the
+[`pstack`](collections/pstack/) collection
 retain their upstream MIT licenses and copyrights; see the `LICENSE` file in each directory and
 [`NOTICE`](NOTICE).
 

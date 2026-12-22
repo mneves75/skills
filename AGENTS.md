@@ -15,6 +15,7 @@ Users install with `npx skills@latest add mneves75/skills` or a plain `git clone
 .
 ├── skills/
 │   ├── autoreview/                # Portable AI review CLI + security tests (MIT)
+│   ├── chaos-engineering/         # Local diff-scoped adversarial regression testing, prod code read-only (MIT, adapted)
 │   ├── babysit-pr/                # PR watcher skill + scripts/pr-wait and its fake-gh test (MIT, adapted)
 │   ├── council/                   # Bounded independent CLI plan deliberation (MIT, adapted)
 │   ├── full-stop/                 # Unattended change to a ready, never-merged PR (MIT, adapted)
@@ -83,8 +84,8 @@ python3 tools/scripts/check-pr-evidence.py --policy .github/pr-risk-policy.json 
 python3 tools/scripts/check-pr-evidence.test.py  # unit + temp-repo git E2E tests for PR evidence guard
 python3 tools/scripts/skill-route-hook.py --config .claude/skill-triggers.json  # PreToolUse JIT skill/rule hook (reads JSON on stdin)
 python3 tools/scripts/skill-route-hook.test.py   # unit + CLI tests for JIT skill-route hook
-python3 tools/scripts/catalog-eval.py check   # 29-case routing confusion-matrix cases valid against skills/ (no model call)
-python3 tools/scripts/catalog-eval.py check --include-pstack --cases tools/catalog-eval/cases-hard.json  # 13-case 68-skill hard routing check
+python3 tools/scripts/catalog-eval.py check   # 30-case routing confusion-matrix cases valid against skills/ (no model call)
+python3 tools/scripts/catalog-eval.py check --include-pstack --cases tools/catalog-eval/cases-hard.json  # 13-case 69-skill hard routing check
 python3 tools/scripts/catalog-eval.py check --include-pstack --cases tools/catalog-eval/cases-router.json  # 68 frozen mneves-mode router cases valid (no model call)
 python3 tools/scripts/catalog-eval.test.py    # catalog-eval checks and `run` against fake claude/codex (no quota)
 python3 tools/scripts/baseline-delta-eval.py check  # 6-case blinded zero-skill baseline-delta cases valid (no model call)
