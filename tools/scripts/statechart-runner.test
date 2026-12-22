@@ -140,6 +140,15 @@ deno_run() { # <case> <swapped module, or none>
   echo $? > "$work/$name/exit"
   set -e
 }
+# GitHub's runners have no Deno, so these two checks guard the flag with a fake one.
+mkdir -p "$work/deno-fake"
+printf '#!/bin/sh\necho v20.0.0\n' > "$work/deno-fake/node"
+printf '#!/bin/sh\necho 1.0.0\n' > "$work/deno-fake/bun"
+printf '#!/bin/sh\n[ "$1" = --version ] && { echo "deno 2.9.9"; exit 0; }\necho "$@"\n' > "$work/deno-fake/deno"
+chmod +x "$work/deno-fake/node" "$work/deno-fake/bun" "$work/deno-fake/deno"
+PATH="$work/deno-fake:$PATH" "$runner" Spec.tla > "$work/deno-fake/args"
+check "Deno: the launcher ignores deno.json" 'grep -qE "^run .*--no-config .*statechart\.ts Spec\.tla$" "$work/deno-fake/args"'
+check "Deno: the worker and the janitor ignore deno.json" 'grep -qE "^ *\"--no-config\",$" "$(dirname "$runner")/statechart.ts"'
 if command -v deno >/dev/null; then
   deno_run deno-plain none
   check "Deno: the check reaches SANY" 'sany_ran deno-plain'
