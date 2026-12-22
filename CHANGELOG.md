@@ -19,8 +19,12 @@ One skill per objective: 29 root skills become 25. Breaking, because four instal
 - **`council` review mode**. Reviewing a change belongs to `autoreview`; the council argues about
   plans only.
 
-If you installed one of the four, remove it with `npx skills@latest remove <name>` and install
-`mneves-youtube-decision-system` for the video formats.
+If you installed one of the four, take it out the way you put it in; a copy left behind keeps loading:
+- **skills CLI, in a project**: run `npx skills@latest remove <name>` there. For the video formats, then run
+  `npx skills@latest add mneves75/skills --skill mneves-youtube-decision-system`, which also updates an
+  existing copy.
+- **skills CLI, user-wide**: the same two commands with `-g`.
+- **git clone**: `git -C <dir> pull` removes the four folders and updates the YouTube skill.
 
 ### Changed
 - **Catalog evals**: four new cases check that each merged video format selects the YouTube skill

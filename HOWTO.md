@@ -1101,7 +1101,7 @@ ordinary request, and it grants no merge, deploy or destructive permission.
 | Standard long-form or Short | Any | A lesson, demonstration, opinion or interview |
 | [Explainer documentary](skills/mneves-youtube-decision-system/references/format-explainer-documentary.md) | 16:9 | A verifiable question answered with primary sources, maps and archive material |
 | [2D characters in a 3D world](skills/mneves-youtube-decision-system/references/format-shorts-2d-in-3d.md) | 9:16, 50 to 62 seconds | A curiosity, paradox or true micro-story carried by characters |
-| [Inside the mechanism](skills/mneves-youtube-decision-system/references/format-shorts-mechanism-inside.md) | 9:16, 28 to 32 seconds | How a machine or software system works inside, without voiceover |
+| [Inside the mechanism](skills/mneves-youtube-decision-system/references/format-shorts-mechanism-inside.md) | 9:16, 28 to 32 seconds | How a machine or software system works inside, without voiceover unless you ask for one |
 
 **Prerequisites.** Markdown only; no shipped executables. Live YouTube research uses whatever browser or search tools are available, and unverified metrics are marked `[TO CONFIRM]`. `ffmpeg` is needed only to check an exported video.
 

@@ -24,7 +24,7 @@ packaging, hook and diagnosis. Where the two disagree, the format file wins.
 | Standard long-form or Short | A lesson, demonstration, opinion or interview | The stages below | [Reference cases](references/reference-and-diagnostics.md) |
 | Explainer documentary (16:9) | A verifiable question answered with primary sources, maps and archive material | [format-explainer-documentary.md](references/format-explainer-documentary.md) | [90-second gear script](references/explainer-gears-example.md), [study of three references](references/explainer-reference-study.md) |
 | 2D characters in a 3D world (9:16, 50–62s) | A curiosity, paradox or true micro-story carried by characters | [format-shorts-2d-in-3d.md](references/format-shorts-2d-in-3d.md) | [Three.js prompt and 52-second script](references/shorts-2d-in-3d-example.md) |
-| Inside the mechanism (9:16, 28–32s) | How a machine or software system works inside, without voiceover | [format-shorts-mechanism-inside.md](references/format-shorts-mechanism-inside.md) | [Self-inking stamp](references/shorts-mechanism-stamp-example.md), [language model](references/shorts-mechanism-llm-example.md) |
+| Inside the mechanism (9:16, 28–32s) | How a machine or software system works inside, without voiceover by default | [format-shorts-mechanism-inside.md](references/format-shorts-mechanism-inside.md) | [Self-inking stamp](references/shorts-mechanism-stamp-example.md), [language model](references/shorts-mechanism-llm-example.md) |
 
 When the user brings a settled topic and asks only for a script, direction or a generation prompt,
 start at stage 4 and say that stages 1 to 3 were not run. A product launch film belongs to
