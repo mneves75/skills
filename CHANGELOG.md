@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.1] - 2026-12-22
+
+Fixes the partial-execution verdict gap (`LOW-01`) reported in the `v2.8.0` cross-model review of `chaos-engineering`.
+
+### Fixed
+- **`chaos-engineering` partial-execution verdict (`LOW-01`)**: `skills/chaos-engineering/SKILL.md` now requires accounting for every planned in-scope attack (executed, `INCONCLUSIVE`, or explicitly removed from scope with a documented reason), reports `incomplete` rather than `passed` if any intended attack went unexecuted (undiscovered, skipped, or omitted by the runner), and preserves `found-bugs` precedence.
+- **Report template & guide alignment**: added `unexecuted <u>` and the verdict precedence reminder to `skills/chaos-engineering/references/vectors-and-report.md`, updated step 3 in `HOWTO.md`, and rebuilt `site/howto.html` and `site/index.html`.
+
 ## [3.0.0] - 2026-12-22
 
 One skill per objective: 30 root skills become 26. Breaking, because four installable names are gone.
