@@ -1,6 +1,6 @@
 # Skills
 
-![Version](https://img.shields.io/badge/version-2.9.1-blue)
+![Version](https://img.shields.io/badge/version-2.9.2-blue)
 ![License](https://img.shields.io/badge/license-Apache--2.0%20%2B%20MIT-green)
 ![CI](https://github.com/mneves75/skills/actions/workflows/ci.yml/badge.svg)
 ![Claude Code](https://img.shields.io/badge/Claude%20Code-compatible-purple)
@@ -154,6 +154,7 @@ cd /path/to/your-project
 
 Redirect stdout to save a Markdown, HTML or JSON report. Progress goes to stderr.
 `--help` lists every option (`--min-level` for CI gates, `--app` for monorepos, `--skip-tests`).
+The compiled checker starts without Bun, but JavaScript and TypeScript checks still use `bun` for builds and tests and `bunx` for lint.
 The skip flags skip only the test-run and build-verification checks. Lint, type, dependency
 and task-listing checks still run the project's toolchain (`mvn compile`, `./gradlew`,
 `cargo check`, `cargo clippy`, `bunx eslint` and similar), which can execute code the

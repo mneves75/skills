@@ -923,9 +923,11 @@ cd /path/to/your-project
 For every format, stdout contains only the report. Use `--output` to write it directly to a
 file. Progress and diagnostics go to stderr in either case.
 
-To use the checker without Bun or the clone, compile it ahead of time: `bun run compile` in
-`~/src/skills/tools` writes `dist/readiness-check`, a program of about 60 MB for the platform you build on.
-Bun calls its ahead-of-time compiler experimental, so the launcher above stays the default.
+To run the checker without the clone, use `bun run compile` in
+`~/src/skills/tools`. This writes `dist/readiness-check`, a program of about 60 MB for the platform you build on.
+The binary starts without Bun. JavaScript and TypeScript checks still need `bun` for builds
+and tests and `bunx` for configured linters. A missing command fails the affected check and
+the report names the missing tool. The compiler is experimental, so the launcher stays the default.
 
 `--help` lists the rest (`--format json`, `--scoring strict|average`, `--language`).
 The skip flags skip only the test-run and build-verification checks. Lint, type, dependency
