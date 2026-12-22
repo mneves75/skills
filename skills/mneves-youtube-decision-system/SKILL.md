@@ -1,6 +1,6 @@
 ---
 name: mneves-youtube-decision-system
-description: "Decision-engineering workflow for YouTube long-form and Shorts: revealed-preference research, packaging, 4 Ps hook, acceptance-criteria scripting, and post-publish diagnosis."
+description: "Research, package, script, direct and diagnose YouTube videos: long-form, journalistic explainer documentaries and vertical Shorts, including 2D-in-3D stories and inside-the-mechanism explainers."
 license: Apache-2.0
 ---
 
@@ -12,6 +12,23 @@ Read [`references/reference-and-diagnostics.md`](references/reference-and-diagno
 - dissected reference cases (Instantly/Hormozi demand stacking, Gary Vee packaging, 842k-view training);
 - adaptation table comparing **Long-Form (16:9)** and **YouTube Shorts (9:16)**;
 - post-publish diagnostic matrix and pre-publish SPOF audit checklist.
+
+## Choose the production format
+
+Once the topic is settled, pick the format that fits it and read its file before scripting. The
+format file owns structure, direction, audio and delivery checks. The six stages below own topic,
+packaging, hook and diagnosis. Where the two disagree, the format file wins.
+
+| Format | Fits | Read | Worked examples |
+|---|---|---|---|
+| Standard long-form or Short | A lesson, demonstration, opinion or interview | The stages below | [Reference cases](references/reference-and-diagnostics.md) |
+| Explainer documentary (16:9) | A verifiable question answered with primary sources, maps and archive material | [format-explainer-documentary.md](references/format-explainer-documentary.md) | [90-second gear script](references/explainer-gears-example.md), [study of three references](references/explainer-reference-study.md) |
+| 2D characters in a 3D world (9:16, 50–62s) | A curiosity, paradox or true micro-story carried by characters | [format-shorts-2d-in-3d.md](references/format-shorts-2d-in-3d.md) | [Three.js prompt and 52-second script](references/shorts-2d-in-3d-example.md) |
+| Inside the mechanism (9:16, 28–32s) | How a machine or software system works inside, without voiceover | [format-shorts-mechanism-inside.md](references/format-shorts-mechanism-inside.md) | [Self-inking stamp](references/shorts-mechanism-stamp-example.md), [language model](references/shorts-mechanism-llm-example.md) |
+
+When the user brings a settled topic and asks only for a script, direction or a generation prompt,
+start at stage 4 and say that stages 1 to 3 were not run. A product launch film belongs to
+`mneves-motion-film` when it is installed.
 
 ## Required workflow (6 stages)
 

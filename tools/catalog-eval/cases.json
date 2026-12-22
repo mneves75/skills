@@ -1,6 +1,6 @@
 {
   "schema": "catalog-eval-1",
-  "description": "Frozen 25-case routing confusion-matrix benchmark over live skills/*/SKILL.md metadata (names + descriptions only).",
+  "description": "Frozen 29-case routing confusion-matrix benchmark over live skills/*/SKILL.md metadata (names + descriptions only).",
   "cases": [
     {
       "id": "sec-pre-deploy-gate",
@@ -201,6 +201,38 @@
       "expected": ["mneves-mode"],
       "forbidden": ["none", "autoreview", "mneves-verify"],
       "notes": "Explicit /mneves-mode invocation selects the mneves-mode workflow router."
+    },
+    {
+      "id": "youtube-explainer-documentary",
+      "cluster": "workflow-specialists",
+      "prompt": "Script a 90-second Vox-style explainer documentary on why two meshed gears turn at different rates, with a source for every claim.",
+      "expected": ["mneves-youtube-decision-system"],
+      "forbidden": ["mneves-motion-film", "none"],
+      "notes": "Merged in 3.0.0: the explainer documentary format lives inside the YouTube skill."
+    },
+    {
+      "id": "youtube-2d-in-3d-short",
+      "cluster": "workflow-specialists",
+      "prompt": "Direct a 55-second vertical story with 2D cartoon characters in a 3D world explaining why a pinhole projects an image upside down.",
+      "expected": ["mneves-youtube-decision-system"],
+      "forbidden": ["mneves-motion-film", "none"],
+      "notes": "Merged in 3.0.0: the 2D-in-3D Short format lives inside the YouTube skill."
+    },
+    {
+      "id": "youtube-mechanism-short",
+      "cluster": "workflow-specialists",
+      "prompt": "Make a 30-second retro-3D Short that shows how a self-inking stamp works inside, in slow motion and with a seamless loop.",
+      "expected": ["mneves-youtube-decision-system"],
+      "forbidden": ["mneves-motion-film", "none"],
+      "notes": "Merged in 3.0.0: the mechanism Short format lives inside the YouTube skill."
+    },
+    {
+      "id": "council-not-for-diffs",
+      "cluster": "review-vs-verify-vs-council",
+      "prompt": "I want a second opinion on this branch before I merge: have another model review the diff and list the bugs.",
+      "expected": ["autoreview"],
+      "forbidden": ["council", "mneves-verify"],
+      "notes": "3.0.0 removes council's review mode: a change goes to autoreview."
     }
   ]
 }

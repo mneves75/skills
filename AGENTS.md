@@ -16,14 +16,13 @@ Users install with `npx skills@latest add mneves75/skills` or a plain `git clone
 ├── skills/
 │   ├── autoreview/                # Portable AI review CLI + security tests (MIT)
 │   ├── babysit-pr/                # PR watcher skill + scripts/pr-wait and its fake-gh test (MIT, adapted)
-│   ├── council/                   # Bounded independent CLI plan deliberation and scored review (MIT, adapted)
+│   ├── council/                   # Bounded independent CLI plan deliberation (MIT, adapted)
 │   ├── full-stop/                 # Unattended change to a ready, never-merged PR (MIT, adapted)
 │   ├── leaving-pr-comments/       # Attribution and style for agent-posted GitHub comments (MIT, adapted)
 │   ├── modernize/                 # Rebase an aging PR and decide whether it should exist (MIT, adapted)
 │   ├── takeover/                  # Finish someone else's PR with their credit kept (MIT, adapted)
 │   ├── untangle-codebase/          # Bounded structural refactoring, diagnosis first (MIT, adapted)
 │   ├── security-audit/            # Six-phase source audit + Node validators (MIT, adapted)
-│   ├── imagegen-frontend-mobile/   # Mobile screen/flow image generation (MIT)
 │   ├── mneves-agent-readiness/    # Codebase readiness assessment (pairs with tools/)
 │   ├── mneves-chatgpt-search/     # ChatGPT discovery, crawler access, citations and referral attribution
 │   ├── mneves-expert-review/      # Expert-panel review/optimization pass
@@ -37,12 +36,10 @@ Users install with `npx skills@latest add mneves75/skills` or a plain `git clone
 │   ├── mneves-ship-deploy/        # Deploy, prove live, then tag (+ references/, contract check, reference release scripts)
 │   ├── mneves-teach-back-srs/     # Spaced-repetition teach-back (+ scripts/srs_db.py)
 │   ├── mneves-verify/             # Independent verification before done/fixed/shipped
-│   ├── mneves-youtube-decision-system/          # YouTube long-form & Shorts decision-engineering workflow (+ references/)
+│   ├── mneves-youtube-decision-system/          # YouTube videos from research to diagnosis, one reference per production format (+ references/)
 │   ├── mneves-openbot-routine-pre-wake-checks/  # Fail-open compiled Go pre-wake checkScripts & code-mode batching for OpenBot routines
-│   ├── mneves-explainer-documentary/            # Vox-style journalistic explainer documentary workflow (+ references/)
-│   ├── mneves-shorts-2d-in-3d/                  # 50-62s 2D-in-3D vertical micro-story Shorts workflow (+ references/)
-│   ├── mneves-shorts-mechanism-inside/          # 28-32s retro-3D engineering Shorts workflow (+ references/)
 │   └── mneves-bot-mncode-bridge/            # mncode thread <-> OpenBot notice and approved-reply bridge
+├── archive/                  # Retired skills kept for reference: ARCHIVED.md instead of SKILL.md, so no installer or agent finds them
 ├── collections/pstack/       # 43 vendored pstack skills (MIT); sources.json + adaptations/ -> tools/scripts/sync-pstack.sh
 ├── tools/                    # Readiness assessor (Bun + TypeScript): readiness-check.ts + lib/
 │   ├── routing-eval/         # cases.json: frozen routing-eval cases and the anchors that decide them
@@ -86,7 +83,7 @@ python3 tools/scripts/check-pr-evidence.py --policy .github/pr-risk-policy.json 
 python3 tools/scripts/check-pr-evidence.test.py  # unit + temp-repo git E2E tests for PR evidence guard
 python3 tools/scripts/skill-route-hook.py --config .claude/skill-triggers.json  # PreToolUse JIT skill/rule hook (reads JSON on stdin)
 python3 tools/scripts/skill-route-hook.test.py   # unit + CLI tests for JIT skill-route hook
-python3 tools/scripts/catalog-eval.py check   # 25-case routing confusion-matrix cases valid against skills/ (no model call)
+python3 tools/scripts/catalog-eval.py check   # 29-case routing confusion-matrix cases valid against skills/ (no model call)
 python3 tools/scripts/catalog-eval.py check --include-pstack --cases tools/catalog-eval/cases-hard.json  # 13-case 66-skill hard routing check
 python3 tools/scripts/catalog-eval.py check --include-pstack --cases tools/catalog-eval/cases-router.json  # 68 frozen mneves-mode router cases valid (no model call)
 python3 tools/scripts/catalog-eval.test.py    # catalog-eval checks and `run` against fake claude/codex (no quota)

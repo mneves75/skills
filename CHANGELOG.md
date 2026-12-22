@@ -5,6 +5,28 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.0] - 2026-12-22
+
+One skill per objective: 29 root skills become 25. Breaking, because four installable names are gone.
+
+### Removed
+- **Three YouTube format skills**, merged into `mneves-youtube-decision-system`:
+  `mneves-explainer-documentary`, `mneves-shorts-2d-in-3d` and `mneves-shorts-mechanism-inside` are
+  now `references/format-*.md` there, with their worked examples unchanged. Ask for the video as
+  before; with a settled topic the skill starts at the script.
+- **`imagegen-frontend-mobile`**, archived in `archive/` with its license. Its file is named
+  `ARCHIVED.md`, so no installer or agent finds it.
+- **`council` review mode**. Reviewing a change belongs to `autoreview`; the council argues about
+  plans only.
+
+If you installed one of the four, remove it with `npx skills@latest remove <name>` and install
+`mneves-youtube-decision-system` for the video formats.
+
+### Changed
+- **Catalog evals**: four new cases check that each merged video format selects the YouTube skill
+  and that reviewing a diff selects `autoreview`, not `council`.
+- `mneves-mode` routes video work to the YouTube skill.
+
 ## [2.7.0] - 2026-12-19
 
 ### Added

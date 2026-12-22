@@ -44,15 +44,14 @@
    "cluster": "review",
    "prompt": "Get a different model to review commit a1b2c3d; I don't want the model that wrote it grading it.",
    "expected": [
-    "autoreview",
-    "council"
+    "autoreview"
    ],
    "forbidden": [
     "thermos",
     "thermo-nuclear-review",
     "mneves-expert-review"
    ],
-   "notes": "Labeller (medium): An independent single-model review points to autoreview; council also covers second-opinion change review across agent CLIs."
+   "notes": "Labeller (medium): An independent single-model review points to autoreview; council also covers second-opinion change review across agent CLIs. Changed in 3.0.0: council no longer reviews changes, so only autoreview is right."
   },
   {
    "id": "rv-challenge",

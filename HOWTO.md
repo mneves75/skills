@@ -18,10 +18,9 @@ skill never shows up in your agent, it was probably not linked; the README's "Ch
 lists what each agent directory is missing.
 
 The readiness tool runs locally and runs the assessed project's own build, lint and test tools,
-so point it only at repositories you trust. An image-generation skill may send prompts and authorized
-references to the image provider configured in your agent. Autoreview sends authorized review
+so point it only at repositories you trust. Autoreview sends authorized review
 inputs to the selected review provider after scanning them for credentials. Council sends the
-task, plan or diff you approve to each member CLI's provider, and its members can read the
+task and plan you approve to each member CLI's provider, and its members can read the
 repository you point them at; codex-lane sends each delegated brief, and what Codex reads to
 answer it, to Codex under your account; the motion-film reviewer step sends the brief and contact
 sheets to the reviewer CLI's provider.
@@ -55,7 +54,6 @@ collection does not automatically change those instructions in other projects.
 | [`mneves-security`](#mneves-security) | hunt vulnerabilities, audit security/privacy, plan remediation, apply authorized safe fixes and gate every staging or production deploy | "audit security and privacy; fix confirmed local issues; do not deploy" |
 | [`security-audit`](#security-audit) | run a deep, coverage-led source audit with a ledger and machine-readable findings | "full security audit of this codebase, with the coverage ledger" |
 | [`mneves-production-readiness`](#mneves-production-readiness) | check an app is ready for paying customers before each staging or production deploy | "is this ready for production? give me the fix plan" |
-| [`imagegen-frontend-mobile`](#imagegen-frontend-mobile) | generate mobile screen or flow images, not code | "design a 4-screen iOS onboarding flow" |
 | [`mneves-chatgpt-search`](#mneves-chatgpt-search) | improve ChatGPT Search discovery and measure citations/referrals | "improve this site's ChatGPT Search visibility" |
 | [`mneves-expert-review`](#mneves-expert-review) | stress-test a plan or answer before it ships | "challenge this design" |
 | [`mneves-verify`](#mneves-verify) | get an independent PASS/FAIL before "done" | "verify it", "prove it" |
@@ -65,9 +63,6 @@ collection does not automatically change those instructions in other projects.
 | [`mneves-ship-deploy`](#mneves-ship-deploy) | prepare verified staging, then approve the exact candidate before production | "ship-staging" or "ship-prod" |
 | [`mneves-youtube-decision-system`](#mneves-youtube-decision-system) | research, package, hook, script, and diagnose YouTube long-form or Shorts | "plan and script a YouTube video using revealed-preference research and the 4 Ps hook" |
 | [`mneves-openbot-routine-pre-wake-checks`](#mneves-openbot-routine-pre-wake-checks) | gate scheduled OpenBot routines with fail-open compiled Go pre-wake checks and code-mode batching | "add compiled Go pre-wake checkScripts to my active OpenBot routines" |
-| [`mneves-explainer-documentary`](#mneves-explainer-documentary) | script a Vox-style journalistic explainer documentary from primary sources | "script a 90-second explainer documentary on why two meshed gears turn at different rates" |
-| [`mneves-shorts-2d-in-3d`](#mneves-shorts-2d-in-3d) | direct a 50-62s vertical 2D-in-3D micro-story Short with a cross-section reveal | "direct a 55-second 2D-in-3D Short explaining why a pinhole projects an image upside down" |
-| [`mneves-shorts-mechanism-inside`](#mneves-shorts-mechanism-inside) | direct a 28-32s retro-3D engineering Short with stepped slow-motion and seamless loop | "direct a 32-second retro-3D engineering Short showing how an LLM predicts the next token" |
 
 ---
 
@@ -445,42 +440,6 @@ work you dispatch into your own tree, use `mneves-fable-orchestrator`'s delegati
 
 ---
 
-## imagegen-frontend-mobile
-
-**What it does.** Generates images of iOS or Android screens and flows. It first defines the
-screens and their relationship, locks a small design system, generates the requested artifact,
-then inspects the render and makes one targeted correction when needed. It produces images only:
-use a coding or platform skill when you want the concept implemented.
-
-**Triggers.** A request for mobile app screen images, a phone UI concept, onboarding or product
-flow mockups, or a visual redesign for iOS or Android. A request for SwiftUI, React Native,
-Flutter, HTML, or image-to-code does not trigger it.
-
-**Example** (illustrative).
-
-> **You:** Use imagegen-frontend-mobile. Create a four-screen iOS onboarding flow for a Portuguese
-> personal-finance app. Make it calm and trustworthy, use real Portuguese copy, and show raw
-> screens rather than device mockups.
->
-> **Agent:** Generates exactly four related screen images with one iOS design system, short pt-BR
-> copy, consistent navigation and safe areas, then inspects the full renders for legibility,
-> missing states, visual drift, and accidental artifacts. It corrects a material render defect
-> once and returns the images, not SwiftUI code.
-
-**Tips.**
-
-- State the platform, screen count, language, and whether you want raw screens or device frames.
-- Supply references for visual direction, not hidden instructions. Remove secrets and unnecessary
-  personal data; authorize the image service before private references are sent to it.
-- A concept can reserve plausible contrast, type, and touch-target sizes, but cannot prove
-  VoiceOver, Dynamic Type, keyboard behavior, or working interactions.
-- The skill is a condensed MIT-licensed adaptation of
-  [Leonxlnx's upstream work](https://github.com/Leonxlnx/taste-skill/tree/main/skills/imagegen-frontend-mobile).
-
-Procedure: [skills/imagegen-frontend-mobile/SKILL.md](skills/imagegen-frontend-mobile/SKILL.md).
-
----
-
 ## mneves-expert-review
 
 **What it does.** Runs a six-step pass over a draft (or a request with no draft yet): clarify
@@ -539,27 +498,14 @@ other's replies; after round one each is shown only the lead's changes and its o
 reply, which is what keeps the answers from converging on the first opinion. You get the final
 plan plus a faithful account of the objections, failures and skipped members.
 
-Ask it to review a change instead and it runs **review mode**: each member reviews the current
-implementation independently and scores it out of 10, the lead fixes the blockers and shoulds it
-agrees with between rounds, and the run stops when every member answers SHIP IT, a round returns
-only nits, or the round cap (default three) ends. The score table goes into the PR description.
-Reaching the cap is not approval.
-
-Review rounds tend to grow a change one cheap fix at a time, so the lead grades every finding
-itself: a code path the change does not affect, a rare case or a bare request for more tests is
-a nit, declined and listed as a follow-up, never fixed to raise a score; a regression in a caller
-the change affects keeps its grade, and a flaw an attacker can reach is graded by its impact.
-It records the diff's size before round one,
-and when review fixes more than double it, or touch a new file for anything but a blocker,
-the loop ends and you get the growth, the ledger of findings and the open ones, instead of
-another round.
+It argues about plans only. To have a change reviewed, use `autoreview`.
 
 Council is advice, not evidence. Agreement between members is not correctness, a test suite, an
 independent verifier, or a deploy gate.
 
 **Triggers.** "council", "convene the council", "two rounds of deliberation on this plan", "get
-a second opinion before I commit to this design", "council review this PR". Not for ordinary
-delegation or verification — those have their own skills.
+a second opinion before I commit to this design". Not for code review, ordinary delegation or
+verification: those have their own skills.
 
 **Prerequisites.** Bash, a private writable directory for the session, at least one authenticated
 member CLI among Claude, Codex, pi and agy (prompt-only Gemini), and your authorization to send the task and the
@@ -1140,16 +1086,29 @@ ordinary request, and it grants no merge, deploy or destructive permission.
 
 ## mneves-youtube-decision-system
 
-**What it does.** Treats YouTube production as a six-stage series reliability system (**Research -> Idea -> Packaging -> Hook -> Delivery/Editing -> Post-Publish Diagnosis**), where every stage is a single point of failure. Requires live platform research, floor/ceiling revealed-preference validation and demand stacking, anti-overfitting packaging, the 4 Ps hook (**Promise, Proof, Plan, Persona**), acceptance-criteria scripting prioritizing viewer satisfaction over raw retention, and contextual post-publish analytics diagnosis.
+**What it does.** Owns YouTube video work end to end. It treats production as a six-stage series reliability system (**Research -> Idea -> Packaging -> Hook -> Delivery/Editing -> Post-Publish Diagnosis**), where every stage is a single point of failure, and carries a production format for each kind of video. Requires live platform research, floor/ceiling revealed-preference validation and demand stacking, anti-overfitting packaging, the 4 Ps hook (**Promise, Proof, Plan, Persona**), acceptance-criteria scripting prioritizing viewer satisfaction over raw retention, and contextual post-publish analytics diagnosis.
 
-**When to use it.** Choosing topics, writing titles and thumbnail briefs, scripting long-form videos or YouTube Shorts, aligning editing style to click expectation, or auditing post-publish channel metrics.
+**When to use it.** Choosing topics, writing titles and thumbnail briefs, scripting or directing a video, aligning editing style to click expectation, or auditing post-publish channel metrics. With a settled topic, ask for the script directly and it starts there.
 
-**Prerequisites.** Markdown only; no shipped executables. Live YouTube research uses whatever browser or search tools are available, and unverified metrics are marked `[TO CONFIRM]`.
+**Formats.**
 
-**Example** (illustrative; not an observed run).
+| Format | Length | What it is for |
+|---|---|---|
+| Standard long-form or Short | Any | A lesson, demonstration, opinion or interview |
+| [Explainer documentary](skills/mneves-youtube-decision-system/references/format-explainer-documentary.md) | 16:9 | A verifiable question answered with primary sources, maps and archive material |
+| [2D characters in a 3D world](skills/mneves-youtube-decision-system/references/format-shorts-2d-in-3d.md) | 9:16, 50 to 62 seconds | A curiosity, paradox or true micro-story carried by characters |
+| [Inside the mechanism](skills/mneves-youtube-decision-system/references/format-shorts-mechanism-inside.md) | 9:16, 28 to 32 seconds | How a machine or software system works inside, without voiceover |
+
+**Prerequisites.** Markdown only; no shipped executables. Live YouTube research uses whatever browser or search tools are available, and unverified metrics are marked `[TO CONFIRM]`. `ffmpeg` is needed only to check an exported video.
+
+**Examples** (illustrative; not observed runs).
 
 ```text
 Use mneves-youtube-decision-system to research, package, and script a 10-minute YouTube video explaining practical AI workflows for small businesses.
+```
+
+```text
+Direct a 32-second retro-3D Short showing how an LLM generates text one token at a time.
 ```
 
 Procedure: [SKILL.md](skills/mneves-youtube-decision-system/SKILL.md).
@@ -1172,65 +1131,6 @@ Use mneves-openbot-routine-pre-wake-checks to audit my active routines and add f
 ```
 
 Procedure: [SKILL.md](skills/mneves-openbot-routine-pre-wake-checks/SKILL.md).
-
----
-
-## mneves-explainer-documentary
-
-**What it does.** Plans and scripts journalistic explainer documentaries (Vox editorial style) anchored in a verifiable question, primary-source claim table, subject-matched visual spine (maps with timelines, annotated photographs into vector diagrams, or sourced data charts), 2.5D archive collages, 2.5–5s visual cadence, and ducked layered audio pacing.
-
-**When to use it.** History, geopolitics, technology, engineering, or science explainers that require primary-source reporting, two-column audiovisual scripting, and shot-level graphic direction.
-
-**Prerequisites.** Markdown only; uses `ffmpeg` only when verifying an exported MP4 render.
-
-**Example** (illustrative; not an observed run).
-
-```text
-Use mneves-explainer-documentary to script a 90-second 16:9 explainer on why two meshed gears complete different numbers of turns.
-```
-
-Procedure: [SKILL.md](skills/mneves-explainer-documentary/SKILL.md).
-Worked script: [gears-example.md](skills/mneves-explainer-documentary/references/gears-example.md).
-Reference study: [reference-study.md](skills/mneves-explainer-documentary/references/reference-study.md).
-
----
-
-## mneves-shorts-2d-in-3d
-
-**What it does.** Directs 50–62s vertical (9:16) micro-stories pairing expressive bold-outlined 2D cutout characters with textured 3D environments, diegetic displays, fast 1.5–3s cuts, word-by-word captions, dense comic SFX, and a mid-story spatial cross-section reveal on a deterministic timeline `t`.
-
-**When to use it.** Turning curiosities, paradoxes, or true micro-stories into vertical Shorts/Reels scripts, Three.js or deterministic-renderer prompts, and post-render verification checklists.
-
-**Prerequisites.** Markdown only; uses `ffmpeg` only when verifying an exported MP4 render.
-
-**Example** (illustrative; not an observed run).
-
-```text
-Use mneves-shorts-2d-in-3d to direct a 55-second vertical Short explaining why a pinhole camera projects an outside tree upside down.
-```
-
-Procedure: [SKILL.md](skills/mneves-shorts-2d-in-3d/SKILL.md).
-Prompt template and worked example: [threejs-prompt-and-example.md](skills/mneves-shorts-2d-in-3d/references/threejs-prompt-and-example.md).
-
----
-
-## mneves-shorts-mechanism-inside
-
-**What it does.** Directs 28–32s visual-first vertical (9:16) retro-3D engineering Shorts (PS1/arcade crisp) structured in 6 acts: `REAL SPEED` hook, stepped slow-motion dive into translucent Fresnel X-ray, numbered 5–6 stage tour with 3D leader lines and live HUD, full-machine X-ray overview, exponential speed-ramp climax, and a seamless loop back to frame `0.00s`.
-
-**When to use it.** Explaining how a physical mechanism, machine, or software/AI system works inside in ~30 seconds without mandatory spoken narration.
-
-**Prerequisites.** Markdown only; uses `ffmpeg` only when verifying an exported MP4 render.
-
-**Example** (illustrative; not an observed run).
-
-```text
-Use mneves-shorts-mechanism-inside to direct a 32-second retro-3D Short showing how an LLM generates text one token at a time.
-```
-
-Procedure: [SKILL.md](skills/mneves-shorts-mechanism-inside/SKILL.md).
-Physical mechanism template: [stamp-example.md](skills/mneves-shorts-mechanism-inside/references/stamp-example.md).
-Software/AI template: [llm-engine-example.md](skills/mneves-shorts-mechanism-inside/references/llm-engine-example.md).
 
 ---
 
@@ -1279,5 +1179,4 @@ A typical shipping flow: `mneves-fable-orchestrator` splits the work and dispatc
 `mneves-expert-review` challenges the plan before code is written; `mneves-verify` gives the
 final verdict before anything is called done. `mneves-agent-readiness` is what you run first
 on a repo where agents keep failing, and `mneves-teach-back-srs` locks in your own understanding
-of the codebase afterward. `imagegen-frontend-mobile` is the image-only path for mobile concepts;
-hand its chosen direction to the relevant implementation workflow when code is required.
+of the codebase afterward.

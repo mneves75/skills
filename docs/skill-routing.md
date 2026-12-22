@@ -37,20 +37,16 @@ action described inside it.
 | Rebase an aging PR and check if it should still exist | `modernize` | Distinct from watching CI (`babysit-pr`) or finishing someone else's work (`takeover`) |
 | Finish someone else's PR, branch, or agent thread | `takeover` | Preserves original author credit; does not authorize merging |
 | Format agent-authored GitHub PR/review comments | `leaving-pr-comments` | Applies only when posting comments on GitHub on the user's behalf |
-| Multi-CLI plan deliberation or scored second opinions | `council` | Advisory only; never substitutes for `autoreview`, tests, or `mneves-verify` |
+| Multi-CLI deliberation on a plan | `council` | Plans only; a change goes to `autoreview`. Advisory, never a substitute for tests or `mneves-verify` |
 | Route non-trivial multi-agent work or Codex/fallback lanes | `mneves-fable-orchestrator` | Owns the model Defaults block; do not duplicate model IDs in other skills |
 | Write a continuation prompt for another agent session | `mneves-handoff` | Transfers context outward; distinct from resuming your own history |
 | Run one task from change to release with every gate in order | `mneves-mode` | Explicit invocation only (`/mneves-mode` or "use mneves mode"); orders phases and gates, never selects instead of discovery, and names a fallback for every sibling it uses |
 | Audit or improve ChatGPT Search discovery and citations | `mneves-chatgpt-search` | ChatGPT Search / `OAI-SearchBot` visibility, not general SEO alone |
 | Export Markdown to HTML, editable DOCX, and PDF | `mneves-render` | Project-local Pandoc/WeasyPrint starter pipeline |
 | Produce or update a short product launch video | `mneves-motion-film` | Remotion pipeline from a brief with checked facts |
-| Generate mobile app UI screen/flow concept images | `imagegen-frontend-mobile` | Visual concepts only, not application code |
-| Research, package, hook, script, or diagnose YouTube long-form or Shorts | `mneves-youtube-decision-system` | Decision-engineering workflow for YouTube content and analytics; distinct from Remotion launch films (`mneves-motion-film`) |
+| Research, package, script, direct or diagnose a YouTube video in any format | `mneves-youtube-decision-system` | Long-form, explainer documentaries and Shorts, one reference per format; distinct from Remotion launch films (`mneves-motion-film`) |
 | Optimize scheduled OpenBot routines with fail-open compiled Go pre-wake checks | `mneves-openbot-routine-pre-wake-checks` | OpenBot scheduled routine gating and code-mode batching only |
 | Bridge mncode thread notices with OpenBot chats or return approved replies | `mneves-bot-mncode-bridge` | mncode notice origin ids and OpenBot reply routing only |
-| Script a journalistic Vox-style explainer documentary from primary sources | `mneves-explainer-documentary` | Editorial explainer scripting and visual/audio direction; distinct from product launch films (`mneves-motion-film`) |
-| Direct a 50–62s vertical 2D-characters-in-3D-world micro-story Short | `mneves-shorts-2d-in-3d` | Vertical 9:16 micro-stories with cross-section reveals; distinct from retro-3D mechanism Shorts (`mneves-shorts-mechanism-inside`) |
-| Direct a 28–32s retro-3D engineering Short with stepped slow-motion and seamless loop | `mneves-shorts-mechanism-inside` | Visual-first retro-3D mechanism explainers without mandatory voiceover |
 | Ordinary typo or unrelated question | No specialist unless a local rule requires one | Do not invoke a broad audit merely because it is installed |
 
 Examples are conditional on availability, not a second mandatory catalog. Use the installed
