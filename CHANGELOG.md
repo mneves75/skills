@@ -19,7 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - autoreview (`skills/autoreview/scripts/autoreview`): the `claude` engine defaults to
     `claude-opus-5-6` at high effort and needs Claude Code 2.1.354 or later for it.
   - `tools/scripts/{routing,catalog,baseline-delta}-eval.py` run on `claude-opus-5-6`; routing-eval
-    revision 18 updates O1, O3, O6, O9, P7, P9 and their anchors, marks O2 and O5 clarified, and
+    revision 18 updates O1, O3, O6, O9, P7, P9 and their anchors, marks O2, O5 and O12 clarified, and
     clears 11 `changed` flags that dated from 2.3.4, so the control runs against the previous release.
   - pstack adaptation `20`: Pi's `opus` alias resolves to `anthropic/claude-opus-5-6`.
 - pstack adaptation `21`: `technical-writing` drops its controlled-language layer (fixed sentence
