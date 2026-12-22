@@ -1352,7 +1352,8 @@ async function main(): Promise<number> {
 
 	// Bun reads settings that can run code from the folder it starts in, so readiness-check.sh starts it
 	// here and names the folder to assess. A direct start would already have read that folder's settings.
-	const assessed = process.env["READINESS_CHECK_DIR"];
+	// A compiled checker (`bun run compile`) reads none of them, so it may start in that folder.
+	const assessed = process.env["READINESS_CHECK_DIR"] ?? (Bun.isStandaloneExecutable ? process.cwd() : undefined);
 	if (!assessed) {
 		console.error("readiness-check: start it with tools/readiness-check.sh, from the folder to assess");
 		return EXIT_CODES.FATAL_ERROR;

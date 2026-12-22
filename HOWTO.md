@@ -919,6 +919,10 @@ cd /path/to/your-project
 ~/src/skills/tools/readiness-check.sh --app packages/api  # one app in a monorepo
 ```
 
+To use the checker without Bun or the clone, compile it ahead of time: `bun run compile` in
+`~/src/skills/tools` writes `dist/readiness-check`, a program of about 60 MB for the platform you build on.
+Bun calls its ahead-of-time compiler experimental, so the launcher above stays the default.
+
 `--help` lists the rest (`--format json`, `--scoring strict|average`, `--language`).
 The skip flags skip only the test-run and build-verification checks. Lint, type, dependency
 and task-listing checks still run the project's toolchain (`mvn compile`, `./gradlew`,

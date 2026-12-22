@@ -42,6 +42,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `bun --bun <clone>/tools/readiness-check.ts` with `<clone>/tools/readiness-check.sh` in scripts and
   aliases: a direct start now exits 2 and names the launcher. The checks still run the project's own
   tools, so assess only repositories you trust, or use a sandbox.
+- **pstack adaptation `22`: `watch-pr`, `ship-pr` and `statechart`'s Bun fallback start Bun in their own
+  folder.** They had the same flaw: reading a pull request's status from a contributor's checkout could
+  run code from it. The commands and their options are unchanged.
+- **CI's shell syntax step checks every listed file.** `bash -n a b` reads only the first one.
+- **Bun 1.5.0** is the version CI runs and the minimum for `tools/` (was 1.4.4). `bun run compile` in
+  `tools/` builds an optional standalone checker with Bun's experimental ahead-of-time compiler.
 
 ## [2.7.0] - 2026-12-19
 
