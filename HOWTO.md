@@ -41,6 +41,7 @@ collection does not automatically change those instructions in other projects.
 | Skill | Use it when you want to… | Say something like |
 |---|---|---|
 | [`autoreview`](#autoreview) | review a fixed Git target with an isolated AI reviewer | "use autoreview on my local changes, including P3 findings" |
+| [`chaos-engineering`](#chaos-engineering) | write and run local adversarial regression tests against a diff without editing production code | "chaos-test the payment rounding diff on this branch" |
 | [`untangle-codebase`](#untangle-codebase) | diagnose structural coupling or implement an explicitly scoped refactor | "refactor duplicated tax logic in src/checkout/, preserving public entrypoints" |
 | [`council`](#council) | get independent members to argue with a plan before you commit to it | "convene the council on this migration plan, two rounds" |
 | [`full-stop`](#full-stop) | take a change unattended to a proven, reviewed PR ready for you to merge, never merged (explicit request only) | "/full-stop" or "run full-stop" |
@@ -1249,6 +1250,51 @@ Use mneves-bot-mncode-bridge to send this update to my OpenBot agent and bring i
 ```
 
 Procedure: [SKILL.md](skills/mneves-bot-mncode-bridge/SKILL.md).
+
+---
+
+## chaos-engineering
+
+**What it does.** Maps the attack surface of a diff or explicitly scoped code area, selects
+applicable vectors (boundaries, nulls and absence, broken money/math, hostile dependencies,
+concurrency and idempotency, hostile payloads, unexpected state, contract violations), writes
+and runs local adversarial tests with synthetic fixtures, classifies each attack as `KILLED`,
+`SURVIVED`, or `INCONCLUSIVE`, runs a defense-lawyer check for intentional behavior, and
+curates permanent regression tests. Production code stays strictly read-only.
+
+**When to use it.** After implementing a change with meaningful edge cases, billing/state
+logic, or external dependencies, when you want durable local regression tests rather than a
+one-off review report. Distinct from `interrogate` (multi-model bug hunting without curating
+tests), `tdd` (test-first implementation), `autoreview` (read-only code review), and
+`mneves-verify` (independent acceptance verdict).
+
+**Prerequisites.** Repository read/edit access for test files and an existing local test
+runner. Markdown only: no helper executable, model pin, new dependency, or sibling skill is
+required. Runs strictly locally with synthetic data and never edits production code, commits,
+pushes, posts comments, or modifies `.gitignore` without explicit authorization.
+
+**Example** (illustrative; not an observed run).
+
+```text
+Use chaos-engineering on this branch's payment rounding diff.
+Do not edit production code or commit changes.
+```
+
+1. It resolves the branch diff against the verified base and runs the existing test suite
+   covering the touched files as the baseline gate.
+2. It reads any `Domain criticality` section in project docs to anchor `critical` severity
+   (stating its assumption if absent), maps contracts and existing tests, and posts a capped
+   plan of up to 15 attacks.
+3. It writes local synthetic chaos tests expecting correct behavior, executes them within
+   the 3-round and 2-try inconclusive caps, confirms runner discovery, and applies the
+   defense-lawyer check to every `KILLED` finding.
+4. It keeps gap-covering `SURVIVED` tests as permanent regressions, keeps unmerged-change
+   `KILLED` tests enabled with minimal repros (routing already-landed findings to a follow-up
+   branch or ticket), discards redundant or inconclusive tests, and delivers the report.
+
+Procedure: [SKILL.md](skills/chaos-engineering/SKILL.md).
+Vector catalog and report template: [vectors-and-report.md](skills/chaos-engineering/references/vectors-and-report.md).
+Source and adaptations: [UPSTREAM.md](skills/chaos-engineering/UPSTREAM.md).
 
 ---
 
