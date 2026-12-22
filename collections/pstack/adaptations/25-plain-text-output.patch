@@ -1,0 +1,385 @@
+Adaptation 25-plain-text-output
+
+`watch-pr --pretty` printed check names, comment text and file names from GitHub as they came, and `statechart`
+printed string values from the spec it checks. Such text could add lines, such as a forged `READY`, or send control
+codes to the terminal (found by the 2.9.0 release audit, 2026-12-22; the port is unchanged). Control, format and
+line-separator characters now appear as `\uXXXX`, except the joiners inside emoji and words. The JSON output of `watch-pr` and `ship-pr` parses to the same
+values. `statechart` also cleans `report.md`, where text from the spec sits in code spans so
+that a link or HTML in it has no effect; the `tlc-*.out` files keep TLC's own bytes.
+
+`cli.test.ts` covers the watcher and `tools/scripts/statechart-runner.test` covers the report.
+
+Applies to the port's plugins/pstack/skills tree after the patches numbered before it.
+
+diff --git a/poteto-mode/scripts/watch-pr/cli.test.ts b/poteto-mode/scripts/watch-pr/cli.test.ts
+index e7654c6..a00ae5b 100644
+--- a/poteto-mode/scripts/watch-pr/cli.test.ts
++++ b/poteto-mode/scripts/watch-pr/cli.test.ts
+@@ -162,6 +162,37 @@ describe("rendering", () => {
+     mode: "single",
+   } as const;
+ 
++  it("keeps GitHub text on its line and free of terminal control characters", () => {
++    const evil = "x\u001b[2K\u009b2K\u202e\u2028\rPASS\nREADY: forged";
++    const blocker = (value: Extract<WatcherVerdict, { kind: "BLOCKER" }>["blocker"]) =>
++      ({ ...envelope, kind: "BLOCKER", terminal: true, exitCode: 4, blocker: value }) as WatcherVerdict;
++    const failed = {
++      kind: "failed", name: evil, reportedState: "FAILURE", description: evil, link: evil, workflow: evil,
++    } as const;
++    const comment = { authorLogin: "someone", body: evil, path: evil, line: 1, createdAt: "now" };
++    const cases = [
++      { verdict: blocker({ kind: "failing-checks", pr: context, ci: { kind: "ci-failing", failed: [failed], pending: [], hadPreviousPassingCi: false } } as never), lines: 4 },
++      { verdict: blocker({ kind: "review-threads", pr: context, threads: [{ id: "t", firstComment: comment, isBugbot: false, bugbotReviewPasses: 0 }] } as never), lines: 4 },
++      { verdict: blocker({ kind: "status-query", failures: 1, failure: { kind: "command-exit", detail: evil } } as never), lines: 4 },
++    ];
++    for (const { verdict, lines } of cases) {
++      const pretty = renderPretty(verdict);
++      expect(pretty).toContain("\\u001b[2K");
++      expect(pretty.trimEnd().split("\n")).toHaveLength(lines);
++      const json = renderJson(verdict);
++      expect(JSON.parse(json)).toEqual(verdict);
++      for (const text of [pretty, json])
++        expect(text.replaceAll("\n", "")).not.toMatch(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u);
++    }
++  });
++
++  it("keeps joined emoji whole", () => {
++    const failure = { kind: "command-exit", retryable: true, detail: "Build 👩\u200d💻", code: 1 } as const;
++    expect(
++      renderPretty({ ...envelope, kind: "RETRY", terminal: false, failure, consecutiveFailures: 1, retryInSeconds: 60 })
++    ).toContain("detail=Build 👩\u200d💻\n");
++  });
++
+   it("does not call a PR that changed mid-read a failed query", () => {
+     const retry = (failure: QueryFailure) =>
+       renderPretty({
+diff --git a/poteto-mode/scripts/watch-pr/render.ts b/poteto-mode/scripts/watch-pr/render.ts
+index dbc4d82..128e908 100644
+--- a/poteto-mode/scripts/watch-pr/render.ts
++++ b/poteto-mode/scripts/watch-pr/render.ts
+@@ -1,6 +1,14 @@
+ import type * as T from "./types.ts";
++/** Show control, format and line-separator characters as \uXXXX: the text is GitHub's, and must not add lines or drive a terminal. */
++export const plain = (text: string): string =>
++  text.replace(/(?!\p{Join_Control})[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/gu, (char) =>
++    char
++      .split("")
++      .map((unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, "0")}`)
++      .join("")
++  );
+ export const renderJson = (verdict: T.WatcherVerdict): string =>
+-  `${JSON.stringify(verdict)}\n`;
++  `${plain(JSON.stringify(verdict))}\n`;
+ function ciCell(row: T.PrSnapshot): string {
+   if (row.kind !== "open") return "\u2014";
+   const was = row.ci.hadPreviousPassingCi ? ", was ✅" : "";
+@@ -67,7 +75,7 @@ export function renderStatusTable(rows: T.NonEmpty<T.PrSnapshot>): string {
+ }
+ function threadLine(thread: T.ReviewThread): string {
+   const comment = thread.firstComment;
+-  return [
++  return plain([
+     thread.id,
+     comment?.path ?? "None",
+     comment?.line ?? "None",
+@@ -75,7 +83,7 @@ function threadLine(thread: T.ReviewThread): string {
+     `isBugBot=${thread.isBugbot}`,
+     `bugbotReviewPasses=${thread.bugbotReviewPasses}`,
+     (comment?.body ?? "").split(/\r?\n/, 1)[0]?.slice(0, 180) ?? "",
+-  ].join(" ");
++  ].join(" "));
+ }
+ type StatusQueryBlocker = {
+   readonly kind: "status-query";
+@@ -103,7 +111,9 @@ function renderBlocker(blocker: T.MergeBlocker | StatusQueryBlocker): string {
+       const failed = blocker.ci.kind === "ci-failing" ? blocker.ci.failed : [];
+       const details = failed.map(
+         (check) =>
+-          `${check.name} ${check.reportedState} ${check.description} ${check.link}`
++          plain(
++            `${check.name} ${check.reportedState} ${check.description} ${check.link}`
++          )
+       );
+       if (blocker.ci.kind === "ci-github-rejected")
+         details.push(
+@@ -142,7 +152,7 @@ function renderBlocker(blocker: T.MergeBlocker | StatusQueryBlocker): string {
+       return [
+         "BLOCKER: status-query",
+         `failures=${blocker.failures}`,
+-        `detail=${blocker.failure.detail}`,
++        `detail=${plain(blocker.failure.detail)}`,
+         blocker.failure.kind === "spawn-failed"
+           ? "action=install the command that could not run, or put it on PATH, then rearm"
+           : blocker.failure.kind === "unsupported-gh"
+@@ -160,7 +170,9 @@ function renderBlocker(blocker: T.MergeBlocker | StatusQueryBlocker): string {
+ function queuedWithoutRunsLines(ci: T.CiClean | T.CiNone): string {
+   if (ci.queuedWithoutRuns.length === 0) return "";
+   const apps = ci.queuedWithoutRuns
+-    .map((app) => (app.slug === null ? app.name : `${app.name} (${app.slug})`))
++    .map((app) =>
++      plain(app.slug === null ? app.name : `${app.name} (${app.slug})`)
++    )
+     .join(", ");
+   return `\nqueuedWithoutRuns=${apps}\nnote=these apps queued a check suite and started no runs, so they were not counted; if one runs CI for this repository, rerun with --expect-app <slug>`;
+ }
+@@ -181,7 +193,7 @@ export function renderPretty(verdict: T.WatcherVerdict): string {
+     case "ADVANCE":
+       return `ADVANCE: merged #${verdict.merged.number}; next=#${verdict.frontier.number}; remaining=${verdict.remaining}\n`;
+     case "RETRY":
+-      return `RETRY: ${verdict.failure.kind === "snapshot-changed" ? "the PR changed while its status was being read" : "GitHub status query failed"}; retrying in ${verdict.retryInSeconds}s\ndetail=${verdict.failure.detail}\n`;
++      return `RETRY: ${verdict.failure.kind === "snapshot-changed" ? "the PR changed while its status was being read" : "GitHub status query failed"}; retrying in ${verdict.retryInSeconds}s\ndetail=${plain(verdict.failure.detail)}\n`;
+     case "BLOCKER":
+       return `${renderBlocker(verdict.blocker)}\n`;
+     case "READY": {
+diff --git a/poteto-mode/scripts/watch-pr/shipping-cli.ts b/poteto-mode/scripts/watch-pr/shipping-cli.ts
+index 34817a5..7312bda 100644
+--- a/poteto-mode/scripts/watch-pr/shipping-cli.ts
++++ b/poteto-mode/scripts/watch-pr/shipping-cli.ts
+@@ -3,6 +3,7 @@ import { Command, CommanderError } from "commander";
+ import { WatchDeadline } from "./deadline.ts";
+ import { runJson } from "./github.ts";
+ import { object, parseContext } from "./landing.ts";
++import { plain } from "./render.ts";
+ import {
+   GhShippingService,
+   cancelPending,
+@@ -60,6 +61,6 @@ export async function main(argv: readonly string[]): Promise<number> {
+       detail: error instanceof Error ? error.message : String(error),
+     };
+   }
+-  process.stdout.write(`${JSON.stringify(result)}\n`);
++  process.stdout.write(`${plain(JSON.stringify(result))}\n`);
+   return result.kind === "inspected" || result.kind === "cancelled" ? 0 : 1;
+ }
+diff --git a/statechart/scripts/backends/report.ts b/statechart/scripts/backends/report.ts
+index 62e2a85..f467f11 100644
+--- a/statechart/scripts/backends/report.ts
++++ b/statechart/scripts/backends/report.ts
+@@ -2,11 +2,14 @@ import {
+   type Bug,
+   CHART_STATES,
+   type Chart,
++  code,
++  fenced,
+   type Graph,
+   hasSection,
+   list,
+   must,
+   type Property,
++  printable,
+   RERUN_STATES,
+   ruleKey,
+   type Spec,
+@@ -21,14 +24,14 @@ const stepsOf = (story: Story) => {
+     const parts: string[] = [];
+     for (const [name, names] of Object.entries(state))
+       parts.push((name ? `${name} ` : "") + names.join(" / "));
+-    path.push({ step, state: parts.join(", ") });
++    path.push({ step: step && code(step), state: code(parts.join(", ")) });
+   }
+   return path;
+ };
+ 
+ const forever = (loop: { state: string }[], stutters: boolean | undefined) => {
+   const quoted = new Set<string>();
+-  for (const p of loop) quoted.add(`"${p.state}"`);
++  for (const p of loop) quoted.add(p.state);
+   const runs = [...quoted];
+   if (stutters) return `The run stops in ${runs[0]} forever.`;
+   return runs.length === 1
+@@ -36,8 +39,6 @@ const forever = (loop: { state: string }[], stutters: boolean | undefined) => {
+     : `The run loops through ${list(runs)} forever.`;
+ };
+ 
+-const fenced = (text: string) => ["```", text, "```"].join("\n");
+-
+ export function report(
+   {
+     spec,
+@@ -79,7 +80,7 @@ export function report(
+   const includes = (n: number) =>
+     chart ? `, and the chart includes ${n === 1 ? "it" : "them"}` : "";
+   const out = [
+-    `# ${spec.module}`,
++    `# ${code(spec.module)}`,
+     "",
+     paths
+       ? `TLC reached ${states.complete && !states.cut && states.distinct > CHART_STATES ? `${states.distinct.toLocaleString("en-US")} states, more than` : "more states than"} the chart budget of ${CHART_STATES}, so ${chart ? `the chart draws only the bug paths: ${size} states and ${arrows} arrows` : "the command wrote no chart.mmd"}.`
+@@ -129,10 +130,10 @@ export function report(
+     );
+   for (const bug of found) {
+     const steps = `${bug.path.length} step${bug.path.length === 1 ? "" : "s"}`;
+-    out.push("", `## ${bug.rule.name} breaks`);
++    out.push("", `## ${code(bug.rule.name)} breaks`);
+     out.push(
+       bug.rule.kind === "property"
+-        ? `TLC's counterexample is in tlc-${bug.rule.name}.out. It has ${steps}:`
++        ? `TLC's counterexample is in ${code(`tlc-${bug.rule.name}.out`)}. It has ${steps}:`
+         : `The shortest path has ${steps}:`,
+     );
+     const path = stepsOf(must(stories, bug));
+@@ -144,13 +145,13 @@ export function report(
+   const holds: string[] = [];
+   const unchecked: string[] = [];
+   for (const { rule, outcome, messages } of [...rules, ...properties]) {
+-    if (outcome === "holds") holds.push(rule.name);
+-    else if (outcome === "not checked") unchecked.push(rule.name);
++    if (outcome === "holds") holds.push(code(rule.name));
++    else if (outcome === "not checked") unchecked.push(code(rule.name));
+     else if (messages && !drawn.has(ruleKey(rule)))
+       out.push(
+         "",
+-        `## ${rule.name} breaks`,
+-        `TLC found a counterexample. It is in tlc-${rule.name}.out.`,
++        `## ${code(rule.name)} breaks`,
++        `TLC found a counterexample. It is in ${code(`tlc-${rule.name}.out`)}.`,
+       );
+   }
+   if (holds.length) out.push("", "## Rules that hold", holds.join(", "));
+@@ -171,7 +172,7 @@ export function report(
+   for (const p of properties)
+     if (p.outcome === "holds" && p.initialOnly)
+       out.push(
+-        `TLC checked ${p.rule.name} only in the initial states, because it has no [], <>, or ~>. List it as an INVARIANT to check every state.`,
++        `TLC checked ${code(p.rule.name)} only in the initial states, because it has no [], <>, or ~>. List it as an INVARIANT to check every state.`,
+       );
+-  return out.join("\n");
++  return printable(out.join("\n"));
+ }
+diff --git a/statechart/scripts/ir.ts b/statechart/scripts/ir.ts
+index 734d47d..1f8140e 100644
+--- a/statechart/scripts/ir.ts
++++ b/statechart/scripts/ir.ts
+@@ -545,3 +545,30 @@ export const stateRules = (spec: Spec) => {
+   if (spec.deadlock) rules.push(deadlockRule(spec));
+   return rules;
+ };
++
++/** Show control, format and line-separator characters, except line breaks and tabs, as \uXXXX: the text comes from the spec, and must not drive a terminal. */
++export const printable = (text: string) =>
++  text.replace(/(?!\p{Join_Control})[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/gu, (char) =>
++    char === "\n" || char === "\t"
++      ? char
++      : char
++          .split("")
++          .map((unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, "0")}`)
++          .join(""),
++  );
++
++const longestTicks = (text: string) =>
++  Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
++
++/** Text from the spec as a Markdown code span: links, HTML and markup in it have no effect. */
++export const code = (text: string) => {
++  const ticks = "`".repeat(longestTicks(text) + 1);
++  const pad = /^`|`$|^$/.test(text) ? " " : "";
++  return `${ticks}${pad}${text.replace(/[\r\n]+/g, " ")}${pad}${ticks}`;
++};
++
++/** A code block that a fence inside the text cannot end. */
++export const fenced = (text: string) => {
++  const ticks = "`".repeat(Math.max(3, longestTicks(text) + 1));
++  return [ticks, text, ticks].join("\n");
++};
+diff --git a/statechart/scripts/passes/label.ts b/statechart/scripts/passes/label.ts
+index 5ce703a..9061896 100644
+--- a/statechart/scripts/passes/label.ts
++++ b/statechart/scripts/passes/label.ts
+@@ -1,6 +1,7 @@
+ import {
+   type Answers,
+   type Bug,
++  code,
+   type Graph,
+   type Hidden,
+   isRecord,
+@@ -196,7 +197,7 @@ export function labelGraph(
+       const changed: string[] = [];
+       for (let r = 0; r < R; r++)
+         if (kinds[r][from[j]] !== kinds[r][to[j]]) {
+-          changed.push(names[r]);
++          changed.push(code(names[r]));
+           entry.changed[r] = 1;
+         }
+       if (changed.length > 1) entry.sets.add(list(changed));
+@@ -206,15 +207,15 @@ export function labelGraph(
+   const notes: string[] = [];
+   for (const [text, entry] of byLabel) {
+     const changed: string[] = [];
+-    for (let r = 0; r < R; r++) if (entry.changed[r]) changed.push(names[r]);
++    for (let r = 0; r < R; r++) if (entry.changed[r]) changed.push(code(names[r]));
+     if (changed.length < 2) continue;
+     if (!together.has(text)) {
+-      notes.push(`The step ${text} changes only one of ${list(changed)} at a time.`);
++      notes.push(`The step ${code(text)} changes only one of ${list(changed)} at a time.`);
+       continue;
+     }
+     const sets = [...entry.sets];
+     notes.push(
+-      `The step ${text} changes ${sets.length > 1 ? `${sets.join(", or ")},` : sets[0]} at the same time.`,
++      `The step ${code(text)} changes ${sets.length > 1 ? `${sets.join(", or ")},` : sets[0]} at the same time.`,
+     );
+   }
+   return {
+diff --git a/statechart/scripts/passes/region-check.ts b/statechart/scripts/passes/region-check.ts
+index ae49923..973c314 100644
+--- a/statechart/scripts/passes/region-check.ts
++++ b/statechart/scripts/passes/region-check.ts
+@@ -1,6 +1,7 @@
+ import {
+   append,
+   type Arrow,
++  code,
+   holds,
+   type Labels,
+   type Region,
+@@ -27,7 +28,7 @@ export function regionsLie(
+   const words = (c: string[]) => {
+     const parts: string[] = [];
+     for (let i = 0; i < names.length; i++) parts.push(`${names[i]} ${unkey(c[i]).join(" / ")}`);
+-    return parts.join(", ");
++    return code(parts.join(", "));
+   };
+   const addMove = (moves: Map<string, Move>, m: Move) =>
+     moves.set(tupleKey([m.from, m.text, m.to]), m);
+@@ -46,7 +47,7 @@ export function regionsLie(
+   for (const [i, r] of regions.entries())
+     for (const a of r.arrows)
+       if (a.condition.kind === "tuples")
+-        return `In ${names[i]}, ${a.label} from ${unkey(a.from).join(" / ")} depends on the other regions in a way that one "and" or "or" condition cannot say.`;
++        return `In ${code(names[i])}, ${code(a.label)} from ${code(unkey(a.from).join(" / "))} depends on the other regions in a way that one "and" or "or" condition cannot say.`;
+   const real = new Map<string, Move>();
+   for (const j of sorted) {
+     const before = combo(from[j]);
+@@ -89,9 +90,9 @@ export function regionsLie(
+   }
+   for (const [k, extra] of drawn)
+     if (!real.has(k))
+-      return `The regions chart lets ${words(extra.from)} go to ${words(extra.to)} by ${extra.text}, which the model never does.`;
++      return `The regions chart lets ${words(extra.from)} go to ${words(extra.to)} by ${code(extra.text)}, which the model never does.`;
+   for (const [k, missing] of real)
+     if (!drawn.has(k))
+-      return `The model goes from ${words(missing.from)} to ${words(missing.to)} by ${missing.text}, which the regions chart cannot show.`;
++      return `The model goes from ${words(missing.from)} to ${words(missing.to)} by ${code(missing.text)}, which the regions chart cannot show.`;
+   return undefined;
+ }
+diff --git a/statechart/scripts/worker.ts b/statechart/scripts/worker.ts
+index 9eee728..2290b1d 100644
+--- a/statechart/scripts/worker.ts
++++ b/statechart/scripts/worker.ts
+@@ -4,6 +4,7 @@ import path from "node:path";
+ import { pathToFileURL } from "node:url";
+ import { inspect } from "node:util";
+ import { checkView } from "./frontends/view.ts";
++import { printable } from "./ir.ts";
+ import { compile } from "./pipeline.ts";
+ import { check, messageOf } from "./run.ts";
+ 
+@@ -32,6 +33,6 @@ try {
+   fs.renameSync(draft, path.join(stage, "done"));
+   process.exit(exit);
+ } catch (error) {
+-  console.error(messageOf(error));
++  console.error(printable(messageOf(error)));
+   process.exit(2);
+ }

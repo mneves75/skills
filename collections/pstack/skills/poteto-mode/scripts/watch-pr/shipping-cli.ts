@@ -3,6 +3,7 @@ import { Command, CommanderError } from "commander";
 import { WatchDeadline } from "./deadline.ts";
 import { runJson } from "./github.ts";
 import { object, parseContext } from "./landing.ts";
+import { plain } from "./render.ts";
 import {
   GhShippingService,
   cancelPending,
@@ -60,6 +61,6 @@ export async function main(argv: readonly string[]): Promise<number> {
       detail: error instanceof Error ? error.message : String(error),
     };
   }
-  process.stdout.write(`${JSON.stringify(result)}\n`);
+  process.stdout.write(`${plain(JSON.stringify(result))}\n`);
   return result.kind === "inspected" || result.kind === "cancelled" ? 0 : 1;
 }

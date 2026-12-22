@@ -35,6 +35,21 @@ dispatch the model and reasoning effort each seat is meant to run at? Cases live
 
 ## History
 
+### 2.9.0, revision 18
+
+The first live run on this release's branch (`81529a8`, 2026-12-21) passed 221 of 222 samples. One
+Codex sample of O2 gave the plan advisor the reasoning level written for the Codex column. The
+Defaults introduction now says which value a level belongs to, and O2 and O5 are marked clarified.
+O12 asks about the same row and was missed: the first control on the 2.8.0 text (2026-12-22) failed by
+one Codex sample of O12 with that same mistake. O12 is now marked clarified too, and both runs were repeated.
+
+The control on the 2.7.0 text failed because 11 cases marked `changed` passed there. Their flags
+dated from the 2.3.4 baseline, or their accepted short alias did not move. They are now unchanged.
+O1, P7 and P9 failed all 18 samples as expected and stay changed. When the baseline moves to a newer
+release, clear every flag whose expected answer that release's text already gives.
+
+The binding run on the final commit stays with the private gate records.
+
 ### 2.6.0 candidate verification
 
 The [test record](tests.json) covers local checks. The binding live comparison,

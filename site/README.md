@@ -25,5 +25,5 @@ workflow alone is not live-content proof.
 Regenerate the sample report from a FastAPI checkout:
 
 ```bash
-bun --bun /path/to/skills/tools/readiness-check.ts --format=html --skip-tests --skip-build --output=/path/to/skills/site/fastapi.html
+/path/to/skills/tools/readiness-check.sh --format=html --skip-tests --skip-build --output=/path/to/skills/site/fastapi.html
 ```

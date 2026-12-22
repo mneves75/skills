@@ -162,6 +162,37 @@ describe("rendering", () => {
     mode: "single",
   } as const;
 
+  it("keeps GitHub text on its line and free of terminal control characters", () => {
+    const evil = "x\u001b[2K\u009b2K\u202e\u2028\rPASS\nREADY: forged";
+    const blocker = (value: Extract<WatcherVerdict, { kind: "BLOCKER" }>["blocker"]) =>
+      ({ ...envelope, kind: "BLOCKER", terminal: true, exitCode: 4, blocker: value }) as WatcherVerdict;
+    const failed = {
+      kind: "failed", name: evil, reportedState: "FAILURE", description: evil, link: evil, workflow: evil,
+    } as const;
+    const comment = { authorLogin: "someone", body: evil, path: evil, line: 1, createdAt: "now" };
+    const cases = [
+      { verdict: blocker({ kind: "failing-checks", pr: context, ci: { kind: "ci-failing", failed: [failed], pending: [], hadPreviousPassingCi: false } } as never), lines: 4 },
+      { verdict: blocker({ kind: "review-threads", pr: context, threads: [{ id: "t", firstComment: comment, isBugbot: false, bugbotReviewPasses: 0 }] } as never), lines: 4 },
+      { verdict: blocker({ kind: "status-query", failures: 1, failure: { kind: "command-exit", detail: evil } } as never), lines: 4 },
+    ];
+    for (const { verdict, lines } of cases) {
+      const pretty = renderPretty(verdict);
+      expect(pretty).toContain("\\u001b[2K");
+      expect(pretty.trimEnd().split("\n")).toHaveLength(lines);
+      const json = renderJson(verdict);
+      expect(JSON.parse(json)).toEqual(verdict);
+      for (const text of [pretty, json])
+        expect(text.replaceAll("\n", "")).not.toMatch(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u);
+    }
+  });
+
+  it("keeps joined emoji whole", () => {
+    const failure = { kind: "command-exit", retryable: true, detail: "Build 👩\u200d💻", code: 1 } as const;
+    expect(
+      renderPretty({ ...envelope, kind: "RETRY", terminal: false, failure, consecutiveFailures: 1, retryInSeconds: 60 })
+    ).toContain("detail=Build 👩\u200d💻\n");
+  });
+
   it("does not call a PR that changed mid-read a failed query", () => {
     const retry = (failure: QueryFailure) =>
       renderPretty({

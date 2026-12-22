@@ -101,7 +101,7 @@ Retired in `v2.0.0` with explicit owner approval (`2026-11-24`, waiving a separa
 | `swarm` | retained | 01, 07 | Model routing. |
 | `tdd` | retained | 03 | Failing test first for every bug fix or feature; name kept by the owner's choice. |
 | `teach` | retained | 02 | Explains through `how` and `why`; name kept by the owner's choice. |
-| `technical-writing` | retained | 02 | Links repaired. |
+| `technical-writing` | changed | 02, 21 | Links repaired; controlled-language layer removed (owner, 2026-12-21). |
 | `thermo-nuclear-code-quality-review` | changed | 05 | Runs only by name, so routine reviews do not stack it on `autoreview`. |
 | `thermo-nuclear-review` | changed | 05 | Same. |
 | `thermos` | changed | 01, 05, 07 | Same, plus model routing. |

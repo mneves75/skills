@@ -42,6 +42,7 @@ import dataclasses
 import re
 import stat
 import tomllib
+import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -1266,11 +1267,17 @@ def summarize(results: list[Result]) -> dict[str, int]:
     return {s.lower(): sum(1 for r in results if r.status == s) for s in (PASS, FAIL, WARN, NA)}
 
 
+def plain(text: str) -> str:
+    """Show control, format and line-separator characters as \\uXXXX, so a name from the inspected
+    repository stays on its line and cannot drive the terminal."""
+    return "".join(f"\\u{ord(c):04x}" if unicodedata.category(c) in {"Cc", "Cf", "Cs", "Zl", "Zp"} and c not in "\u200c\u200d" else c for c in text)
+
+
 def render_repo(label: str, path: Path, results: list[Result]) -> str:
-    lines = [f"== {label} ({path})"]
+    lines = [f"== {plain(label)} ({plain(str(path))})"]
     for r in results:
         label = " [heuristic]" if r.heuristic else ""
-        lines.append(f"{r.status:<4}  {r.id}{label}  {' '.join(r.evidence.split())}")
+        lines.append(f"{r.status:<4}  {r.id}{label}  {plain(' '.join(r.evidence.split()))}")
     s = summarize(results)
     lines.append(f"{s['pass']} pass, {s['fail']} fail, {s['warn']} warn, {s['na']} n/a")
     return "\n".join(lines)
@@ -1406,15 +1413,15 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(payload, indent=2))
     elif args.fleet:
         if not reports:
-            print(f"no deployable child directories (Wrangler config, Dockerfile or Compose file) in {args.fleet}")
+            print(f"no deployable child directories (Wrangler config, Dockerfile or Compose file) in {plain(args.fleet)}")
         else:
-            width = max(len(t.label) for t, _ in reports)
-            print(f"fleet: {args.fleet} ({len(reports)} units)")
+            width = max(len(plain(t.label)) for t, _ in reports)
+            print(f"fleet: {plain(args.fleet)} ({len(reports)} units)")
             for t, results in reports:
-                print(f"{t.label:<{width}}  {''.join(SYMBOL[r.status] for r in results)}")
+                print(f"{plain(t.label):<{width}}  {''.join(SYMBOL[r.status] for r in results)}")
             print("legend: P=pass F=fail W=warn -=n/a; columns in order: " + ", ".join(IDS))
         for note in skipped:
-            print(f"skipped: {note}")
+            print(f"skipped: {plain(note)}")
     else:
         print("\n\n".join(render_repo(t.label, t.shown, results) for t, results in reports))
     return 1 if any_fail else 0

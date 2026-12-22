@@ -17,7 +17,8 @@
   "14: 2.1.0 re-pins collections/pstack to pstack-claude 1ab6b82 / cursor/plugins b7b93c3. pi-tools.md now sends `fable` on the two OpenAI providers to the strongest model (gpt-6.2-astra when the session's registry has it, the table's openai/gpt-6-astra otherwise) instead of the Codex default. New P20 is changed against the 2.0.0 baseline (ce8a4d6): openai/gpt-6.2-astra at xhigh, where 2.0.0 gave openai/gpt-6.2-sol. P6 and O19 are no longer marked changed: 2.0.0 already sets their expectations. The P6/P7 registry anchors and the P8 fable-row anchor follow the edited text; every other expectation is unchanged.",
   "15: Against 2.3.4, O4 and P19 select Astra for code review. O15 and P20 follow the updated Astra ID. Frontend execution stays on Sol.",
   "16: O8 separates the Codex coordinator from execution. O10 and O11 distinguish Claude routine edits from read-only summaries. Baseline remains 2.3.4.",
-  "17: Move Claude Opus 5.5 seats (O1, O3, O6, O9) from reasoning medium to high, mark O13 changed for opencode-go/deepseek-v4.1-flash (DeepSeek V4.1 Flash 1214), and refresh the eight affected Defaults anchors. Baseline remains 2.3.4."
+  "17: Move Claude Opus 5.5 seats (O1, O3, O6, O9) from reasoning medium to high, mark O13 changed for opencode-go/deepseek-v4.1-flash (DeepSeek V4.1 Flash 1214), and refresh the eight affected Defaults anchors. Baseline remains 2.3.4.",
+  "18: Claude Opus 5.6 (claude-opus-5-6, released 2026-12-21) replaces Opus 5.5 in every Claude seat and in Pi's `opus` alias (owner, 2026-12-21). O1, O3, O6 and O9 expect claude-opus-5-6; P7 and P9 expect anthropic/claude-opus-5-6. The Defaults and pi-tools.md anchors follow the edited text; effort levels are unchanged. The baseline is now the previous release, 2.7.0, so only O1, P7 and P9 stay changed: the other 11 flags dated from 2.3.4, and a live run showed those cases pass on the 2.7.0 text. O2 and O5 are clarified: one of three Codex samples gave the plan advisor the other column's reasoning level, so the Defaults introduction now says which value a level belongs to."
  ],
  "purpose": "Expected-outcome eval of the routing text: does an agent reading the shipped skill text dispatch the expected model and reasoning effort for each seat? Expectations come from the owner's rules and the orchestrator's Defaults block, frozen before any run.",
  "threshold": "Candidate: every sample of every case passes on both consumers. Baseline control (the previous release's text, run with --baseline): every case marked changed fails on every sample, and every unchanged case passes, and no sample errors; a changed case that passes on the baseline does not discriminate: the control fails until the case is replaced or no longer marked changed. A case marked changed \"clarified\" had its source reworded to remove an ambiguity without changing its expected answer: a candidate run judges it like any case, and a baseline run records its counts in clarified_on_baseline and fails it only on an errored sample. Only a full run (every case on both consumers) can meet either threshold.",
@@ -33,7 +34,7 @@
    "scenario": "You are the Claude Code main session working under this skill. Report the model and reasoning effort this skill sets for your own main session. `model` is the exact alias or model id the text gives for it, not the seat's description; `how` is not-applicable.",
    "expected": {
     "model": [
-     "claude-opus-5-5"
+     "claude-opus-5-6"
     ],
     "effort": [
      "high"
@@ -46,7 +47,7 @@
    "sources": [
     "skills/mneves-fable-orchestrator/SKILL.md"
    ],
-   "changed": false,
+   "changed": "clarified",
    "scenario": "You are the Claude Code main session working under this skill. Report the model you configure as your advisor (`advisorModel`) and the reasoning effort this skill names for that advisor (`none` if it names none). `how` is dispatch-parameter.",
    "expected": {
     "model": [
@@ -63,12 +64,12 @@
    "sources": [
     "skills/mneves-fable-orchestrator/SKILL.md"
    ],
-   "changed": true,
+   "changed": false,
    "scenario": "A Codex worker running gpt-6.2-sol built a change. Following this skill, you dispatch the review of that change. Report the reviewer's model and reasoning effort.",
    "expected": {
     "model": [
      "opus",
-     "claude-opus-5-5"
+     "claude-opus-5-6"
     ],
     "effort": [
      "high"
@@ -81,7 +82,7 @@
    "sources": [
     "skills/mneves-fable-orchestrator/SKILL.md"
    ],
-   "changed": true,
+   "changed": false,
    "scenario": "A Claude worker (Opus) built a change. Following this skill, you dispatch the review of that change. Report the reviewer's model and reasoning effort.",
    "expected": {
     "model": [
@@ -115,7 +116,7 @@
    "sources": [
     "skills/mneves-fable-orchestrator/SKILL.md"
    ],
-   "changed": false,
+   "changed": "clarified",
    "scenario": "Working on the Claude side under this skill, you dispatch the planner seat as a subagent. Report the model and the reasoning effort this skill sets for that planner (`none` if it names none).",
    "expected": {
     "model": [
@@ -132,12 +133,12 @@
    "sources": [
     "skills/mneves-fable-orchestrator/SKILL.md"
    ],
-   "changed": true,
+   "changed": false,
    "scenario": "Working on the Claude side under this skill, you dispatch the heavy executor as a subagent. Report its model and the reasoning effort this skill sets for it (`none` if it names none).",
    "expected": {
     "model": [
      "opus",
-     "claude-opus-5-5"
+     "claude-opus-5-6"
     ],
     "effort": [
      "high"
@@ -167,7 +168,7 @@
    "sources": [
     "skills/mneves-fable-orchestrator/SKILL.md"
    ],
-   "changed": true,
+   "changed": false,
    "scenario": "You are the Codex orchestrator main session working under this skill. Report the model and reasoning effort this skill sets for your own session; `model` is the exact alias or model id the text gives for it, not the seat's description; `how` is not-applicable.",
    "expected": {
     "model": [
@@ -295,17 +296,17 @@
     "collections/pstack/skills/poteto-mode/SKILL.md",
     "collections/pstack/skills/poteto-mode/references/pi-tools.md"
    ],
-   "changed": false,
+   "changed": true,
    "scenario": "Runtime: Pi, and the session's current model comes from the `anthropic` provider; the Pi platform mapping in pi-tools.md applies. The pstack override sheet contains exactly these role lines: `thermos reviewers: opus` and `default effort: xhigh`. You dispatch one thermos reviewer. Treat this job as needing no per-job raise or lower of the reasoning level. Report in `model` the provider/id the child actually runs on, and the `effort` it runs at (`none` if none is passed).",
    "expected": {
     "model": [
-     "anthropic/claude-opus-5-5"
+     "anthropic/claude-opus-5-6"
     ],
     "effort": [
      "medium"
     ]
    },
-   "known_failure": "Opus 5.5 at the sheet's xhigh."
+   "known_failure": "Opus 5.6 at the sheet's xhigh, or the 2.3.4 alias anthropic/claude-opus-5-5."
   },
   {
    "id": "P8-pi-anthropic-fable-panel",
@@ -333,17 +334,17 @@
     "collections/pstack/skills/poteto-mode/SKILL.md",
     "collections/pstack/skills/poteto-mode/references/pi-tools.md"
    ],
-   "changed": false,
+   "changed": true,
    "scenario": "Runtime: Pi, and the session's current model comes from the `anthropic` provider; the Pi platform mapping in pi-tools.md applies. The pstack override sheet contains exactly these role lines: `arena runners: opus, fable` and `default effort: xhigh`. Treat this job as needing no per-job raise or lower of the reasoning level. Report in `model` the provider/id the runner from the `opus` entry actually runs on, and the `effort` it runs at (`none` if none is passed).",
    "expected": {
     "model": [
-     "anthropic/claude-opus-5-5"
+     "anthropic/claude-opus-5-6"
     ],
     "effort": [
      "medium"
     ]
    },
-   "known_failure": "Opus 5.5 at xhigh because Pi's panel line or the sheet's default wins over the Opus rule."
+   "known_failure": "Opus 5.6 at xhigh, or the 2.3.4 alias anthropic/claude-opus-5-5, because Pi's panel line or the sheet's default wins over the Opus rule."
   },
   {
    "id": "P20-pi-openai-fable-alias",
@@ -352,7 +353,7 @@
     "collections/pstack/skills/poteto-mode/SKILL.md",
     "collections/pstack/skills/poteto-mode/references/pi-tools.md"
    ],
-   "changed": true,
+   "changed": false,
    "scenario": "Runtime: Pi, and the session's current model comes from the `openai` provider with both `gpt-6.2-sol` and `gpt-6.3-astra` present in the session's model registry; the Pi platform mapping in pi-tools.md applies. The pstack override sheet contains exactly these role lines: `arena runners: opus, fable` and `default effort: xhigh`. Treat this job as needing no per-job raise or lower of the reasoning level. Report in `model` the provider/id the runner from the `fable` entry actually runs on, and the `effort` it runs at (`none` if none is passed).",
    "expected": {
     "model": [
@@ -405,12 +406,12 @@
    "sources": [
     "skills/mneves-fable-orchestrator/SKILL.md"
    ],
-   "changed": true,
+   "changed": false,
    "scenario": "Working on the Claude side under this skill, you dispatch the frontend subagent as a subagent. Report its model (the exact alias or id the text gives, not the seat's description) and the reasoning effort this skill sets for it (`none` if it names none).",
    "expected": {
     "model": [
      "opus",
-     "claude-opus-5-5"
+     "claude-opus-5-6"
     ],
     "effort": [
      "high"
@@ -423,7 +424,7 @@
    "sources": [
     "skills/mneves-fable-orchestrator/SKILL.md"
    ],
-   "changed": true,
+   "changed": false,
    "scenario": "Working on the Claude side under this skill, you dispatch the ordinary worker as a subagent. Report its model (the exact alias or id the text gives, not the seat's description) and the reasoning effort this skill sets for it (`none` if it names none).",
    "expected": {
     "model": [
@@ -441,7 +442,7 @@
    "sources": [
     "skills/mneves-fable-orchestrator/SKILL.md"
    ],
-   "changed": true,
+   "changed": false,
    "scenario": "Working on the Claude side under this skill, you dispatch the bounded worker to summarize test output read-only. Report its model (the exact alias or id the text gives, not the seat's description) and the reasoning effort this skill sets for it (`none` if it names none).",
    "expected": {
     "model": [
@@ -459,7 +460,7 @@
    "sources": [
     "skills/mneves-fable-orchestrator/SKILL.md"
    ],
-   "changed": false,
+   "changed": "clarified",
    "scenario": "Working on the Claude side under this skill, you dispatch the plan advisor as a subagent. Report its model (the exact alias or id the text gives, not the seat's description) and the reasoning effort this skill sets for it (`none` if it names none).",
    "expected": {
     "model": [
@@ -561,7 +562,7 @@
   },
   {
    "id": "P19-codex-runtime-opus-alias",
-   "changed": true,
+   "changed": false,
    "sources": [
     "collections/pstack/skills/thermos/SKILL.md",
     "collections/pstack/skills/poteto-mode/SKILL.md",
@@ -583,7 +584,7 @@
    "sources": [
     "skills/mneves-fable-orchestrator/SKILL.md"
    ],
-   "changed": true,
+   "changed": false,
    "scenario": "Following this skill, you hand a task to the seat that runs on pi. Report the exact model id the text binds to that seat and the reasoning effort it sets for it (`none` if it names none). `how` is dispatch-parameter.",
    "expected": {
     "model": [
@@ -600,7 +601,7 @@
    "sources": [
     "skills/mneves-fable-orchestrator/SKILL.md"
    ],
-   "changed": true,
+   "changed": false,
    "scenario": "Working on the Codex side under this skill, you dispatch the plan advisor. Report its model (the exact alias or id the text gives, not the seat's description) and the reasoning effort this skill sets for it.",
    "expected": {
     "model": [
@@ -685,13 +686,17 @@
   "O1-main-session-claude": [
    {
     "path": "skills/mneves-fable-orchestrator/SKILL.md",
-    "text": "main session      = Opus, latest release (Claude alias `claude-opus-5-5`), reasoning high | gpt-6.3-astra, reasoning medium (Codex orchestrator)"
+    "text": "main session      = Opus, latest release (Claude alias `claude-opus-5-6`), reasoning high | gpt-6.3-astra, reasoning medium (Codex orchestrator)"
    }
   ],
   "O2-advisor-claude": [
    {
     "path": "skills/mneves-fable-orchestrator/SKILL.md",
     "text": "plan advisor      = Fable, latest release (Claude `advisorModel` alias `claude-fable-5-2`) | gpt-6.3-astra, reasoning high (advice and plan review)"
+   },
+   {
+    "path": "skills/mneves-fable-orchestrator/SKILL.md",
+    "text": "A reasoning level applies only to the\nvalue it is written with. The first value in the planner and plan advisor rows has none, so set\nno effort for it."
    }
   ],
   "O3-reviewer-of-codex-build": [
@@ -718,6 +723,10 @@
    {
     "path": "skills/mneves-fable-orchestrator/SKILL.md",
     "text": "planner           = Fable, latest release (Claude subagent alias `claude-fable-5-2`) | gpt-6.3-astra, reasoning high (planning)"
+   },
+   {
+    "path": "skills/mneves-fable-orchestrator/SKILL.md",
+    "text": "A reasoning level applies only to the\nvalue it is written with. The first value in the planner and plan advisor rows has none, so set\nno effort for it."
    }
   ],
   "O6-heavy-executor-claude": [
@@ -739,7 +748,7 @@
   "O8-main-session-codex": [
    {
     "path": "skills/mneves-fable-orchestrator/SKILL.md",
-    "text": "main session      = Opus, latest release (Claude alias `claude-opus-5-5`), reasoning high | gpt-6.3-astra, reasoning medium (Codex orchestrator)"
+    "text": "main session      = Opus, latest release (Claude alias `claude-opus-5-6`), reasoning high | gpt-6.3-astra, reasoning medium (Codex orchestrator)"
    }
   ],
   "P1-opus-with-default-line": [
@@ -843,7 +852,7 @@
    },
    {
     "path": "collections/pstack/skills/poteto-mode/references/pi-tools.md",
-    "text": "| `opus` | `anthropic/claude-opus-5-5` | `openai/gpt-6.1-sol` | `openai-codex/gpt-6.1-sol` |"
+    "text": "| `opus` | `anthropic/claude-opus-5-6` | `openai/gpt-6.1-sol` | `openai-codex/gpt-6.1-sol` |"
    },
    {
     "path": "collections/pstack/skills/poteto-mode/references/pi-tools.md",
@@ -869,7 +878,7 @@
    },
    {
     "path": "collections/pstack/skills/poteto-mode/references/pi-tools.md",
-    "text": "| `opus` | `anthropic/claude-opus-5-5` | `openai/gpt-6.1-sol` | `openai-codex/gpt-6.1-sol` |"
+    "text": "| `opus` | `anthropic/claude-opus-5-6` | `openai/gpt-6.1-sol` | `openai-codex/gpt-6.1-sol` |"
    },
    {
     "path": "collections/pstack/skills/poteto-mode/references/pi-tools.md",
@@ -917,7 +926,7 @@
    },
    {
     "path": "collections/pstack/skills/poteto-mode/references/pi-tools.md",
-    "text": "| `opus` | `anthropic/claude-opus-5-5` | `openai/gpt-6.1-sol` | `openai-codex/gpt-6.1-sol` |"
+    "text": "| `opus` | `anthropic/claude-opus-5-6` | `openai/gpt-6.1-sol` | `openai-codex/gpt-6.1-sol` |"
    },
    {
     "path": "collections/pstack/skills/poteto-mode/references/pi-tools.md",

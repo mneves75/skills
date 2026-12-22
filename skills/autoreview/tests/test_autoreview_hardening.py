@@ -103,8 +103,8 @@ import sys
 
 args = sys.argv[1:]
 if "--version" in args or "-v" in args:
-    # The default model's floor (Opus 5.5 needs Claude Code 2.1.280).
-    print(os.environ.get("AUTOREVIEW_FAKE_CLAUDE_VERSION", "2.1.280 (Claude Code)"))
+    # The default model's floor (Opus 5.6 needs Claude Code 2.1.354).
+    print(os.environ.get("AUTOREVIEW_FAKE_CLAUDE_VERSION", "2.1.354 (Claude Code)"))
     raise SystemExit(0)
 if "--help" in args or "-h" in args:
     print("--safe-mode\n--setting-sources\n--strict-mcp-config\n--disallowedTools\n--tools\n--print\n--json-schema")
@@ -5107,11 +5107,11 @@ with Path(__file__).with_name("scans.jsonl").open("a", encoding="utf-8") as reco
                 older_result,
                 r"2\.1\.257 for claude-fable-5-1 \(found 2\.1\.256\)",
             ),
-            # The default model: Opus 5.5 requires v2.1.280.
+            # The default model: Opus 5.6 requires v2.1.354 (Claude Code changelog).
             (
-                argparse.Namespace(claude_bin="claude", fallback_model=None, model="claude-opus-5-5"),
-                subprocess.CompletedProcess(["claude", "--version"], 0, "2.1.279 (Claude Code)", ""),
-                r"2\.1\.280 for claude-opus-5-5 \(found 2\.1\.279\)",
+                argparse.Namespace(claude_bin="claude", fallback_model=None, model="claude-opus-5-6"),
+                subprocess.CompletedProcess(["claude", "--version"], 0, "2.1.353 (Claude Code)", ""),
+                r"2\.1\.354 for claude-opus-5-6 \(found 2\.1\.353\)",
             ),
         )
         with tempfile.TemporaryDirectory() as tempdir:
@@ -5137,6 +5137,9 @@ with Path(__file__).with_name("scans.jsonl").open("a", encoding="utf-8") as reco
         # Claude Code's model configuration page: Opus 5.5 requires v2.1.280.
         self.assertEqual(floor("claude-opus-5-5"), (2, 1, 280))
         self.assertEqual(floor("claude-opus-5-5[1m]"), (2, 1, 280))
+        # Claude Code 2.1.354 is the first release that lists Opus 5.6.
+        self.assertEqual(floor("claude-opus-5-6"), (2, 1, 354))
+        self.assertEqual(floor("claude-opus-5-6[1m]"), (2, 1, 354))
         self.assertEqual(floor("claude-fable-5-2[1m]"), (2, 1, 321))
         self.assertIsNone(floor("opus"))
         self.assertIsNone(floor("claude-opus-5"))

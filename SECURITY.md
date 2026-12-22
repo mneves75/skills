@@ -8,7 +8,7 @@ Supported runtimes for the shipped executables:
 
 | Runtime | Supported | Used by |
 |---|---|---|
-| Bun | 1.4.4 or later (CI pins 1.4.4) | the readiness tool in `tools/` |
+| Bun | 1.5.0 or later (CI pins 1.5.0) | the readiness tool in `tools/` |
 | Python | 3.11 or later | autoreview, `codex-lane`, `pr-wait`, `agy_member.py`, the ship-deploy contract check, the SRS helper, render starters, the motion-film scripts, site build and release helpers |
 | Node.js | a release line upstream still maintains | security-audit validators, site build |
 

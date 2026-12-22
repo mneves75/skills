@@ -1,6 +1,6 @@
 # Skills
 
-![Version](https://img.shields.io/badge/version-2.8.0-blue)
+![Version](https://img.shields.io/badge/version-2.9.0-blue)
 ![License](https://img.shields.io/badge/license-Apache--2.0%20%2B%20MIT-green)
 ![CI](https://github.com/mneves75/skills/actions/workflows/ci.yml/badge.svg)
 ![Claude Code](https://img.shields.io/badge/Claude%20Code-compatible-purple)
@@ -149,7 +149,7 @@ It assesses the current directory:
 git clone https://github.com/mneves75/skills.git
 cd skills/tools && bun install
 cd /path/to/your-project
-bun --bun /path/to/skills/tools/readiness-check.ts --format=html --output=report.html
+/path/to/skills/tools/readiness-check.sh --format=html --output=report.html
 ```
 
 `--help` lists every option (`--min-level` for CI gates, `--app` for monorepos, `--skip-tests`).
