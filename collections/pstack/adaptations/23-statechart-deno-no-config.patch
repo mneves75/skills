@@ -1,0 +1,38 @@
+Adaptation 23-statechart-deno-no-config
+
+`statechart` on Deno, its third choice of runtime, read the `deno.json` of the folders above the script. A
+checkout that holds the installed skill could name it as a workspace member there and swap the script's own
+modules for others (found by the 2.8.0 release audit, 2026-12-22; the port is unchanged). `--no-config` stops
+it in the runner and in the worker and janitor it starts. `tools/scripts/statechart-runner.test` covers the
+runner and the worker where Deno is installed.
+
+A `--view` module that needs the import map of its own `deno.json` no longer gets it on Deno.
+
+Applies to the port's plugins/pstack/skills tree after the patches numbered before it.
+
+diff --git a/statechart/scripts/statechart b/statechart/scripts/statechart
+index c2e7221..53cc05f 100755
+--- a/statechart/scripts/statechart
++++ b/statechart/scripts/statechart
+@@ -28,7 +28,8 @@ if [ "$(version bun)" -ge 1001005 ]; then
+   exec bun "$(pwd -P)/statechart.ts" "$@"
+ fi
+ if [ "$(version deno)" -ge 2000000 ]; then
+-  exec deno run --quiet --no-prompt --allow-read --allow-write --allow-run --allow-env "$entry" "$@"
++  # Deno reads the deno.json of the folders above the script, which can swap the script's own modules.
++  exec deno run --quiet --no-prompt --no-config --allow-read --allow-write --allow-run --allow-env "$entry" "$@"
+ fi
+ echo "statechart needs Node 22.18 to 22.x, Node 23.6 or later, Bun 1.1.5 or later, or Deno 2.0 or later." >&2
+ exit 127
+diff --git a/statechart/scripts/statechart.ts b/statechart/scripts/statechart.ts
+index 448a6db..61e7c88 100644
+--- a/statechart/scripts/statechart.ts
++++ b/statechart/scripts/statechart.ts
+@@ -98,6 +98,7 @@ try {
+           "run",
+           "--quiet",
+           "--no-prompt",
++          "--no-config",
+           "--allow-read",
+           "--allow-write",
+           "--allow-run",

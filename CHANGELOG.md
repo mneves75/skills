@@ -45,6 +45,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **pstack adaptation `22`: `watch-pr`, `ship-pr` and `statechart`'s Bun fallback start Bun in their own
   folder.** They had the same flaw: reading a pull request's status from a contributor's checkout could
   run code from it. The commands and their options are unchanged.
+- **pstack adaptation `23`: `statechart` on Deno ignores `deno.json`.** A checkout that holds the installed
+  skill could use that file to swap the script's modules. A `--view` module no longer gets an import map
+  from its own `deno.json`.
+- **pstack adaptation `24`: `watch-pr` and `ship-pr` verify the package they install.** The first run could
+  use the workspace of a checkout around the skill, with its install scripts and package overrides. It now
+  runs no install scripts and refuses a `commander` that does not match a pinned SHA-256.
 - **CI's shell syntax step checks every listed file.** `bash -n a b` reads only the first one.
 - **Bun 1.5.0** is the version CI runs and the minimum for `tools/` (was 1.4.4). `bun run compile` in
   `tools/` builds an optional standalone checker with Bun's experimental ahead-of-time compiler.
