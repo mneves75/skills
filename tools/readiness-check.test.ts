@@ -240,3 +240,46 @@ for (const [config, linter] of [["biome.json", "biome"], ["eslint.config.js", "e
 		}
 	});
 }
+
+test("names from the assessed folder cannot add lines, Markdown or terminal codes to the output", async () => {
+	const parent = await mkdtemp(join(tmpdir(), "readiness-names-"));
+	const directory = join(parent, "repo\n## Forged repo\u001b[2K");
+	const name = "web\n## Forged app\u001b[2K\u009b2K\u202e [x](https://example.com) <b>";
+	const run = async (...extra: string[]) => {
+		const checker = Bun.spawn([LAUNCHER, "--skip-tests", "--skip-build", ...extra], {
+			cwd: directory, env: { ...process.env, PATH }, stdout: "pipe", stderr: "pipe",
+		});
+		const [stdout, stderr] = await Promise.all([new Response(checker.stdout).text(), new Response(checker.stderr).text()]);
+		return { code: await checker.exited, stdout, stderr };
+	};
+	try {
+		await mkdir(join(directory, "apps", "web"), { recursive: true });
+		await mkdir(join(directory, "apps", "api"), { recursive: true });
+		await Bun.write(join(directory, "package.json"), '{"name":"root","workspaces":["apps/*"]}');
+		await Bun.write(join(directory, "apps", "web", "package.json"), JSON.stringify({ name }));
+		// A name that is not text falls back to the folder name.
+		await Bun.write(join(directory, "apps", "api", "package.json"), '{"name":{"toString":1}}');
+
+		const markdown = await run("--notes");
+		expect({ code: markdown.code, stderr: markdown.stderr }).toEqual({ code: 0, stderr: "" });
+		expect(markdown.stdout).toContain("Forged app");
+		expect(markdown.stdout).toContain("Forged repo");
+		expect(markdown.stdout).toContain("- **api**");
+		expect(markdown.stdout).not.toMatch(/^## Forged/m);
+		const row = markdown.stdout.split("\n").find((line) => line.startsWith("- **web")) ?? "";
+		expect(row).toContain("\\[x\\](https://example.com) \\<b\\>");
+
+		const json = await run("--format=json");
+		expect(json.code).toBe(0);
+		const names = JSON.parse(json.stdout).apps.map((entry: { app: { name: string } }) => entry.app.name);
+		expect(names).toContain(name);
+		expect(json.stderr).not.toMatch(/^## Forged/m);
+		expect((await run("--format=html")).code).toBe(0);
+
+		for (const text of [markdown.stdout, json.stdout, json.stderr]) {
+			expect(text.replaceAll("\n", "")).not.toMatch(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u);
+		}
+	} finally {
+		await rm(parent, { recursive: true, force: true });
+	}
+}, 60000);
