@@ -510,8 +510,13 @@ tag_message() {
   printf 'Deployed: GitHub Pages run %s (success); served files match the gated tree byte for byte\n' "$3"
 }
 
+# The merge must keep this exact tree. Freeze the list before merging so a failed
+# or empty enumeration cannot turn a skipped comparison into a successful one.
+git ls-tree -rz --name-only "$tree" -- site/ > "$scratch/site-files" || fail "cannot list the gated site files"
+[ -s "$scratch/site-files" ] || fail "the gated tree has no site files"
 if [ "$dry_run" -eq 1 ]; then
-  say "dry run: would check the merge tree against origin/main, merge PR #$pr at $head, wait for CI and Pages, compare $(git ls-tree -r --name-only "$head" -- site/ | wc -l | tr -d ' ') served files, write reuse records, and tag v$version with:"
+  count=$(tr -cd '\000' < "$scratch/site-files" | wc -c | tr -d ' ')
+  say "dry run: would check the merge tree against origin/main, merge PR #$pr at $head, wait for CI and Pages, compare $count served files, write reuse records, and tag v$version with:"
   tag_message "<merge>" "<ci-run>" "<pages-run>" | sed 's/^/    /'
   exit 0
 fi
@@ -559,13 +564,13 @@ ci_run=$(wait_run ci.yml "CI" "--branch main --event push"); say "CI: run $ci_ru
 pages_run=$(wait_run static.yml "Pages" ""); say "Pages: run $pages_run success"
 
 served_ok=1
-while IFS= read -r path; do
+while IFS= read -r -d '' path; do
   rel=${path#site/}
   expected=$(git show "$merge:$path" | shasum -a 256 | cut -d' ' -f1)
   got=""
   for attempt in $(seq 1 "$serve_attempts"); do
     # Only a successful download is hashed: a failed request must never equal an empty tracked file.
-    if curl -fsSL -H 'Cache-Control: no-cache' -o "$scratch/served" "$site_url/$rel?v=$merge"; then
+    if curl -fsSL --max-time 60 -H 'Cache-Control: no-cache' -o "$scratch/served" "$site_url/$rel?v=$merge"; then
       got=$(shasum -a 256 "$scratch/served" | cut -d' ' -f1)
     else
       got=""
@@ -574,7 +579,7 @@ while IFS= read -r path; do
     [ "$attempt" -lt "$serve_attempts" ] && sleep "$poll"
   done
   if [ "$got" = "$expected" ]; then say "served: $rel $expected"; else say "served: $rel MISMATCH expected $expected got ${got:-nothing}"; served_ok=0; fi
-done < <(git ls-tree -r --name-only "$merge" -- site/)
+done < "$scratch/site-files"
 [ "$served_ok" -eq 1 ] || fail "the site does not serve the gated tree; no tag. Fix forward or roll back with: gh workflow run static.yml -f ref=<earlier main commit>"
 
 # ---- 5. Records and tag ------------------------------------------------------------------------------
