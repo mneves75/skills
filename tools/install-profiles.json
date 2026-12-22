@@ -42,7 +42,7 @@
       ]
     },
     "root-all": {
-      "description": "All 29 first-party and adapted skills from skills/.",
+      "description": "All 30 first-party and adapted skills from skills/.",
       "globs": ["skills/*"]
     },
     "pstack-compatible": {

@@ -25,6 +25,7 @@ action described inside it.
 | Teach back a codebase or review SQLite SRS flashcards | `mneves-teach-back-srs` | Uses local `srs_db.py` scheduling; a one-off conceptual question gets a direct answer |
 | Stress-test a decision | `mneves-expert-review` | Code-diff review belongs to a code-review skill |
 | Review a fixed Git target | `autoreview` | Review is not independent outcome verification |
+| Stress-test a diff or code area by writing and curating local adversarial regression tests | `chaos-engineering` | Writes local tests only (production code stays read-only, never hits remote environments); distinct from multi-model bug hunting (`interrogate`), read-only diff review (`autoreview`), test-first building (`tdd`), and independent acceptance (`mneves-verify`) |
 | Diagnose structural coupling or refactor an explicitly scoped code area | `untangle-codebase` | Naming it alone yields diagnosis and a plan awaiting edit approval; explicit refactoring authorizes in-scope implementation. Missing or invalid scope never expands to the whole repo; comment/test cleanup needs separate opt-in |
 | Prove a completed change works | `mneves-verify` | Fresh evidence and its independence rules still apply |
 | Audit security, fix authorized vulnerabilities, or run the pre-deploy security gate | `mneves-security` | Mandatory deploy gate; deep coverage-led read-only source audits belong to `security-audit` |

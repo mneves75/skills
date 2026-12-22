@@ -20,6 +20,10 @@ Open when the assessment finds the context-file pillar weak. Works as `CLAUDE.md
 ## Key Decisions
 - [Decision]: [Why]
 
+## Domain criticality
+[What must never break here (e.g., billing/money, tenant isolation, customer PII, audit trail)
+and what counts as critical severity so reviews and adversarial tests do not guess.]
+
 ## Working on this project
 [Name the caller or public behavior a change must preserve, how to exercise it, and
 which actions require an owner's decision. Use the project's actual commands above.]
