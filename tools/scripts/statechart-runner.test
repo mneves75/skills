@@ -161,4 +161,17 @@ else
   echo "SKIP: Deno is not installed, so its branch was not checked"
 fi
 
+# Text from the inspected spec must not drive the terminal: the report is printed, and so are errors.
+scripts="$here/../../collections/pstack/skills/statechart/scripts"
+bun -e '
+  const { report } = await import(process.argv[1] + "/backends/report.ts");
+  const text = report(
+    { spec: { module: "Spec\u001b[2K\u009b2K\u202e", written: [] }, graph: { states: new Map(), steps: [] }, paths: [], rules: [],
+      properties: [], stop: { status: 1, message: "first\n\tsecond" }, drawing: { status: 1 }, states: { distinct: 1, initial: 1, complete: true, cut: false } },
+    [], undefined, new Map());
+  process.stdout.write(text);
+' "$scripts" > "$work/report.md"
+check "report: control characters from the spec are shown as text" 'grep -qF "# Spec\\u001b[2K\\u009b2K\\u202e" "$work/report.md"'
+check "report: line breaks and tabs stay" 'grep -q "^first$" "$work/report.md" && grep -q "^	second$" "$work/report.md"'
+
 [ "$fails" -eq 0 ] && echo "PASS: statechart runner ($checks checks)" || { echo "FAIL: $fails check(s)"; exit 1; }

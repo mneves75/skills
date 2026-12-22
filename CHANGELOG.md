@@ -51,10 +51,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **pstack adaptation `24`: `watch-pr` and `ship-pr` verify the package they install.** The first run could
   use the workspace of a checkout around the skill, with its install scripts, scanner and package
   overrides. It now downloads the pinned `commander` release, checks it, and runs no package manager.
-- **The readiness checker and `release-contract-check.py` print names from the inspected repository as plain
-  text.** An app, environment or folder name could add lines, such as a forged `PASS`, or send control codes to
-  the terminal. Those characters now appear as `\uXXXX`, and the Markdown report escapes markup. JSON values
-  are the same. A `package.json` whose `name` is not text no longer stops the readiness checker.
+- **Five programs print text from the project they inspect as plain text:** the readiness checker,
+  `release-contract-check.py`, `check-pr-evidence.py` and, through pstack adaptation `25`, `watch-pr` and
+  `statechart`. An app or file name, a GitHub comment or a spec's string could add lines, such as a forged
+  `PASS`, or send control codes to the terminal. Those characters now appear as `\uXXXX`, and the readiness
+  checker's Markdown report escapes markup. JSON values are the same. A `package.json` whose `name` is not
+  text no longer stops the readiness checker.
 - **CI's shell syntax step checks every listed file.** `bash -n a b` reads only the first one.
 - **Bun 1.5.0** is the version CI runs and the minimum for `tools/` (was 1.4.4). `bun run compile` in
   `tools/` builds an optional standalone checker with Bun's experimental ahead-of-time compiler.

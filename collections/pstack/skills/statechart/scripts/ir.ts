@@ -545,3 +545,14 @@ export const stateRules = (spec: Spec) => {
   if (spec.deadlock) rules.push(deadlockRule(spec));
   return rules;
 };
+
+/** Show control, format and line-separator characters, except line breaks and tabs, as \uXXXX: the text comes from the spec, and must not drive a terminal. */
+export const printable = (text: string) =>
+  text.replace(/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/gu, (char) =>
+    char === "\n" || char === "\t"
+      ? char
+      : char
+          .split("")
+          .map((unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, "0")}`)
+          .join(""),
+  );

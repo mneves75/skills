@@ -7,6 +7,7 @@ import {
   list,
   must,
   type Property,
+  printable,
   RERUN_STATES,
   ruleKey,
   type Spec,
@@ -173,5 +174,5 @@ export function report(
       out.push(
         `TLC checked ${p.rule.name} only in the initial states, because it has no [], <>, or ~>. List it as an INVARIANT to check every state.`,
       );
-  return out.join("\n");
+  return printable(out.join("\n"));
 }

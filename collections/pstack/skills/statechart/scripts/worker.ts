@@ -4,6 +4,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { inspect } from "node:util";
 import { checkView } from "./frontends/view.ts";
+import { printable } from "./ir.ts";
 import { compile } from "./pipeline.ts";
 import { check, messageOf } from "./run.ts";
 
@@ -32,6 +33,6 @@ try {
   fs.renameSync(draft, path.join(stage, "done"));
   process.exit(exit);
 } catch (error) {
-  console.error(messageOf(error));
+  console.error(printable(messageOf(error)));
   process.exit(2);
 }

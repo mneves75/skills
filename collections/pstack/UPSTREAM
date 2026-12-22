@@ -31,6 +31,7 @@ adaptation: 21-technical-writing-plain-sentences.patch sha256:b98332d53b4b8af69e
 adaptation: 22-start-bun-outside-caller-folder.patch sha256:f0727c0bf006649a06ab1d502f55cb58f06b86af1d3affd0b0f514feec0d1ec1
 adaptation: 23-statechart-deno-no-config.patch sha256:8b83b5c15619da78f318759f0cb13c03fef112fec2a462a68eb52af0c2128c14
 adaptation: 24-watch-pr-verified-install.patch sha256:7eb62e09ddced09597b9fc13185841d6ccfb5e1cc8acae888350ca61296965f0
+adaptation: 25-plain-text-output.patch sha256:e51dadb55f6e690e2959d4abd703315c8147e1dbbaf9295e4633abc68eafff7f
 excluded: poteto-mode/references/dsh-tools.md
 excluded: principle-attack-the-premise
 excluded: principle-boundary-discipline

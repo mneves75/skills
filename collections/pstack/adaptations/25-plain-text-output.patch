@@ -1,0 +1,203 @@
+Adaptation 25-plain-text-output
+
+`watch-pr --pretty` printed check names, comment text and file names from GitHub as they came, and `statechart`
+printed string values from the spec it checks. Such text could add lines, such as a forged `READY`, or send control
+codes to the terminal (found by the 2.8.0 release audit, 2026-12-22; the port is unchanged). Control, format and
+line-separator characters now appear as `\uXXXX`. The JSON output of `watch-pr` and `ship-pr` parses to the same
+values. `statechart` also cleans `report.md`; the `tlc-*.out` files keep TLC's own bytes.
+
+`cli.test.ts` covers the watcher and `tools/scripts/statechart-runner.test` covers the report.
+
+Applies to the port's plugins/pstack/skills tree after the patches numbered before it.
+
+diff --git a/poteto-mode/scripts/watch-pr/cli.test.ts b/poteto-mode/scripts/watch-pr/cli.test.ts
+index e7654c6..3c7d343 100644
+--- a/poteto-mode/scripts/watch-pr/cli.test.ts
++++ b/poteto-mode/scripts/watch-pr/cli.test.ts
+@@ -162,6 +162,30 @@ describe("rendering", () => {
+     mode: "single",
+   } as const;
+ 
++  it("keeps GitHub text on its line and free of terminal control characters", () => {
++    const evil = "x\u001b[2K\u009b2K\u202e\u2028\rPASS\nREADY: forged";
++    const blocker = (value: Extract<WatcherVerdict, { kind: "BLOCKER" }>["blocker"]) =>
++      ({ ...envelope, kind: "BLOCKER", terminal: true, exitCode: 4, blocker: value }) as WatcherVerdict;
++    const failed = {
++      kind: "failed", name: evil, reportedState: "FAILURE", description: evil, link: evil, workflow: evil,
++    } as const;
++    const comment = { authorLogin: "someone", body: evil, path: evil, line: 1, createdAt: "now" };
++    const cases = [
++      { verdict: blocker({ kind: "failing-checks", pr: context, ci: { kind: "ci-failing", failed: [failed], pending: [], hadPreviousPassingCi: false } } as never), lines: 4 },
++      { verdict: blocker({ kind: "review-threads", pr: context, threads: [{ id: "t", firstComment: comment, isBugbot: false, bugbotReviewPasses: 0 }] } as never), lines: 4 },
++      { verdict: blocker({ kind: "status-query", failures: 1, failure: { kind: "command-exit", detail: evil } } as never), lines: 4 },
++    ];
++    for (const { verdict, lines } of cases) {
++      const pretty = renderPretty(verdict);
++      expect(pretty).toContain("\\u001b[2K");
++      expect(pretty.trimEnd().split("\n")).toHaveLength(lines);
++      const json = renderJson(verdict);
++      expect(JSON.parse(json)).toEqual(verdict);
++      for (const text of [pretty, json])
++        expect(text.replaceAll("\n", "")).not.toMatch(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u);
++    }
++  });
++
+   it("does not call a PR that changed mid-read a failed query", () => {
+     const retry = (failure: QueryFailure) =>
+       renderPretty({
+diff --git a/poteto-mode/scripts/watch-pr/render.ts b/poteto-mode/scripts/watch-pr/render.ts
+index dbc4d82..7cf8c3d 100644
+--- a/poteto-mode/scripts/watch-pr/render.ts
++++ b/poteto-mode/scripts/watch-pr/render.ts
+@@ -1,6 +1,14 @@
+ import type * as T from "./types.ts";
++/** Show control, format and line-separator characters as \uXXXX: the text is GitHub's, and must not add lines or drive a terminal. */
++export const plain = (text: string): string =>
++  text.replace(/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/gu, (char) =>
++    char
++      .split("")
++      .map((unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, "0")}`)
++      .join("")
++  );
+ export const renderJson = (verdict: T.WatcherVerdict): string =>
+-  `${JSON.stringify(verdict)}\n`;
++  `${plain(JSON.stringify(verdict))}\n`;
+ function ciCell(row: T.PrSnapshot): string {
+   if (row.kind !== "open") return "\u2014";
+   const was = row.ci.hadPreviousPassingCi ? ", was ✅" : "";
+@@ -67,7 +75,7 @@ export function renderStatusTable(rows: T.NonEmpty<T.PrSnapshot>): string {
+ }
+ function threadLine(thread: T.ReviewThread): string {
+   const comment = thread.firstComment;
+-  return [
++  return plain([
+     thread.id,
+     comment?.path ?? "None",
+     comment?.line ?? "None",
+@@ -75,7 +83,7 @@ function threadLine(thread: T.ReviewThread): string {
+     `isBugBot=${thread.isBugbot}`,
+     `bugbotReviewPasses=${thread.bugbotReviewPasses}`,
+     (comment?.body ?? "").split(/\r?\n/, 1)[0]?.slice(0, 180) ?? "",
+-  ].join(" ");
++  ].join(" "));
+ }
+ type StatusQueryBlocker = {
+   readonly kind: "status-query";
+@@ -103,7 +111,9 @@ function renderBlocker(blocker: T.MergeBlocker | StatusQueryBlocker): string {
+       const failed = blocker.ci.kind === "ci-failing" ? blocker.ci.failed : [];
+       const details = failed.map(
+         (check) =>
+-          `${check.name} ${check.reportedState} ${check.description} ${check.link}`
++          plain(
++            `${check.name} ${check.reportedState} ${check.description} ${check.link}`
++          )
+       );
+       if (blocker.ci.kind === "ci-github-rejected")
+         details.push(
+@@ -142,7 +152,7 @@ function renderBlocker(blocker: T.MergeBlocker | StatusQueryBlocker): string {
+       return [
+         "BLOCKER: status-query",
+         `failures=${blocker.failures}`,
+-        `detail=${blocker.failure.detail}`,
++        `detail=${plain(blocker.failure.detail)}`,
+         blocker.failure.kind === "spawn-failed"
+           ? "action=install the command that could not run, or put it on PATH, then rearm"
+           : blocker.failure.kind === "unsupported-gh"
+@@ -160,7 +170,9 @@ function renderBlocker(blocker: T.MergeBlocker | StatusQueryBlocker): string {
+ function queuedWithoutRunsLines(ci: T.CiClean | T.CiNone): string {
+   if (ci.queuedWithoutRuns.length === 0) return "";
+   const apps = ci.queuedWithoutRuns
+-    .map((app) => (app.slug === null ? app.name : `${app.name} (${app.slug})`))
++    .map((app) =>
++      plain(app.slug === null ? app.name : `${app.name} (${app.slug})`)
++    )
+     .join(", ");
+   return `\nqueuedWithoutRuns=${apps}\nnote=these apps queued a check suite and started no runs, so they were not counted; if one runs CI for this repository, rerun with --expect-app <slug>`;
+ }
+@@ -181,7 +193,7 @@ export function renderPretty(verdict: T.WatcherVerdict): string {
+     case "ADVANCE":
+       return `ADVANCE: merged #${verdict.merged.number}; next=#${verdict.frontier.number}; remaining=${verdict.remaining}\n`;
+     case "RETRY":
+-      return `RETRY: ${verdict.failure.kind === "snapshot-changed" ? "the PR changed while its status was being read" : "GitHub status query failed"}; retrying in ${verdict.retryInSeconds}s\ndetail=${verdict.failure.detail}\n`;
++      return `RETRY: ${verdict.failure.kind === "snapshot-changed" ? "the PR changed while its status was being read" : "GitHub status query failed"}; retrying in ${verdict.retryInSeconds}s\ndetail=${plain(verdict.failure.detail)}\n`;
+     case "BLOCKER":
+       return `${renderBlocker(verdict.blocker)}\n`;
+     case "READY": {
+diff --git a/poteto-mode/scripts/watch-pr/shipping-cli.ts b/poteto-mode/scripts/watch-pr/shipping-cli.ts
+index 34817a5..7312bda 100644
+--- a/poteto-mode/scripts/watch-pr/shipping-cli.ts
++++ b/poteto-mode/scripts/watch-pr/shipping-cli.ts
+@@ -3,6 +3,7 @@ import { Command, CommanderError } from "commander";
+ import { WatchDeadline } from "./deadline.ts";
+ import { runJson } from "./github.ts";
+ import { object, parseContext } from "./landing.ts";
++import { plain } from "./render.ts";
+ import {
+   GhShippingService,
+   cancelPending,
+@@ -60,6 +61,6 @@ export async function main(argv: readonly string[]): Promise<number> {
+       detail: error instanceof Error ? error.message : String(error),
+     };
+   }
+-  process.stdout.write(`${JSON.stringify(result)}\n`);
++  process.stdout.write(`${plain(JSON.stringify(result))}\n`);
+   return result.kind === "inspected" || result.kind === "cancelled" ? 0 : 1;
+ }
+diff --git a/statechart/scripts/backends/report.ts b/statechart/scripts/backends/report.ts
+index 62e2a85..ea0821f 100644
+--- a/statechart/scripts/backends/report.ts
++++ b/statechart/scripts/backends/report.ts
+@@ -7,6 +7,7 @@ import {
+   list,
+   must,
+   type Property,
++  printable,
+   RERUN_STATES,
+   ruleKey,
+   type Spec,
+@@ -173,5 +174,5 @@ export function report(
+       out.push(
+         `TLC checked ${p.rule.name} only in the initial states, because it has no [], <>, or ~>. List it as an INVARIANT to check every state.`,
+       );
+-  return out.join("\n");
++  return printable(out.join("\n"));
+ }
+diff --git a/statechart/scripts/ir.ts b/statechart/scripts/ir.ts
+index 734d47d..59c005f 100644
+--- a/statechart/scripts/ir.ts
++++ b/statechart/scripts/ir.ts
+@@ -545,3 +545,14 @@ export const stateRules = (spec: Spec) => {
+   if (spec.deadlock) rules.push(deadlockRule(spec));
+   return rules;
+ };
++
++/** Show control, format and line-separator characters, except line breaks and tabs, as \uXXXX: the text comes from the spec, and must not drive a terminal. */
++export const printable = (text: string) =>
++  text.replace(/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/gu, (char) =>
++    char === "\n" || char === "\t"
++      ? char
++      : char
++          .split("")
++          .map((unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, "0")}`)
++          .join(""),
++  );
+diff --git a/statechart/scripts/worker.ts b/statechart/scripts/worker.ts
+index 9eee728..2290b1d 100644
+--- a/statechart/scripts/worker.ts
++++ b/statechart/scripts/worker.ts
+@@ -4,6 +4,7 @@ import path from "node:path";
+ import { pathToFileURL } from "node:url";
+ import { inspect } from "node:util";
+ import { checkView } from "./frontends/view.ts";
++import { printable } from "./ir.ts";
+ import { compile } from "./pipeline.ts";
+ import { check, messageOf } from "./run.ts";
+ 
+@@ -32,6 +33,6 @@ try {
+   fs.renameSync(draft, path.join(stage, "done"));
+   process.exit(exit);
+ } catch (error) {
+-  console.error(messageOf(error));
++  console.error(printable(messageOf(error)));
+   process.exit(2);
+ }
