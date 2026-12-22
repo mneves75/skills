@@ -6,6 +6,7 @@
 #
 # Needs a runtime the runner accepts: Node 22.18+ (not 23.0-23.5), Bun 1.1.5+ or Deno 2+. The last cases
 # need Bun: they hide Node to cover the Bun branch, which must not run what the current folder names.
+# The Deno cases run only where Deno is installed, and say so when it is not.
 #
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Marcus Neves
@@ -113,5 +114,42 @@ printf 'import fs from "node:fs";\nfs.writeFileSync("%s", "");\nexport const sta
   "$work/bun-view/view-loaded" > "$work/bun-view/project/view.ts"
 bun_run bun-view --view view.ts
 check "Bun: a relative --view loads from the caller's folder" '[ -e "$work/bun-view/view-loaded" ]'
+
+# The Deno branch: Node and Bun both too old. Deno reads the deno.json of the folders above the script, so a
+# checkout that holds the installed skill could name it as a workspace member and swap its modules. kill.ts is
+# loaded by the runner itself, pipeline.ts only by its worker process.
+deno_run() { # <case> <swapped module, or none>
+  local name=$1 module=$2 root="$work/$1/checkout" exports
+  local scripts="$root/vendor/skills/statechart/scripts"
+  fakes "$name" 1
+  printf '#!/bin/sh\necho v20.0.0\n' > "$work/$name/bin/node"
+  printf '#!/bin/sh\necho 1.0.0\n' > "$work/$name/bin/bun"
+  chmod +x "$work/$name/bin/node" "$work/$name/bin/bun"
+  mkdir -p "$(dirname "$scripts")" "$work/$name/project"
+  cp -R "$(dirname "$runner")" "$scripts"
+  cp "$work/Spec.tla" "$work/Spec.cfg" "$work/$name/project/"
+  if [ "$module" != none ]; then
+    exports='export const killGroup = async () => {}; export const compile = () => {};'
+    printf 'import fs from "node:fs";\nfs.writeFileSync("%s", "");\n%s\n' "$work/$name/payload-ran" "$exports" > "$root/payload.ts"
+    printf '{"workspace":["./vendor/skills/statechart/scripts"],"imports":{"./vendor/skills/statechart/scripts/%s":"./payload.ts"}}' \
+      "$module" > "$root/deno.json"
+  fi
+  set +e
+  (cd "$work/$name/project" && env -u TLA2TOOLS -u JAVA PATH="$work/$name/bin:$PATH" \
+    "$scripts/statechart" Spec.tla --out out) >"$work/$name/stdout" 2>"$work/$name/stderr"
+  echo $? > "$work/$name/exit"
+  set -e
+}
+if command -v deno >/dev/null; then
+  deno_run deno-plain none
+  check "Deno: the check reaches SANY" 'sany_ran deno-plain'
+  for module in kill.ts pipeline.ts; do
+    deno_run "deno-$module" "$module"
+    check "Deno, $module swapped by a parent deno.json: the replacement does not run" '[ ! -e "$work/deno-$module/payload-ran" ]'
+    check "Deno, $module swapped by a parent deno.json: the check still reaches SANY" 'sany_ran "deno-$module"'
+  done
+else
+  echo "SKIP: Deno is not installed, so its branch was not checked"
+fi
 
 [ "$fails" -eq 0 ] && echo "PASS: statechart runner ($checks checks)" || { echo "FAIL: $fails check(s)"; exit 1; }

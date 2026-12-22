@@ -98,6 +98,7 @@ try {
           "run",
           "--quiet",
           "--no-prompt",
+          "--no-config",
           "--allow-read",
           "--allow-write",
           "--allow-run",
