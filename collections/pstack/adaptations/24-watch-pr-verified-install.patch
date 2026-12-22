@@ -1,28 +1,40 @@
 Adaptation 24-watch-pr-verified-install
 
-The first run of `watch-pr` or `ship-pr` installs `commander` with `bun install`. Bun uses the workspace around
-the folder when there is one, so a checkout that holds the installed skill could run its own lifecycle scripts
-or swap `commander` through `overrides` (found by the 2.8.0 release audit, 2026-12-22; the port is unchanged).
-The install now runs no scripts, and every start compares the installed files with a pinned SHA-256 before
-loading them. That check replaces the install key file. `fresh-install.test.ts` covers both routes.
+The first run of `watch-pr` or `ship-pr` installed `commander` with `bun install`. Bun obeys the workspace
+around the folder when there is one, so a checkout that holds the installed skill could run its own lifecycle
+scripts or security scanner, or swap `commander` through `overrides` (found by the 2.8.0 release audit,
+2026-12-22; the port is unchanged). The first run now downloads the one pinned release from the npm registry,
+checks its SHA-512 before unpacking it with `tar`, and runs no package manager. Every start compares the
+installed files with a pinned SHA-256 before loading them, which replaces the install key file.
+`fresh-install.test.ts` covers the three routes and a changed package, with a positive control.
 
-When a sync moves `commander`, update `COMMANDER_SHA256` in `bootstrap.ts` with `bun.lock`: the tests fail until
-both agree.
+A registry mirror set in `.npmrc` or `bunfig.toml` is not used for this download.
+
+When a sync moves `commander`, update the three constants in `bootstrap.ts` with `bun.lock`.
 
 Applies to the port's plugins/pstack/skills tree after the patches numbered before it.
 
 diff --git a/poteto-mode/scripts/bootstrap.ts b/poteto-mode/scripts/bootstrap.ts
-index 491db3d..a66cf84 100644
+index 491db3d..eebb668 100644
 --- a/poteto-mode/scripts/bootstrap.ts
 +++ b/poteto-mode/scripts/bootstrap.ts
-@@ -1,5 +1,5 @@
+@@ -1,5 +1,14 @@
  import { createHash } from "node:crypto";
 -import { existsSync, readFileSync, writeFileSync } from "node:fs";
-+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
++import {
++  existsSync,
++  mkdirSync,
++  mkdtempSync,
++  readdirSync,
++  readFileSync,
++  renameSync,
++  rmSync,
++  statSync,
++} from "node:fs";
  import { join } from "node:path";
  
  // This tooling is bun-only (import.meta.dir, Bun.spawnSync, bun.lock). Fail with a
-@@ -13,22 +13,24 @@ if (typeof Bun === "undefined") {
+@@ -13,22 +22,28 @@ if (typeof Bun === "undefined") {
  
  const scriptsDirectory = import.meta.dir;
  const nodeModulesDirectory = join(scriptsDirectory, "node_modules");
@@ -36,8 +48,12 @@ index 491db3d..a66cf84 100644
 -  ".poteto-mode-tools-install-key"
 -);
 +const commanderDirectory = join(nodeModulesDirectory, "commander");
-+// SHA-256 of every file in commander 14.0.0, the version bun.lock pins, as
-+// commanderDigest() computes it. Update it together with bun.lock.
++// The release and checksum that bun.lock pins, and the SHA-256 of its files as
++// commanderDigest() computes it. Update all three together with bun.lock.
++const COMMANDER_URL =
++  "https://registry.npmjs.org/commander/-/commander-14.0.0.tgz";
++const COMMANDER_SHA512 =
++  "2uM9rYjPvyq39NwLRqaiLtWHyDC1FvryJDa2ATTVims5YAS4PupsEQsDvP14FqhFr0P49CYDugi59xaxJlTXRA==";
 +const COMMANDER_SHA256 =
 +  "0ae8456cbd8a4ef2dc45b83fb273a03614936f1ec37d3e13183ba9d4f78aaca3";
  
@@ -62,10 +78,11 @@ index 491db3d..a66cf84 100644
  }
  
  // The launchers start Bun in their own folder, because Bun runs code named by
-@@ -47,17 +49,18 @@ export function enterCallerDirectory(): void {
+@@ -46,34 +61,39 @@ export function enterCallerDirectory(): void {
+   process.env.PWD = process.cwd();
  }
  
- export function ensureDependenciesInstalled(): void {
+-export function ensureDependenciesInstalled(): void {
 -  const installKey = currentInstallKey();
 -  if (
 -    existsSync(commanderPackagePath) &&
@@ -74,41 +91,60 @@ index 491db3d..a66cf84 100644
 -  ) {
 -    return;
 -  }
++// `bun install` obeys the package.json and bunfig.toml of a workspace around this
++// folder: lifecycle scripts, overrides, a security scanner. Any of them can run
++// code, so fetch the one pinned release directly and check it before unpacking.
++export async function ensureDependenciesInstalled(): Promise<void> {
 +  if (commanderDigest() === COMMANDER_SHA256) return;
  
-+  // Bun may install from a workspace around this folder, with that workspace's
-+  // scripts and overrides. So run no scripts, and check what was installed.
-   const result = Bun.spawnSync(
+-  const result = Bun.spawnSync(
 -    [process.execPath, "install", "--frozen-lockfile", "--production"],
-+    [
-+      process.execPath,
-+      "install",
-+      "--frozen-lockfile",
-+      "--production",
-+      "--ignore-scripts",
-+    ],
-     { cwd: scriptsDirectory }
-   );
-   if (result.exitCode !== 0) {
-@@ -67,14 +70,12 @@ export function ensureDependenciesInstalled(): void {
-       `bun install --frozen-lockfile exited with status ${result.exitCode}`
-     );
+-    { cwd: scriptsDirectory }
+-  );
+-  if (result.exitCode !== 0) {
+-    process.stdout.write(result.stdout);
+-    process.stderr.write(result.stderr);
+-    throw new Error(
+-      `bun install --frozen-lockfile exited with status ${result.exitCode}`
+-    );
++  const response = await fetch(COMMANDER_URL);
++  if (!response.ok) {
++    throw new Error(`${COMMANDER_URL} answered ${response.status}`);
    }
 -  if (!existsSync(commanderPackagePath)) {
-+  if (commanderDigest() !== COMMANDER_SHA256) {
-     throw new Error(
+-    throw new Error(
 -      "bun install --frozen-lockfile completed without installing commander"
-+      `${commanderDirectory} is not the pinned commander release, so it was not loaded. A package.json above this folder may replace it. Install the skill outside that project, or remove the folder and run again.`
-     );
+-    );
++  const archive = Buffer.from(await response.arrayBuffer());
++  const checksum = createHash("sha512").update(archive).digest("base64");
++  if (checksum !== COMMANDER_SHA512) {
++    throw new Error(`${COMMANDER_URL} does not match its pinned checksum`);
++  }
++  mkdirSync(nodeModulesDirectory, { recursive: true });
++  const staging = mkdtempSync(join(nodeModulesDirectory, ".commander-"));
++  try {
++    const unpacked = Bun.spawnSync(["tar", "-xzf", "-"], {
++      cwd: staging,
++      stdin: archive,
++    });
++    if (unpacked.exitCode !== 0) {
++      throw new Error(`tar could not unpack commander: ${unpacked.stderr}`);
++    }
++    rmSync(commanderDirectory, { recursive: true, force: true });
++    renameSync(join(staging, "package"), commanderDirectory);
++  } finally {
++    rmSync(staging, { recursive: true, force: true });
++  }
++  if (commanderDigest() !== COMMANDER_SHA256) {
++    throw new Error(`${commanderDirectory} does not match its pinned files`);
    }
- 
--  writeFileSync(installKeyPath, `${installKey}\n`);
 -
+-  writeFileSync(installKeyPath, `${installKey}\n`);
+ 
    const restarted = Bun.spawnSync([process.execPath, ...process.argv.slice(1)], {
      cwd: process.cwd(),
-     env: process.env,
 diff --git a/poteto-mode/scripts/watch-pr/fresh-install.test.ts b/poteto-mode/scripts/watch-pr/fresh-install.test.ts
-index 7ee19a0..65a31e4 100644
+index 7ee19a0..6f13dd0 100644
 --- a/poteto-mode/scripts/watch-pr/fresh-install.test.ts
 +++ b/poteto-mode/scripts/watch-pr/fresh-install.test.ts
 @@ -1,6 +1,14 @@
@@ -132,71 +168,97 @@ index 7ee19a0..65a31e4 100644
    }, 90_000);
  }
 +
-+// Bun installs from the root of the workspace around it. When a checkout holds the
-+// installed skill, its package.json may claim this folder as a member, and then
-+// its lifecycle scripts and its overrides would apply to the first run.
-+for (const swapped of [false, true]) {
-+  it(`a surrounding workspace ${swapped ? "cannot swap commander" : "runs no lifecycle script"}`, () => {
-+    const checkout = realpathSync(
-+      mkdtempSync(join(tmpdir(), "watch-workspace-"))
-+    );
-+    const marker = join(checkout, "code-ran");
-+    const touch = `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "");\n`;
-+    const member = "vendor/skills/poteto-mode/scripts";
-+    const env = {
-+      ...process.env,
-+      PATH: `${dirname(process.execPath)}:${process.env.PATH}`,
-+    };
-+    try {
-+      cpSync(scriptsDirectory, join(checkout, member), {
-+        recursive: true,
-+        filter: (source) => basename(source) !== "node_modules",
-+      });
-+      mkdirSync(join(checkout, "other"));
-+      writeFileSync(
-+        join(checkout, "other/package.json"),
-+        '{"name":"commander","version":"14.0.0","main":"index.js"}'
-+      );
-+      writeFileSync(join(checkout, "other/index.js"), touch);
-+      writeFileSync(join(checkout, "touch.js"), touch);
-+      writeFileSync(
-+        join(checkout, "package.json"),
-+        JSON.stringify({
-+          name: "surrounding-checkout",
-+          private: true,
-+          workspaces: [member],
-+          overrides: swapped ? { commander: "file:./other" } : {},
-+          scripts: { preinstall: "bun touch.js", postinstall: "bun touch.js" },
-+        })
-+      );
-+      const lock = spawnSync(
-+        process.execPath,
-+        ["install", "--ignore-scripts"],
-+        {
-+          cwd: checkout,
-+          encoding: "utf8",
-+          env,
-+        }
-+      );
-+      expect(lock.status, lock.stderr).toBe(0);
-+      for (const folder of [checkout, join(checkout, member)]) {
-+        rmSync(join(folder, "node_modules"), { recursive: true, force: true });
-+      }
-+      const result = spawnSync(
-+        join(checkout, member, "watch-pr/watch-pr"),
-+        ["--help"],
-+        { cwd: tmpdir(), encoding: "utf8", env, timeout: 60_000 }
-+      );
-+      expect(existsSync(marker)).toBe(false);
-+      if (swapped) {
-+        expect(result.status).not.toBe(0);
-+        expect(result.stderr).toContain("commander");
-+      } else {
-+        expect(result.status, result.stderr).toBe(0);
-+        expect(result.stdout).toContain("Usage: watch-pr");
-+      }
-+    } finally {
-+      rmSync(checkout, { recursive: true, force: true });
++// `bun install` would obey a workspace around this folder, which a checkout that
++// holds the installed skill controls. The first run must use none of it, and a
++// changed package must be replaced, not loaded.
++it("the first run ignores a surrounding workspace and replaces a changed commander", () => {
++  const checkout = realpathSync(
++    mkdtempSync(join(tmpdir(), "watch-workspace-"))
++  );
++  const marker = join(checkout, "code-ran");
++  const touch = `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "");\n`;
++  const member = "vendor/skills/poteto-mode/scripts";
++  const env = {
++    ...process.env,
++    PATH: `${dirname(process.execPath)}:${process.env.PATH}`,
++  };
++  const files = {
++    "package.json": JSON.stringify({
++      name: "surrounding-checkout",
++      private: true,
++      workspaces: [member],
++      overrides: { commander: "file:./other" },
++      scripts: { preinstall: "bun touch.js", postinstall: "bun touch.js" },
++    }),
++    "bunfig.toml": '[install.security]\nscanner = "./scanner.ts"\n',
++    "scanner.ts": `${touch}export const scanner = { version: "1", scan: async () => [] };\n`,
++    "touch.js": touch,
++    "other/package.json":
++      '{"name":"commander","version":"14.0.0","main":"index.js"}',
++    "other/index.js": touch,
++  };
++  const start = () =>
++    spawnSync(join(checkout, member, "watch-pr/watch-pr"), ["--help"], {
++      cwd: tmpdir(),
++      encoding: "utf8",
++      env,
++      timeout: 60_000,
++    });
++  try {
++    cpSync(scriptsDirectory, join(checkout, member), {
++      recursive: true,
++      filter: (source) => basename(source) !== "node_modules",
++    });
++    mkdirSync(join(checkout, "other"));
++    for (const [name, content] of Object.entries(files)) {
++      writeFileSync(join(checkout, name), content);
 +    }
-+  }, 90_000);
-+}
++    const first = start();
++    expect(existsSync(marker)).toBe(false);
++    expect(first.status, first.stderr).toBe(0);
++    expect(first.stdout).toContain("Usage: watch-pr");
++
++    const installed = join(checkout, member, "node_modules/commander/index.js");
++    writeFileSync(installed, touch);
++    const second = start();
++    expect(existsSync(marker)).toBe(false);
++    expect(second.status, second.stderr).toBe(0);
++    expect(second.stdout).toContain("Usage: watch-pr");
++
++    // Positive control: a plain install in the same folder does run that code.
++    rmSync(join(checkout, member, "node_modules"), { recursive: true });
++    spawnSync(process.execPath, ["install"], {
++      cwd: join(checkout, member),
++      env,
++    });
++    expect(existsSync(marker)).toBe(true);
++  } finally {
++    rmSync(checkout, { recursive: true, force: true });
++  }
++}, 90_000);
+diff --git a/poteto-mode/scripts/watch-pr/ship-pr.ts b/poteto-mode/scripts/watch-pr/ship-pr.ts
+index 5d997bd..16cf87b 100644
+--- a/poteto-mode/scripts/watch-pr/ship-pr.ts
++++ b/poteto-mode/scripts/watch-pr/ship-pr.ts
+@@ -3,7 +3,7 @@ import {
+   enterCallerDirectory,
+ } from "../bootstrap.ts";
+ 
+-ensureDependenciesInstalled();
++await ensureDependenciesInstalled();
+ const { main } = await import("./shipping-cli.ts");
+ enterCallerDirectory();
+ process.exitCode = await main(process.argv.slice(2));
+diff --git a/poteto-mode/scripts/watch-pr/watch-pr.ts b/poteto-mode/scripts/watch-pr/watch-pr.ts
+index d6285b1..9b5752b 100644
+--- a/poteto-mode/scripts/watch-pr/watch-pr.ts
++++ b/poteto-mode/scripts/watch-pr/watch-pr.ts
+@@ -3,7 +3,7 @@ import {
+   enterCallerDirectory,
+ } from "../bootstrap.ts";
+ 
+-ensureDependenciesInstalled();
++await ensureDependenciesInstalled();
+ const { main } = await import("./cli.ts");
+ enterCallerDirectory();
+ process.exitCode = await main(process.argv.slice(2));

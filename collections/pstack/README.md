@@ -155,8 +155,8 @@ the adaptation.
     fallback no longer run code or load `.env` values from the checkout they are started in.
 19. **`statechart` on Deno ignores `deno.json`** (`23`). A checkout around the installed skill can no longer
     swap its modules.
-20. **`watch-pr` and `ship-pr` verify their dependency** (`24`). The first-run install runs no lifecycle
-    scripts, and the installed `commander` must match a pinned SHA-256.
+20. **`watch-pr` and `ship-pr` verify their dependency** (`24`). The first run downloads the pinned
+    `commander` release, checks it, and runs no package manager.
 
 Frontmatter keys outside the Agent Skills spec move under `metadata:` (`poteto-mode`'s
 `menu-description`, `typescript-best-practices`' `paths`), so strict loaders accept every
