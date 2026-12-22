@@ -350,7 +350,11 @@ function escapeControls(text: string): string {
 
 /** One line of plain text inside Markdown: no markup, HTML or control characters take effect. */
 function escapeMarkdown(text: string): string {
-	return escapeControls(text.replace(/[\\`*_[\]<>#|&~!]/g, "\\$&"));
+	// GFM autolinks bare URLs even after escaping Markdown punctuation.
+	let width = 1;
+	for (const run of text.matchAll(/`+/g)) width = Math.max(width, run[0].length + 1);
+	const fence = "`".repeat(width);
+	return `${fence} ${escapeControls(text)} ${fence}`;
 }
 
 function renderMarkdown(report: ReadinessReport): string {
@@ -1315,7 +1319,7 @@ function renderHtml(report: ReadinessReport): string {
  * Escape HTML special characters to prevent XSS
  */
 function escapeHtml(text: string): string {
-	return text
+	return escapeControls(text)
 		.replace(/&/g, "&amp;")
 		.replace(/</g, "&lt;")
 		.replace(/>/g, "&gt;")
@@ -1388,7 +1392,7 @@ async function main(): Promise<number> {
 	const rejected = [...args.unknown, ...args.positional];
 	if (rejected.length > 0) {
 		for (const argument of rejected) {
-			console.error(`readiness-check: unknown option, option without a value, or unexpected argument: ${argument} (see --help)`);
+			console.error(`readiness-check: unknown option, option without a value, or unexpected argument: ${escapeControls(argument)} (see --help)`);
 		}
 		return EXIT_CODES.FATAL_ERROR;
 	}
@@ -1406,7 +1410,7 @@ async function main(): Promise<number> {
 
 	// A mistyped value must fail loudly: a silent default would pass a CI gate vacuously.
 	const invalid = (option: string, value: string, allowed: string) => {
-		console.error(`readiness-check: invalid --${option}=${value} (expected ${allowed}; see --help)`);
+		console.error(`readiness-check: invalid --${option}=${escapeControls(value)} (expected ${allowed}; see --help)`);
 		return EXIT_CODES.FATAL_ERROR;
 	};
 	if (!["md", "json", "html"].includes(format)) return invalid("format", format, "md|json|html");
@@ -1422,9 +1426,8 @@ async function main(): Promise<number> {
 	}
 	const minLevel = minLevelOption === undefined ? undefined : Number(minLevelOption);
 
-	// Progress logging
-	const isStructuredOutput = format === "json";
-	const log = isStructuredOutput ? console.error.bind(console) : console.log.bind(console);
+	// Redirecting stdout must produce just the report, including for HTML and Markdown.
+	const log = console.error.bind(console);
 
 	log(`Agent Readiness Check v${VERSION} (Factory.ai Framework)`);
 	log("=".repeat(50));
@@ -1444,7 +1447,7 @@ async function main(): Promise<number> {
 		const targetPath = path.resolve(appPath);
 		apps = apps.filter((a) => a.path === targetPath || a.relativePath === appPath);
 		if (apps.length === 0) {
-			log(`Error: No application found at ${appPath}`);
+			log(`Error: No application found at ${escapeControls(appPath)}`);
 			return EXIT_CODES.VALIDATION_ERROR;
 		}
 	}
@@ -1574,7 +1577,7 @@ async function main(): Promise<number> {
 	// Output
 	if (outputFile) {
 		await Bun.write(outputFile, output);
-		log(`Report written to: ${outputFile}`);
+		log(`Report written to: ${escapeControls(outputFile)}`);
 	} else {
 		// Await the write callback: console.log + process.exit drops pipe data past 64 KiB,
 		// and Bun.write(Bun.stdout) re-emits the buffer after a partial pipe write (bun 1.4.0).

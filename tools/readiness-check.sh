@@ -8,7 +8,8 @@ set -euo pipefail
 
 self=$(readlink -f -- "${BASH_SOURCE[0]}")
 here=$(dirname -- "$self")
-READINESS_CHECK_DIR=$(pwd -P)
+# Command substitution strips trailing newlines from a directory name.
+READINESS_CHECK_DIR=$PWD
 export READINESS_CHECK_DIR
 cd -- "$here"
 exec bun --bun "$here/readiness-check.ts" "$@"
