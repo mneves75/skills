@@ -2,7 +2,7 @@ Adaptation 23-statechart-deno-no-config
 
 `statechart` on Deno, its third choice of runtime, read the `deno.json` of the folders above the script. A
 checkout that holds the installed skill could name it as a workspace member there and swap the script's own
-modules for others (found by the 2.8.0 release audit, 2026-12-22; the port is unchanged). `--no-config` stops
+modules for others (found by the 2.9.0 release audit, 2026-12-22; the port is unchanged). `--no-config` stops
 it in the runner and in the worker and janitor it starts. `tools/scripts/statechart-runner.test` covers the
 runner and the worker where Deno is installed.
 

@@ -22,6 +22,8 @@
 5. **Review.**
    - `code-review` checks standards and spec. `autoreview` is the independent adversarial pass on
      a fixed Git target.
+   - Optional on critical or edge-case changes: `chaos-engineering` writes local adversarial
+     regression tests against the diff without editing production code.
    - Fallback: a fresh read-only reviewer on the diff.
    - On risky work with no independent reviewer, mark the gate `BLOCKED`.
 6. **Verify.** `mneves-verify` in a fresh context, run again after each fix until it passes.

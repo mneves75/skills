@@ -5,14 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.8.0] - 2026-12-21
+## [2.9.0] - 2026-12-22
 
 ### Changed
 - **Claude Opus 5.6** (`claude-opus-5-6`, released 2026-12-21) replaces Opus 5.5 in every Claude Opus seat;
   effort levels stay as they were.
   - Orchestrator Defaults (`skills/mneves-fable-orchestrator/SKILL.md`): the main session alias. Every id
-    was re-verified on 2026-12-21 against live lists from Claude Code 2.1.354, Codex, OpenCode and
-    Antigravity. On Claude Code 2.1.354 the `sonnet` alias resolves to Sonnet 5.6 on most plans
+    was re-verified on 2026-12-22 against live lists from Claude Code 2.1.355, Codex, OpenCode and
+    Antigravity. On Claude Code 2.1.355 the `sonnet` alias resolves to Sonnet 5.6 on most plans
     unless the host pins another release. The block's introduction now says that a reasoning level
     belongs only to the value it is written with, because one eval sample gave the plan advisor the
     other column's level.
@@ -20,7 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `claude-opus-5-6` at high effort and needs Claude Code 2.1.354 or later for it.
   - `tools/scripts/{routing,catalog,baseline-delta}-eval.py` run on `claude-opus-5-6`; routing-eval
     revision 18 updates O1, O3, O6, O9, P7, P9 and their anchors, marks O2 and O5 clarified, and
-    clears 11 `changed` flags that dated from 2.3.4, so the control runs against 2.7.0.
+    clears 11 `changed` flags that dated from 2.3.4, so the control runs against the previous release.
   - pstack adaptation `20`: Pi's `opus` alias resolves to `anthropic/claude-opus-5-6`.
 - pstack adaptation `21`: `technical-writing` drops its controlled-language layer (fixed sentence
   lengths, one-meaning vocabulary, no "-ing" words), following the
@@ -55,11 +55,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `release-contract-check.py`, `check-pr-evidence.py` and, through pstack adaptation `25`, `watch-pr` and
   `statechart`. An app or file name, a GitHub comment or a spec's string could add lines, such as a forged
   `PASS`, or send control codes to the terminal. Those characters now appear as `\uXXXX`, and the readiness
-  checker's Markdown report escapes markup. JSON values are the same. A `package.json` whose `name` is not
+  checker's and `statechart`'s Markdown reports stop links, HTML and markup in such text from taking effect. JSON values are the same. A `package.json` whose `name` is not
   text no longer stops the readiness checker.
 - **CI's shell syntax step checks every listed file.** `bash -n a b` reads only the first one.
 - **Bun 1.5.0** is the version CI runs and the minimum for `tools/` (was 1.4.4). `bun run compile` in
   `tools/` builds an optional standalone checker with Bun's experimental ahead-of-time compiler.
+
+## [2.8.0] - 2026-12-22
+
+### Added
+- **`chaos-engineering`** (`skills/chaos-engineering/`, adapted from `samsantosb/ship-it` at `546a9459`, MIT): standalone diff-scoped local adversarial test writer with strictly read-only production code, 100% synthetic local execution, an 8-vector catalog and report template (`references/vectors-and-report.md`), domain-criticality severity anchor, `KILLED`/`SURVIVED`/`INCONCLUSIVE` classification with a defense-lawyer test, 3-round and 2-try inconclusive caps, and curated regression routing. Updated `README.md`, `HOWTO.md`, `AGENTS.md`, `NOTICE`, `docs/skill-ledger.md`, `docs/skill-routing.md`, `tools/install-profiles.json`, `tools/scripts/install-skills.test.py`, and regenerated `site/` (`29 -> 30` root skills).
+
+### Changed
+- **`skills/mneves-agent-readiness/references/context-file-template.md`**: added a `## Domain criticality` section to the template so repositories can anchor what counts as critical severity.
+- **`skills/mneves-mode/references/playbook-decide.md`**: added a bounded 5-keyword redundancy scan (literal search, stop at 11th match, no recursive expansion) before proposing new modules, schemas, or abstractions.
+- **`skills/mneves-mode/references/playbook-build.md`**: added an optional `chaos-engineering` bullet under Review for critical or edge-case changes.
+- Orchestrator Defaults (`skills/mneves-fable-orchestrator/SKILL.md`) re-verified against live vendor model lists on `2026-12-22` with no model id change.
 
 ## [2.7.0] - 2026-12-19
 

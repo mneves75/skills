@@ -165,13 +165,17 @@ fi
 scripts="$here/../../collections/pstack/skills/statechart/scripts"
 bun -e '
   const { report } = await import(process.argv[1] + "/backends/report.ts");
+  const bug = { rule: { kind: "invariant", name: "Safe" }, path: [{}], loop: 0 };
+  const state = "\"a [x](https://example.com) <b>b</b> `c` 👩\u200d💻\"";
   const text = report(
     { spec: { module: "Spec\u001b[2K\u009b2K\u202e", written: [] }, graph: { states: new Map(), steps: [] }, paths: [], rules: [],
-      properties: [], stop: { status: 1, message: "first\n\tsecond" }, drawing: { status: 1 }, states: { distinct: 1, initial: 1, complete: true, cut: false } },
-    [], undefined, new Map());
-  process.stdout.write(text);
+      properties: [], stop: { status: 1, message: "first\n\tsecond\n```\n# out" }, drawing: { status: 1 }, states: { distinct: 1, initial: 1, complete: true, cut: false } },
+    [bug], undefined, new Map([[bug, [{ step: "Next", state: { "": [state] } }]]]));
+  process.stdout.write(text + "\n@@HTML\n" + Bun.markdown.html(text));
 ' "$scripts" > "$work/report.md"
 check "report: control characters from the spec are shown as text" 'grep -qF "# Spec\\u001b[2K\\u009b2K\\u202e" "$work/report.md"'
+check "report: a link, HTML or backticks in a state stay text" '[ "$(grep -c "a \[x\](https://example.com) <b>b</b> .c. 👩‍💻" "$work/report.md")" -ge 2 ] && ! grep -qE "<a |<b>b" <(sed "1,/^@@HTML/d" "$work/report.md")'
+check "report: a fence inside an error message does not end its block" '! grep -q "<h1.*out" "$work/report.md"'
 check "report: line breaks and tabs stay" 'grep -q "^first$" "$work/report.md" && grep -q "^	second$" "$work/report.md"'
 
 [ "$fails" -eq 0 ] && echo "PASS: statechart runner ($checks checks)" || { echo "FAIL: $fails check(s)"; exit 1; }

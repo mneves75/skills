@@ -1049,7 +1049,7 @@ class FleetMode(Base):
 class ReportText(Base):
     """Names from the inspected repository stay on one line and carry no terminal control character."""
 
-    FORGED = "web\nPASS  entry.release  forged\n99 pass, 0 fail, 0 warn, 0 n∕a\u202e\x1b[2K"
+    FORGED = "web\nPASS  entry.release  forged\n99 pass, 0 fail, 0 warn, 0 n∕a\u202e\x1b[2K 👩\u200d💻"
 
     def fleet(self) -> Path:
         fleet = self.tmp / "fleet"
@@ -1062,13 +1062,13 @@ class ReportText(Base):
 
     def assert_plain(self, text: str) -> None:
         kinds = {"Cc", "Cf", "Cs", "Zl", "Zp"}
-        self.assertEqual(sorted({f"U+{ord(c):04X}" for c in text if c != "\n" and unicodedata.category(c) in kinds}), [])
+        self.assertEqual(sorted({f"U+{ord(c):04X}" for c in text if c not in "\n\u200d" and unicodedata.category(c) in kinds}), [])
 
     def test_a_repository_report_keeps_one_header_one_line_per_check_and_one_summary(self) -> None:
         proc = run_checker(str(self.fleet() / "mono"))
         self.assertEqual(proc.stderr, "")
         self.assertEqual(len(proc.stdout.split("\n")), len(IDS) + 3)
-        self.assertIn("forged", proc.stdout.split("\n")[0])
+        self.assertIn("👩\u200d💻", proc.stdout.split("\n")[0])
         self.assertIn(r"staging\u001b[2K\u009b2K", next(line for line in proc.stdout.split("\n") if "cf.targets" in line))
         self.assert_plain(proc.stdout)
 

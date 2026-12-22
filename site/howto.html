@@ -94,6 +94,7 @@ blockquote{margin:0 0 1rem;padding:.25rem 1rem;border-left:3px solid var(--rule)
 <li><a href="#mneves-shorts-2d-in-3d">mneves-shorts-2d-in-3d</a></li>
 <li><a href="#mneves-shorts-mechanism-inside">mneves-shorts-mechanism-inside</a></li>
 <li><a href="#mneves-bot-mncode-bridge">mneves-bot-mncode-bridge</a></li>
+<li><a href="#chaos-engineering">chaos-engineering</a></li>
 <li><a href="#pstack-collection">pstack collection</a></li>
 <li><a href="#combining-them">Combining them</a></li>
 </ol></nav>
@@ -128,6 +129,7 @@ blockquote{margin:0 0 1rem;padding:.25rem 1rem;border-left:3px solid var(--rule)
 <li><a href="#mneves-shorts-2d-in-3d">mneves-shorts-2d-in-3d</a></li>
 <li><a href="#mneves-shorts-mechanism-inside">mneves-shorts-mechanism-inside</a></li>
 <li><a href="#mneves-bot-mncode-bridge">mneves-bot-mncode-bridge</a></li>
+<li><a href="#chaos-engineering">chaos-engineering</a></li>
 <li><a href="#pstack-collection">pstack collection</a></li>
 <li><a href="#combining-them">Combining them</a></li>
 </ol></details></nav>
@@ -174,6 +176,11 @@ collection does not automatically change those instructions in other projects.</
 <td><a href="#autoreview"><code>autoreview</code></a></td>
 <td>review a fixed Git target with an isolated AI reviewer</td>
 <td>&quot;use autoreview on my local changes, including P3 findings&quot;</td>
+</tr>
+<tr>
+<td><a href="#chaos-engineering"><code>chaos-engineering</code></a></td>
+<td>write and run local adversarial regression tests against a diff without editing production code</td>
+<td>&quot;chaos-test the payment rounding diff on this branch&quot;</td>
 </tr>
 <tr>
 <td><a href="#untangle-codebase"><code>untangle-codebase</code></a></td>
@@ -1259,6 +1266,43 @@ Software/AI template: <a href="https://github.com/mneves75/skills/blob/main/skil
 <pre tabindex="0"><code class="language-text">Use mneves-bot-mncode-bridge to send this update to my OpenBot agent and bring its approved reply back to this mncode thread.
 </code></pre>
 <p>Procedure: <a href="https://github.com/mneves75/skills/blob/main/skills/mneves-bot-mncode-bridge/SKILL.md">SKILL.md</a>.</p>
+<hr>
+<h2 id="chaos-engineering">chaos-engineering</h2>
+<p><strong>What it does.</strong> Maps the attack surface of a diff or explicitly scoped code area, selects
+applicable vectors (boundaries, nulls and absence, broken money/math, hostile dependencies,
+concurrency and idempotency, hostile payloads, unexpected state, contract violations), writes
+and runs local adversarial tests with synthetic fixtures, classifies each attack as <code>KILLED</code>,
+<code>SURVIVED</code>, or <code>INCONCLUSIVE</code>, runs a defense-lawyer check for intentional behavior, and
+curates permanent regression tests. Production code stays strictly read-only.</p>
+<p><strong>When to use it.</strong> After implementing a change with meaningful edge cases, billing/state
+logic, or external dependencies, when you want durable local regression tests rather than a
+one-off review report. Distinct from <code>interrogate</code> (multi-model bug hunting without curating
+tests), <code>tdd</code> (test-first implementation), <code>autoreview</code> (read-only code review), and
+<code>mneves-verify</code> (independent acceptance verdict).</p>
+<p><strong>Prerequisites.</strong> Repository read/edit access for test files and an existing local test
+runner. Markdown only: no helper executable, model pin, new dependency, or sibling skill is
+required. Runs strictly locally with synthetic data and never edits production code, commits,
+pushes, posts comments, or modifies <code>.gitignore</code> without explicit authorization.</p>
+<p><strong>Example</strong> (illustrative; not an observed run).</p>
+<pre tabindex="0"><code class="language-text">Use chaos-engineering on this branch&#39;s payment rounding diff.
+Do not edit production code or commit changes.
+</code></pre>
+<ol>
+<li>It resolves the branch diff against the verified base and runs the existing test suite
+covering the touched files as the baseline gate.</li>
+<li>It reads any <code>Domain criticality</code> section in project docs to anchor <code>critical</code> severity
+(stating its assumption if absent), maps contracts and existing tests, and posts a capped
+plan of up to 15 attacks.</li>
+<li>It writes local synthetic chaos tests expecting correct behavior, executes them within
+the 3-round and 2-try inconclusive caps, confirms runner discovery, and applies the
+defense-lawyer check to every <code>KILLED</code> finding.</li>
+<li>It keeps gap-covering <code>SURVIVED</code> tests as permanent regressions, keeps unmerged-change
+<code>KILLED</code> tests enabled with minimal repros (routing already-landed findings to a follow-up
+branch or ticket), discards redundant or inconclusive tests, and delivers the report.</li>
+</ol>
+<p>Procedure: <a href="https://github.com/mneves75/skills/blob/main/skills/chaos-engineering/SKILL.md">SKILL.md</a>.
+Vector catalog and report template: <a href="https://github.com/mneves75/skills/blob/main/skills/chaos-engineering/references/vectors-and-report.md">vectors-and-report.md</a>.
+Source and adaptations: <a href="https://github.com/mneves75/skills/blob/main/skills/chaos-engineering/UPSTREAM.md">UPSTREAM.md</a>.</p>
 <hr>
 <h2 id="pstack-collection">pstack collection</h2>
 <p><a href="https://github.com/mneves75/skills/blob/main/collections/pstack/"><code>collections/pstack</code></a> adds 43 skills from Lauren Tan&#39;s pstack. It is not

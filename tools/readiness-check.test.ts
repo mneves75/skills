@@ -244,7 +244,7 @@ for (const [config, linter] of [["biome.json", "biome"], ["eslint.config.js", "e
 test("names from the assessed folder cannot add lines, Markdown or terminal codes to the output", async () => {
 	const parent = await mkdtemp(join(tmpdir(), "readiness-names-"));
 	const directory = join(parent, "repo\n## Forged repo\u001b[2K");
-	const name = "web\n## Forged app\u001b[2K\u009b2K\u202e [x](https://example.com) <b>";
+	const name = "web\n## Forged app\u001b[2K\u009b2K\u202e [x](https://example.com) <b> 👩\u200d💻";
 	const run = async (...extra: string[]) => {
 		const checker = Bun.spawn([LAUNCHER, "--skip-tests", "--skip-build", ...extra], {
 			cwd: directory, env: { ...process.env, PATH }, stdout: "pipe", stderr: "pipe",
@@ -267,7 +267,7 @@ test("names from the assessed folder cannot add lines, Markdown or terminal code
 		expect(markdown.stdout).toContain("- **api**");
 		expect(markdown.stdout).not.toMatch(/^## Forged/m);
 		const row = markdown.stdout.split("\n").find((line) => line.startsWith("- **web")) ?? "";
-		expect(row).toContain("\\[x\\](https://example.com) \\<b\\>");
+		expect(row).toContain("\\[x\\](https://example.com) \\<b\\> 👩\u200d💻");
 
 		const json = await run("--format=json");
 		expect(json.code).toBe(0);
@@ -277,7 +277,7 @@ test("names from the assessed folder cannot add lines, Markdown or terminal code
 		expect((await run("--format=html")).code).toBe(0);
 
 		for (const text of [markdown.stdout, json.stdout, json.stderr]) {
-			expect(text.replaceAll("\n", "")).not.toMatch(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u);
+			expect(text.replaceAll(/[\n\u200d]/g, "")).not.toMatch(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u);
 		}
 	} finally {
 		await rm(parent, { recursive: true, force: true });

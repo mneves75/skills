@@ -1363,7 +1363,7 @@ def evaluate_pr(
 def plain(text: str) -> str:
     """Show control, format and line-separator characters as \\uXXXX: file names and the PR body are the
     contributor's, and must not add lines to the output or drive a terminal."""
-    return "".join(f"\\u{ord(c):04x}" if unicodedata.category(c) in {"Cc", "Cf", "Cs", "Zl", "Zp"} else c for c in text)
+    return "".join(f"\\u{ord(c):04x}" if unicodedata.category(c) in {"Cc", "Cf", "Cs", "Zl", "Zp"} and c not in "\u200c\u200d" else c for c in text)
 
 
 def main(argv: list[str] | None = None) -> int:

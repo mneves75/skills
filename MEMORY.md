@@ -14,15 +14,28 @@ measure whether a *target* codebase is ready for agents.
 
 ## Where things stand
 
-- **2.7.0 candidate**: adds repository governance templates and risk policy (`.github/CODEOWNERS`,
-  `.github/ISSUE_TEMPLATE/decision-locked-ticket.md`, `.github/pull_request_template.md`,
-  `.github/pr-risk-policy.json`), standalone PR evidence/verification-integrity guard and CI job
-  (`tools/scripts/check-pr-evidence.py`, `pr-evidence`), portable JIT path-triggered `PreToolUse`
-  skill hook (`tools/scripts/skill-route-hook.py`, `.claude/skill-triggers.json`), workflow hardening
-  across `full-stop`, `babysit-pr`, `mneves-verify`, `mneves-agent-readiness`, `t3-dispatch.md`, and
+- **2.9.0 candidate** (PR #107): Claude Opus 5.6 in every Opus seat, `technical-writing` without its
+  controlled-language layer, and the fixes from a full release audit: `deploy.sh` accepts only the
+  operator's own untracked gate records; the readiness checker, `watch-pr`, `ship-pr` and `statechart` no
+  longer run code named by the folder around them; five programs print outside text as plain text. Bun
+  1.5.0. Binding results live in private gate records and the `v2.9.0` tag message.
+- **2.8.0** (2026-12-22): merged as `72bac8b` (PR #113, tagged `v2.8.0`, tree `e0a01bd`; CI
+  `51088286530`, Pages `51091928131`), adding standalone `chaos-engineering` (adapted from `samsantosb/ship-it`
+  `546a9459`, MIT; root catalog `29 -> 30`), `## Domain criticality` in
+  `mneves-agent-readiness/references/context-file-template.md`, 5-keyword bounded redundancy scan
+  in `mneves-mode/references/playbook-decide.md`, optional `chaos-engineering` hook in
+  `playbook-build.md`, updated catalog/routing/ledger/HOWTO/NOTICE/install-profiles and
+  regenerated `site/`. Defaults re-verified on `2026-12-22` with no model id change.
+- **2.7.0** (2026-12-19): merged as `9412034` (PR #106, tagged `v2.7.0`, tree `28ab4c4`; CI
+  `50553668013`, Pages `50554777407`), adding repository governance templates and risk policy
+  (`.github/CODEOWNERS`, `.github/ISSUE_TEMPLATE/decision-locked-ticket.md`,
+  `.github/pull_request_template.md`, `.github/pr-risk-policy.json`), standalone PR
+  evidence/verification-integrity guard and CI job (`tools/scripts/check-pr-evidence.py`,
+  `pr-evidence`), portable JIT path-triggered `PreToolUse` skill hook
+  (`tools/scripts/skill-route-hook.py`, `.claude/skill-triggers.json`), workflow hardening across
+  `full-stop`, `babysit-pr`, `mneves-verify`, `mneves-agent-readiness`, `t3-dispatch.md`, and
   `mneves-mode` playbooks, and governance docs in `CONTRIBUTING.md`, `docs/skill-routing.md`, and
-  `AGENTS.md`. Defaults re-verified on `2026-12-19` with no model id change. Binding results live in
-  private gate records and the `v2.7.0` tag message.
+  `AGENTS.md`. Defaults re-verified on `2026-12-19` with no model id change.
 - **2.6.0** (2026-12-16): merged as `1b8e9a4` (PR #99, tagged `v2.6.0`, tree `317df77`; CI
   `49941871177`, Pages `49944929613`), adding T3 Code dispatch (`references/t3-dispatch.md`),
   read-only workspace usage measurement (`tools/scripts/t3-usage.py`), GPT-6.3 Astra / Opus 5.5

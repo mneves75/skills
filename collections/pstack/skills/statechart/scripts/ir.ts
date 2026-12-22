@@ -548,7 +548,7 @@ export const stateRules = (spec: Spec) => {
 
 /** Show control, format and line-separator characters, except line breaks and tabs, as \uXXXX: the text comes from the spec, and must not drive a terminal. */
 export const printable = (text: string) =>
-  text.replace(/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/gu, (char) =>
+  text.replace(/(?!\p{Join_Control})[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/gu, (char) =>
     char === "\n" || char === "\t"
       ? char
       : char
@@ -556,3 +556,19 @@ export const printable = (text: string) =>
           .map((unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, "0")}`)
           .join(""),
   );
+
+const longestTicks = (text: string) =>
+  Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
+
+/** Text from the spec as a Markdown code span: links, HTML and markup in it have no effect. */
+export const code = (text: string) => {
+  const ticks = "`".repeat(longestTicks(text) + 1);
+  const pad = /^`|`$|^$/.test(text) ? " " : "";
+  return `${ticks}${pad}${text.replace(/[\r\n]+/g, " ")}${pad}${ticks}`;
+};
+
+/** A code block that a fence inside the text cannot end. */
+export const fenced = (text: string) => {
+  const ticks = "`".repeat(Math.max(3, longestTicks(text) + 1));
+  return [ticks, text, ticks].join("\n");
+};

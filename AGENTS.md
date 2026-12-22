@@ -15,6 +15,7 @@ Users install with `npx skills@latest add mneves75/skills` or a plain `git clone
 .
 ├── skills/
 │   ├── autoreview/                # Portable AI review CLI + security tests (MIT)
+│   ├── chaos-engineering/         # Local diff-scoped adversarial regression testing, prod code read-only (MIT, adapted)
 │   ├── babysit-pr/                # PR watcher skill + scripts/pr-wait and its fake-gh test (MIT, adapted)
 │   ├── council/                   # Bounded independent CLI plan deliberation and scored review (MIT, adapted)
 │   ├── full-stop/                 # Unattended change to a ready, never-merged PR (MIT, adapted)
