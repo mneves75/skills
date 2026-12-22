@@ -14,11 +14,14 @@ measure whether a *target* codebase is ready for agents.
 
 ## Where things stand
 
-- **3.0.0 candidate** (PR #108, after 2.9.0): one skill per objective, `30 -> 26` root skills. Three
+- **3.0.0 candidate** (PR #108, after 2.9.1): one skill per objective, `30 -> 26` root skills. Three
   YouTube format skills became references of `mneves-youtube-decision-system`, `imagegen-frontend-mobile`
   is archived and `council` no longer reviews changes. Binding results live in private gate records and
   the `v3.0.0` tag message.
-- **2.9.0 candidate** (PR #107): Claude Opus 5.6 in every Opus seat, `technical-writing` without its
+- **2.9.1 candidate** covers readiness report output, literal release paths and autoreview help.
+  Binding results belong in private records and the release tag.
+- **2.9.0** (PR #107, merge `492257e`, tree `dc9788c`, CI `51133518464`, Pages `51136584485`):
+  Claude Opus 5.6 in every Opus seat, `technical-writing` without its
   controlled-language layer, and the fixes from a full release audit: `deploy.sh` accepts only the
   operator's own untracked gate records; the readiness checker, `watch-pr`, `ship-pr` and `statechart` no
   longer run code named by the folder around them; five programs print outside text as plain text. Bun

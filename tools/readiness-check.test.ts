@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { chmod, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { marked } from "marked";
 import { scoreToLevel } from "./lib/scoring.js";
 
 const LAUNCHER = join(import.meta.dir, "readiness-check.sh");
@@ -87,7 +88,7 @@ test("checker rejects invalid option values instead of passing a CI gate vacuous
 		const php = await run("--language=php");
 		expect(php.code).toBe(2);
 		for (const language of ["typescript", "javascript", "go", "python", "rust", "java"]) expect(php.stderr).toContain(language);
-		for (const flag of ["--min-level=L5", "--min-level=0", "--min-level=6", "--min-level=3x", "--scoring=bogus", "--scoring=", "--format=bogus", "--format=", "--language=cobol", "--language=php", "--language=unknown"]) {
+		for (const flag of ["--min-level=L5", "--min-level=0", "--min-level=6", "--min-level=3x", "--scoring=bogus", "--scoring=", "--format=bogus", "--format=", "--language=cobol", "--language=unknown"]) {
 			const { code, stderr } = await run(flag);
 			expect({ flag, code }).toEqual({ flag, code: 2 });
 			expect(stderr).toContain(flag.slice(2, flag.indexOf("=")));
@@ -244,7 +245,7 @@ for (const [config, linter] of [["biome.json", "biome"], ["eslint.config.js", "e
 test("names from the assessed folder cannot add lines, Markdown or terminal codes to the output", async () => {
 	const parent = await mkdtemp(join(tmpdir(), "readiness-names-"));
 	const directory = join(parent, "repo\n## Forged repo\u001b[2K");
-	const name = "web\n## Forged app\u001b[2K\u009b2K\u202e [x](https://example.com) <b> 👩\u200d💻";
+	const name = "web\n## Forged app\u001b[2K\u009b2K\u202e `x`` [x](https://example.com) <b> 👩\u200d💻";
 	const run = async (...extra: string[]) => {
 		const checker = Bun.spawn([LAUNCHER, "--skip-tests", "--skip-build", ...extra], {
 			cwd: directory, env: { ...process.env, PATH }, stdout: "pipe", stderr: "pipe",
@@ -261,22 +262,30 @@ test("names from the assessed folder cannot add lines, Markdown or terminal code
 		await Bun.write(join(directory, "apps", "api", "package.json"), '{"name":{"toString":1}}');
 
 		const markdown = await run("--notes");
-		expect({ code: markdown.code, stderr: markdown.stderr }).toEqual({ code: 0, stderr: "" });
+		expect(markdown.code).toBe(0);
+		expect(markdown.stdout).toStartWith("# Agent Readiness Report");
+		expect(markdown.stderr).toContain("Checking:");
 		expect(markdown.stdout).toContain("Forged app");
 		expect(markdown.stdout).toContain("Forged repo");
-		expect(markdown.stdout).toContain("- **api**");
+		const rendered = marked.parse(markdown.stdout, { async: false });
+		expect(rendered).toContain("<code>api</code>");
+		expect(rendered).toContain("`x`` [x](https://example.com) &lt;b&gt; 👩\u200d💻");
+		expect(rendered).not.toContain('href="https://example.com');
 		expect(markdown.stdout).not.toMatch(/^## Forged/m);
-		const row = markdown.stdout.split("\n").find((line) => line.startsWith("- **web")) ?? "";
-		expect(row).toContain("\\[x\\](https://example.com) \\<b\\> 👩\u200d💻");
+		const html = await run("--format=html");
+		expect(html.code).toBe(0);
+		expect(html.stdout.trimStart()).toMatch(/^<!doctype html>/i);
+		expect(html.stdout).toContain("Forged app");
+		expect(html.stdout).not.toContain("<b> 👩");
+		expect(html.stdout).not.toMatch(/^## Forged/m);
 
 		const json = await run("--format=json");
 		expect(json.code).toBe(0);
 		const names = JSON.parse(json.stdout).apps.map((entry: { app: { name: string } }) => entry.app.name);
 		expect(names).toContain(name);
 		expect(json.stderr).not.toMatch(/^## Forged/m);
-		expect((await run("--format=html")).code).toBe(0);
 
-		for (const text of [markdown.stdout, json.stdout, json.stderr]) {
+		for (const text of [markdown.stdout, markdown.stderr, html.stdout.replaceAll("\t", ""), html.stderr, json.stdout, json.stderr]) {
 			expect(text.replaceAll(/[\n\u200d]/g, "")).not.toMatch(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u);
 		}
 	} finally {

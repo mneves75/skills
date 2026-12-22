@@ -31,6 +31,16 @@ If you installed one of the four, take it out the way you put it in; a copy left
   and that reviewing a diff selects `autoreview`, not `council`.
 - `mneves-mode` routes video work to the YouTube skill.
 
+## [2.9.1] - 2026-12-22
+
+### Fixed
+- The readiness checker keeps progress out of redirected reports. Markdown displays project
+  text as code, HTML shows control characters as escapes and JSON preserves the original values.
+  The launcher preserves trailing newlines in the assessed directory name.
+- The release script treats the records directory as a literal path and refuses the checkout root.
+  It requires a nonempty list of site files before merging and limits each download to 60 seconds.
+- Autoreview derives the model defaults in its command help from the same settings it uses at runtime.
+
 ## [2.9.0] - 2026-12-22
 
 ### Changed
@@ -45,7 +55,7 @@ If you installed one of the four, take it out the way you put it in; a copy left
   - autoreview (`skills/autoreview/scripts/autoreview`): the `claude` engine defaults to
     `claude-opus-5-6` at high effort and needs Claude Code 2.1.354 or later for it.
   - `tools/scripts/{routing,catalog,baseline-delta}-eval.py` run on `claude-opus-5-6`; routing-eval
-    revision 18 updates O1, O3, O6, O9, P7, P9 and their anchors, marks O2 and O5 clarified, and
+    revision 18 updates O1, O3, O6, O9, P7, P9 and their anchors, marks O2, O5 and O12 clarified, and
     clears 11 `changed` flags that dated from 2.3.4, so the control runs against the previous release.
   - pstack adaptation `20`: Pi's `opus` alias resolves to `anthropic/claude-opus-5-6`.
 - pstack adaptation `21`: `technical-writing` drops its controlled-language layer (fixed sentence

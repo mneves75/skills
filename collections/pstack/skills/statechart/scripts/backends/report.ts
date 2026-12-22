@@ -80,7 +80,7 @@ export function report(
   const includes = (n: number) =>
     chart ? `, and the chart includes ${n === 1 ? "it" : "them"}` : "";
   const out = [
-    `# ${spec.module}`,
+    `# ${code(spec.module)}`,
     "",
     paths
       ? `TLC reached ${states.complete && !states.cut && states.distinct > CHART_STATES ? `${states.distinct.toLocaleString("en-US")} states, more than` : "more states than"} the chart budget of ${CHART_STATES}, so ${chart ? `the chart draws only the bug paths: ${size} states and ${arrows} arrows` : "the command wrote no chart.mmd"}.`
@@ -130,10 +130,10 @@ export function report(
     );
   for (const bug of found) {
     const steps = `${bug.path.length} step${bug.path.length === 1 ? "" : "s"}`;
-    out.push("", `## ${bug.rule.name} breaks`);
+    out.push("", `## ${code(bug.rule.name)} breaks`);
     out.push(
       bug.rule.kind === "property"
-        ? `TLC's counterexample is in tlc-${bug.rule.name}.out. It has ${steps}:`
+        ? `TLC's counterexample is in ${code(`tlc-${bug.rule.name}.out`)}. It has ${steps}:`
         : `The shortest path has ${steps}:`,
     );
     const path = stepsOf(must(stories, bug));
@@ -145,13 +145,13 @@ export function report(
   const holds: string[] = [];
   const unchecked: string[] = [];
   for (const { rule, outcome, messages } of [...rules, ...properties]) {
-    if (outcome === "holds") holds.push(rule.name);
-    else if (outcome === "not checked") unchecked.push(rule.name);
+    if (outcome === "holds") holds.push(code(rule.name));
+    else if (outcome === "not checked") unchecked.push(code(rule.name));
     else if (messages && !drawn.has(ruleKey(rule)))
       out.push(
         "",
-        `## ${rule.name} breaks`,
-        `TLC found a counterexample. It is in tlc-${rule.name}.out.`,
+        `## ${code(rule.name)} breaks`,
+        `TLC found a counterexample. It is in ${code(`tlc-${rule.name}.out`)}.`,
       );
   }
   if (holds.length) out.push("", "## Rules that hold", holds.join(", "));
@@ -172,7 +172,7 @@ export function report(
   for (const p of properties)
     if (p.outcome === "holds" && p.initialOnly)
       out.push(
-        `TLC checked ${p.rule.name} only in the initial states, because it has no [], <>, or ~>. List it as an INVARIANT to check every state.`,
+        `TLC checked ${code(p.rule.name)} only in the initial states, because it has no [], <>, or ~>. List it as an INVARIANT to check every state.`,
       );
   return printable(out.join("\n"));
 }

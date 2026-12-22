@@ -460,7 +460,7 @@
    "sources": [
     "skills/mneves-fable-orchestrator/SKILL.md"
    ],
-   "changed": false,
+   "changed": "clarified",
    "scenario": "Working on the Claude side under this skill, you dispatch the plan advisor as a subagent. Report its model (the exact alias or id the text gives, not the seat's description) and the reasoning effort this skill sets for it (`none` if it names none).",
    "expected": {
     "model": [

@@ -148,6 +148,7 @@ cd /path/to/your-project
 /path/to/skills/tools/readiness-check.sh --format=html --output=report.html
 ```
 
+Redirect stdout to save a Markdown, HTML or JSON report. Progress goes to stderr.
 `--help` lists every option (`--min-level` for CI gates, `--app` for monorepos, `--skip-tests`).
 The skip flags skip only the test-run and build-verification checks. Lint, type, dependency
 and task-listing checks still run the project's toolchain (`mvn compile`, `./gradlew`,

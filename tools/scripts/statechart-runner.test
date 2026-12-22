@@ -173,9 +173,28 @@ bun -e '
     [bug], undefined, new Map([[bug, [{ step: "Next", state: { "": [state] } }]]]));
   process.stdout.write(text + "\n@@HTML\n" + Bun.markdown.html(text));
 ' "$scripts" > "$work/report.md"
-check "report: control characters from the spec are shown as text" 'grep -qF "# Spec\\u001b[2K\\u009b2K\\u202e" "$work/report.md"'
+check "report: control characters from the spec are shown as text" 'grep -qF "# \`Spec\\u001b[2K\\u009b2K\\u202e" "$work/report.md"'
 check "report: a link, HTML or backticks in a state stay text" '[ "$(grep -c "a \[x\](https://example.com) <b>b</b> .c. 👩‍💻" "$work/report.md")" -ge 2 ] && ! grep -qE "<a |<b>b" <(sed "1,/^@@HTML/d" "$work/report.md")'
 check "report: a fence inside an error message does not end its block" '! grep -q "<h1.*out" "$work/report.md"'
+# TLA+ allows names such as _Safe_ and __Safe__, which Markdown would show as Safe in italics or bold.
+bun -e '
+  const { report } = await import(process.argv[1] + "/backends/report.ts");
+  const rule = (kind, name) => ({ kind, name });
+  const drawn = { rule: rule("property", "__Drawn__"), path: [{}] };
+  const verdict = (outcome, r, more = {}) => ({ rule: r, outcome, ...more });
+  const text = report(
+    { spec: { module: "_Spec_", written: [] }, graph: { states: new Map(), steps: [] }, paths: [],
+      rules: [verdict("holds", rule("invariant", "_Holds_")), verdict("holds", rule("invariant", "__Also__")),
+        verdict("not checked", rule("invariant", "_Unchecked_")), verdict("broken", rule("invariant", "__Broken__"), { messages: ["x"] })],
+      properties: [verdict("holds", rule("property", "_Initial_"), { initialOnly: true })],
+      stop: undefined, drawing: undefined, states: { distinct: 1, initial: 1, complete: true, cut: false } },
+    [drawn], undefined, new Map([[drawn, [{ step: "_Next_", state: { _var_: ["__value__"] } }]]]));
+  process.stdout.write(Bun.markdown.html(text));
+' "$scripts" > "$work/names.html"
+check "report: names with underscores are not shown in italics or bold" '! grep -qE "<(em|strong)>" "$work/names.html"'
+for name in _Spec_ __Drawn__ _Holds_ __Also__ _Unchecked_ __Broken__ _Initial_ _Next_ _var_ __value__; do
+  check "report: $name keeps its underscores" 'grep -qF -- "$name" "$work/names.html"'
+done
 check "report: line breaks and tabs stay" 'grep -q "^first$" "$work/report.md" && grep -q "^	second$" "$work/report.md"'
 
 [ "$fails" -eq 0 ] && echo "PASS: statechart runner ($checks checks)" || { echo "FAIL: $fails check(s)"; exit 1; }
