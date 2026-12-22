@@ -1328,9 +1328,11 @@ function escapeHtml(text: string): string {
 // ============================================================================
 
 function showHelp(): void {
+	const command = Bun.isStandaloneExecutable ? "readiness-check" : "tools/readiness-check.sh";
 	console.log(
 		generateHelp({
 			name: "readiness-check",
+			usage: [`${command} [options]`],
 			description: `Agent Readiness Check v${VERSION} - Factory.ai Framework\nSupports: ${getSupportedLanguages().join(", ")}`,
 			options: [
 				{ long: "help", short: "h", description: "Show this help message" },
@@ -1346,10 +1348,10 @@ function showHelp(): void {
 				{ long: "notes", description: "Generate session notes file" },
 			],
 			examples: [
-				{ command: "tools/readiness-check.sh", description: "Run with markdown output" },
-				{ command: "tools/readiness-check.sh --format=html --output=report.html", description: "HTML dashboard" },
-				{ command: "tools/readiness-check.sh --scoring=strict --min-level=3", description: "CI gate at L3 (strict)" },
-				{ command: "tools/readiness-check.sh --language=go --skip-tests", description: "Force Go language" },
+				{ command, description: "Run with markdown output" },
+				{ command: `${command} --format=html --output=report.html`, description: "HTML dashboard" },
+				{ command: `${command} --scoring=strict --min-level=3`, description: "CI gate at L3 (strict)" },
+				{ command: `${command} --language=go --skip-tests`, description: "Force Go language" },
 			],
 		}),
 	);
