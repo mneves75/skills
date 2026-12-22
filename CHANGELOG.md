@@ -28,6 +28,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   which advises removing outdated style rules that make writing harder to read. One action per
   instruction, the warning before its step, and full sentences that keep their articles stay.
 
+### Security
+- **`tools/scripts/deploy.sh`** counts a gate record only when it is the operator's own untracked file.
+  It refuses the release when Git tracks any file under the records folder, in the checkout, in `HEAD` or
+  in the candidate, including names that differ only by case or Unicode form, and links. It also reads
+  both records again right before the merge and before the tag, and stops if either one changed. A tag
+  push that failed can be retried with `--tag`: the script reuses its local tag when the target and the
+  message match. `deploy.test.sh` covers each case. First reviewed in #87 and #89.
+
 ## [2.7.0] - 2026-12-19
 
 ### Added
