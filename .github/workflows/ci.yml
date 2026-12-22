@@ -31,7 +31,7 @@ jobs:
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
 
       # ast-grep and marked are devDependencies locked with sha512 integrity in tools/bun.lock.
       - name: Install locked tools
@@ -92,7 +92,11 @@ jobs:
         run: bash tools/scripts/deploy.test.sh
 
       - name: Shell syntax
-        run: bash -n tools/readiness-check.sh skills/mneves-fable-orchestrator/tools/codex-lane skills/mneves-fable-orchestrator/tools/codex-lane.test .githooks/pre-commit .githooks/pre-commit.test tools/scripts/build-site.sh tools/scripts/build-site.test tools/scripts/check-site-copy.sh tools/scripts/check-defaults-block.sh tools/scripts/sync-pstack.sh tools/scripts/sync-pstack.test tools/scripts/statechart-runner.test tools/scripts/init.sh tools/scripts/init.test tools/scripts/deploy.sh tools/scripts/deploy.test.sh skills/mneves-ship-deploy/assets/release.sh skills/mneves-ship-deploy/assets/verify-live.sh skills/mneves-ship-deploy/assets/release-guards.test.sh skills/autoreview/scripts/test-review-harness
+        # `bash -n a b` reads only a (b becomes its argument), so check one file at a time.
+        run: |
+          for file in tools/readiness-check.sh skills/mneves-fable-orchestrator/tools/codex-lane skills/mneves-fable-orchestrator/tools/codex-lane.test .githooks/pre-commit .githooks/pre-commit.test tools/scripts/build-site.sh tools/scripts/build-site.test tools/scripts/check-site-copy.sh tools/scripts/check-defaults-block.sh tools/scripts/sync-pstack.sh tools/scripts/sync-pstack.test tools/scripts/statechart-runner.test tools/scripts/init.sh tools/scripts/init.test tools/scripts/deploy.sh tools/scripts/deploy.test.sh skills/mneves-ship-deploy/assets/release.sh skills/mneves-ship-deploy/assets/verify-live.sh skills/mneves-ship-deploy/assets/release-guards.test.sh skills/autoreview/scripts/test-review-harness; do
+            bash -n "$file"
+          done
 
       - name: codex-lane e2e (fake codex, no provider calls)
         run: bash skills/mneves-fable-orchestrator/tools/codex-lane.test
