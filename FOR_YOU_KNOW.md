@@ -77,7 +77,16 @@ stayed. The catalog hygiene guard (`tools/scripts/check-catalog-hygiene.py`) and
 eval (`tools/scripts/catalog-eval.py`) keep descriptions bounded and detect routing conflicts across
 the catalog.
 
-**`imagegen-frontend-mobile` is an attributed adaptation.** The installed upstream procedure was
+**One skill per objective.** 3.0.0 went through all 30 root skills with one question: if someone asks
+for this, is there exactly one skill that should answer? Three YouTube format skills and the YouTube
+workflow answered the same request at different depths, so the formats became references inside the
+workflow. `council` could also review a diff, which is what `autoreview` is for, so it now argues only
+about plans. Skills that look alike but end in different things stayed apart: `security-audit` produces
+a coverage ledger, `mneves-security` fixes and decides whether a deploy may go ahead.
+
+**`imagegen-frontend-mobile` is archived.** It gave general advice about mobile concept images and
+shipped no script or check, so nothing in it could be verified. It stays in `archive/` with its license
+because it is an attributed adaptation. The installed upstream procedure was
 1,465 lines and repeated aesthetic rules many times. The version here keeps the useful sequence
 (define screens, lock a system, generate, inspect, correct) while making platform familiarity,
 truthfulness, private-reference handling, and the limits of static accessibility evidence explicit.

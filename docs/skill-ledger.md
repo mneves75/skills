@@ -13,26 +13,23 @@ the skill; every collection skill is generated from the pinned sources in
 [`sources.json`](../collections/pstack/sources.json) and passes the Agent Skills reference
 validator inside the sync.
 
-The current root catalog has 30 skills: the 23 recorded in the historical refresh plus
-`untangle-codebase` (1.46.0), `mneves-socratic-tutor` (1.47.0), `mneves-mode` (2.0.0), and the
-five OpenBot-originated skills added in 2.4.0 (`mneves-youtube-decision-system`,
-`mneves-openbot-routine-pre-wake-checks`, `mneves-explainer-documentary`,
-`mneves-shorts-2d-in-3d`, `mneves-shorts-mechanism-inside`), plus `mneves-bot-mncode-bridge`
-(2.5.0) and `chaos-engineering` (2.8.0), minus the three empirically
-negative-lift skills retired in 2.0.0 (`mneves-eli5`, `mneves-socratic-tutor`,
-`mneves-superaudit`).
+The current root catalog has 26 skills. It is the 23 recorded in the historical refresh plus
+`untangle-codebase` (1.46.0), `mneves-socratic-tutor` (1.47.0), `mneves-mode` (2.0.0), the five
+OpenBot-originated skills added in 2.4.0, `mneves-bot-mncode-bridge` (2.5.0) and
+`chaos-engineering` (2.8.0), minus the three retired in 2.0.0 (`mneves-eli5`,
+`mneves-socratic-tutor`, `mneves-superaudit`), minus the three YouTube format skills merged and the
+one skill archived in 3.0.0.
 The opening counts describe the historical refresh inventory.
 
-## Root skills (30)
+## Root skills (26)
 
 | Skill | Disposition | Reason and kept controls |
 |---|---|---|
 | `autoreview` | retained | Owns the isolated review CLI, its security tests and the `cccc` complexity guidance; `full-stop` reviews through it. 1.48.0: the Kimi engine needs `--allow-kimi-argv-prompt`, because its prompt is a process argument other local accounts can read. 1.52.0: native `--engine agy` backend. |
 | `babysit-pr` | changed | Canonical PR watcher. Adds one watcher owner per PR, a finite repair bound (same failure surviving two fixes, or three rounds) that yields to a stricter host or user limit, and no force-push or auto-merge change without the user. `pr-wait` and its fake-`gh` test are unchanged; 2.0.0 moves `pr-wait` internals and rate-limit/billing details to `references/pr-wait-and-limits.md`. |
 | `chaos-engineering` | added | Added in 2.8.0. Adapted from `samsantosb/ship-it` (`546a9459`, MIT). Standalone diff-scoped local adversarial regression test writer: production code strictly read-only, 100% synthetic local execution, 8-vector catalog and report template in `references/vectors-and-report.md`, domain-criticality severity anchor, defense-lawyer test, 3-round / 2-inconclusive-try caps, and curated arsenal routing; distinct from `interrogate`, `tdd`, `autoreview`, and `mneves-verify`. |
-| `council` | changed | Bounded, advisory multi-CLI deliberation; states it is not verification, so it does not duplicate `autoreview` or `mneves-verify`. 2.0.0 moves CLI invocation flags and prompt templates to `references/invocations-and-prompts.md` and adds prototype-first empirical fork resolution. |
+| `council` | changed | Bounded, advisory multi-CLI deliberation; states it is not verification, so it does not duplicate `autoreview` or `mneves-verify`. 2.0.0 moves CLI invocation flags and prompt templates to `references/invocations-and-prompts.md` and adds prototype-first empirical fork resolution. 3.0.0 removes review mode: reviewing a change is `autoreview`'s objective, and the router eval accepted either skill for the same request. |
 | `full-stop` | changed | Fixes from PR #38: runs only on an explicit invocation ("Full stop." as punctuation is not one), no force-push or rewrite of pushed history, the user's and project's rules on asking before a test method stay in force, and existing auto-merge or merge-queue state is reported, never changed. Never merges. |
-| `imagegen-frontend-mobile` | retained | Image-only path for mobile concepts; no overlap with a code skill. |
 | `leaving-pr-comments` | retained | The attribution control that `full-stop`, `babysit-pr` and `takeover` name, each with a standalone fallback line. |
 | `mneves-agent-readiness` | retained | Pairs with the `tools/` assessor. |
 | `mneves-chatgpt-search` | retained | Distinct audience (ChatGPT Search discovery and attribution); no overlap. |
@@ -51,12 +48,27 @@ The opening counts describe the historical refresh inventory.
 | `security-audit` | retained | Owns the six-phase source methodology, the coverage and findings schemas and their Node validators; already says it never claims a deploy gate. Validators unchanged. |
 | `takeover` | retained | Finishing someone else's work with credit kept; no overlap. |
 | `untangle-codebase` | changed | Adapted from caldoai/skills (`442c2991`, MIT). Owns bounded structural refactoring with observed baselines, contract/safety preservation, and independent acceptance. 2.0.0 extracts checklists and decision-log templates into `references/checklists.md`. |
-| `mneves-youtube-decision-system` | added | Added in 2.4.0. Six-stage YouTube decision-engineering workflow (revealed-preference research, floor/ceiling + demand stacking, anti-overfitting packaging, 4 Ps hook, acceptance-criteria scripting, post-publish diagnosis) with `references/reference-and-diagnostics.md`. |
+| `mneves-youtube-decision-system` | added | Added in 2.4.0. Six-stage YouTube decision-engineering workflow (revealed-preference research, floor/ceiling + demand stacking, anti-overfitting packaging, 4 Ps hook, acceptance-criteria scripting, post-publish diagnosis) with `references/reference-and-diagnostics.md`. 3.0.0 absorbs the three YouTube format skills as `references/format-*.md`, with their worked examples unchanged. |
 | `mneves-openbot-routine-pre-wake-checks` | added | Added in 2.4.0. Fail-open compiled Go `checkScript` and Executor code-mode batching workflow for scheduled OpenBot routines so idle cycles skip at zero tokens. |
-| `mneves-explainer-documentary` | added | Added in 2.4.0. Vox-style journalistic explainer documentary workflow (verifiable question, primary sources, 2.5D archive collages, maps/diagrams, ducked audio pacing) with `references/gears-example.md` and `references/reference-study.md`. |
-| `mneves-shorts-2d-in-3d` | added | Added in 2.4.0. 50–62s vertical 9:16 micro-story direction pairing 2D cutout characters with textured 3D worlds and cross-section reveals, with `references/threejs-prompt-and-example.md`. |
-| `mneves-shorts-mechanism-inside` | added | Added in 2.4.0. 28–32s retro-3D arcade-style engineering Shorts with stepped slow-motion, Fresnel X-ray views, live HUD, exponential speed ramp, and seamless loop, with `references/stamp-example.md` and `references/llm-engine-example.md`. |
 | `mneves-bot-mncode-bridge` | added | Added in 2.5.0. Carries the originating mncode thread id on OpenBot notices and returns user-approved OpenBot replies to the same thread with `mncode thread send`, including `/btw` side-chat behaviour for busy threads. |
+
+### Merged and archived root skills (3.0.0)
+
+Decided on 2026-12-22 at the owner's request to keep one skill per objective. Each skill was read
+against its neighbours; no row rests on usage counts.
+
+| Skill | Disposition | Where it went |
+|---|---|---|
+| `mneves-explainer-documentary` | merged | `mneves-youtube-decision-system`, [format-explainer-documentary.md](../skills/mneves-youtube-decision-system/references/format-explainer-documentary.md). |
+| `mneves-shorts-2d-in-3d` | merged | `mneves-youtube-decision-system`, [format-shorts-2d-in-3d.md](../skills/mneves-youtube-decision-system/references/format-shorts-2d-in-3d.md). |
+| `mneves-shorts-mechanism-inside` | merged | `mneves-youtube-decision-system`, [format-shorts-mechanism-inside.md](../skills/mneves-youtube-decision-system/references/format-shorts-mechanism-inside.md). |
+| `imagegen-frontend-mobile` | archived | [archive/imagegen-frontend-mobile](../archive/imagegen-frontend-mobile/ARCHIVED.md). General guidance for one image task, with no script or check of its own. |
+
+Pairs that look alike and stay apart, because they end in different things: `security-audit` (a
+coverage ledger, no changes) and `mneves-security` (fixes and the deploy verdict); `autoreview`
+(findings on a change), `mneves-verify` (a verdict on a claim) and `mneves-expert-review` (a better
+decision or draft); `babysit-pr`, `full-stop`, `takeover` and `modernize` (watch, deliver, finish or
+rescue a pull request).
 
 ### Retired root skills (2.0.0)
 

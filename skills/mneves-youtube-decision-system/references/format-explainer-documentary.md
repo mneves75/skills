@@ -1,12 +1,6 @@
----
-name: mneves-explainer-documentary
-description: Plan and script Vox-style journalistic explainer documentaries from a verifiable question with 2.5D archive collages, maps, diagrams, and audio pacing.
-license: Apache-2.0
----
-
 # Explainer Documentary (Editorial Journalistic Style)
 
-Open with concrete evidence the viewer can examine and pose a question whose answer reframes that opening image. Combine **verifiable reporting**, **clear journalistic narration**, **2.5D parallax archive collages**, and **maps/diagrams integrated with primary artifacts**. See the [audited study of three editorial references](references/reference-study.md) and the [worked 90-second gear-ratio script](references/gears-example.md).
+Open with concrete evidence the viewer can examine and pose a question whose answer reframes that opening image. Combine **verifiable reporting**, **clear journalistic narration**, **2.5D parallax archive collages**, and **maps/diagrams integrated with primary artifacts**. `SKILL.md` links an audited study of three editorial references and a worked 90-second script.
 
 ## From topic to assembly
 

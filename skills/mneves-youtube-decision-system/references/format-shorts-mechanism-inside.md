@@ -1,14 +1,8 @@
----
-name: mneves-shorts-mechanism-inside
-description: Direct 28-32s retro-3D arcade-style vertical engineering Shorts with stepped slow-motion, numbered cards, X-ray views, speed ramp, and seamless loop.
-license: Apache-2.0
----
-
 # The Mechanism Inside (Retro 3D Engineering Formula)
 
 Turn an everyday action that happens too fast to see into a **28–32 second vertical Short (9:16)** with retro 3D video-game aesthetics (PS1/arcade crisp), nonstop motion, and a **seamless loop**. The explanation is **visual-first**: viewers follow the physical or signal path inside the machine in stepped slow-motion, then watch it ramp exponentially back to real speed.
 
-See worked templates in [`references/stamp-example.md`](references/stamp-example.md) (physical mechanism) and [`references/llm-engine-example.md`](references/llm-engine-example.md) (software/AI system).
+`SKILL.md` links two worked templates: a self-inking stamp (physical mechanism) and a language model (software or AI system).
 
 ## Mandatory 6-act script structure (~32s)
 

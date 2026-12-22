@@ -14,6 +14,10 @@ measure whether a *target* codebase is ready for agents.
 
 ## Where things stand
 
+- **3.0.0 candidate** (PR #108, after 2.9.2): one skill per objective, `30 -> 26` root skills. Three
+  YouTube format skills became references of `mneves-youtube-decision-system`, `imagegen-frontend-mobile`
+  is archived and `council` no longer reviews changes. Binding results live in private gate records and
+  the `v3.0.0` tag message.
 - **2.9.2 candidate** corrects readiness help, missing-tool diagnostics and the routing evaluation history.
 - **2.9.1** covers readiness report output, literal release paths and autoreview help.
   Binding results belong in private records and the release tag.
