@@ -14,7 +14,8 @@ measure whether a *target* codebase is ready for agents.
 
 ## Where things stand
 
-- **2.9.1 candidate** covers readiness report output, literal release paths and autoreview help.
+- **2.9.2 candidate** corrects readiness help, missing-tool diagnostics and the routing evaluation history.
+- **2.9.1** covers readiness report output, literal release paths and autoreview help.
   Binding results belong in private records and the release tag.
 - **2.9.0** (PR #107, merge `492257e`, tree `dc9788c`, CI `51133518464`, Pages `51136584485`):
   Claude Opus 5.6 in every Opus seat, `technical-writing` without its
