@@ -151,6 +151,8 @@ the adaptation.
     layer: fixed sentence lengths, one-meaning vocabulary and no "-ing" words. One action per
     instruction, the warning before its step, and full sentences that keep their articles stay
     in the Google and Global English sections.
+18. **Bun starts outside the caller's folder** (`22`). `watch-pr`, `ship-pr` and `statechart`'s Bun
+    fallback no longer run code or load `.env` values from the checkout they are started in.
 
 Frontmatter keys outside the Agent Skills spec move under `metadata:` (`poteto-mode`'s
 `menu-description`, `typescript-best-practices`' `paths`), so strict loaders accept every

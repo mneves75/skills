@@ -7,6 +7,8 @@ import { checkView } from "./frontends/view.ts";
 import { compile } from "./pipeline.ts";
 import { check, messageOf } from "./run.ts";
 
+// See statechart.ts: under Bun this process starts outside the caller's folder.
+if (process.env.STATECHART_CALLER_DIR) process.chdir(process.env.STATECHART_CALLER_DIR);
 const [stage, specFile, configFile, viewFile] = process.argv.slice(2);
 
 try {

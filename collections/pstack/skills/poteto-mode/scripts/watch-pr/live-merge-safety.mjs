@@ -23,7 +23,7 @@ const repository = `${login}/${name}`;
 const path = `repos/${repository}`;
 const shippingCli = fileURLToPath(new URL('./ship-pr', import.meta.url));
 const scratch = mkdtempSync(join(tmpdir(), 'pstack-live-shipping-'));
-const ship = (...args) => JSON.parse(execFileSync('bun', [shippingCli, ...args], { encoding: 'utf8' }));
+const ship = (...args) => JSON.parse(execFileSync(shippingCli, args, { encoding: 'utf8' }));
 function inspect(pr) {
   const result = ship('inspect', '--repo', repository, '--pr', String(pr));
   assert.equal(result.kind, 'inspected');

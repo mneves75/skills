@@ -28,6 +28,7 @@ adaptation: 18-reflect-canary-first-graduation.patch sha256:20f5afc214986bd2513a
 adaptation: 19-astra-routing.patch sha256:6ed0701be14e99c9742244146896c9f8da7dd96a0548a7685cbd6eb61b98495c
 adaptation: 20-opus-5-6-pi-alias.patch sha256:812dceb4f830d3342ff1f8e8ff451fdb9ca5677e37b44ef656265225f1d44a4e
 adaptation: 21-technical-writing-plain-sentences.patch sha256:b98332d53b4b8af69e09f2cf58307c849ce7f84e813e13050a4cb06f4ace2f3c
+adaptation: 22-start-bun-outside-caller-folder.patch sha256:f0727c0bf006649a06ab1d502f55cb58f06b86af1d3affd0b0f514feec0d1ec1
 excluded: poteto-mode/references/dsh-tools.md
 excluded: principle-attack-the-premise
 excluded: principle-boundary-discipline

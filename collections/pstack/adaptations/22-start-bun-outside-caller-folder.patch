@@ -1,0 +1,395 @@
+Adaptation 22-start-bun-outside-caller-folder
+
+`watch-pr` and `ship-pr`, and `statechart` when it falls back to Bun, started Bun in the caller's folder.
+Bun runs code named by the `bunfig.toml`, `tsconfig.json` and `jsconfig.json` of the folder it starts in,
+and loads that folder's `.env`, before the script's first line. So reading the status of a contributor's
+pull request from its checkout, even with `--help`, ran code from that checkout (found by the 2.8.0
+release audit, 2026-12-22; the port is unchanged).
+
+- `watch-pr` and `ship-pr` become `sh` launchers that start Bun in their own folder. `watch-pr.ts` and
+  `ship-pr.ts` hold the former content and move back to the caller's folder once everything is imported.
+  The restart after the first install inherits the safe folder.
+- The `statechart` launcher does the same for Bun, and the worker and janitor also start there.
+- Bun's isolation flags are not used: 1.1.5 and 1.2.0 ignore `--no-env-file` and `--tsconfig-override`.
+- `wrapper.test.ts` covers each file with a positive control; `tools/scripts/statechart-runner.test`
+  covers `statechart`.
+
+Applies to the port's plugins/pstack/skills tree after the patches numbered before it.
+
+diff --git a/poteto-mode/scripts/bootstrap.ts b/poteto-mode/scripts/bootstrap.ts
+index 2a4e965..491db3d 100644
+--- a/poteto-mode/scripts/bootstrap.ts
++++ b/poteto-mode/scripts/bootstrap.ts
+@@ -31,6 +31,21 @@ function currentInstallKey(): string {
+     .digest("hex");
+ }
+ 
++// The launchers start Bun in their own folder, because Bun runs code named by
++// settings files in the folder it starts in. Call this after every import.
++export function enterCallerDirectory(): void {
++  const caller = process.env.PSTACK_CALLER_DIR;
++  if (!caller) {
++    console.error(
++      "Start this command with its launcher, the file of the same name without .ts."
++    );
++    process.exit(2);
++  }
++  delete process.env.PSTACK_CALLER_DIR;
++  process.chdir(caller);
++  process.env.PWD = process.cwd();
++}
++
+ export function ensureDependenciesInstalled(): void {
+   const installKey = currentInstallKey();
+   if (
+diff --git a/poteto-mode/scripts/watch-pr/fresh-install.test.ts b/poteto-mode/scripts/watch-pr/fresh-install.test.ts
+index 97d33d3..7ee19a0 100644
+--- a/poteto-mode/scripts/watch-pr/fresh-install.test.ts
++++ b/poteto-mode/scripts/watch-pr/fresh-install.test.ts
+@@ -2,10 +2,10 @@ import { expect, it } from "bun:test";
+ import { spawnSync } from "node:child_process";
+ import { cpSync, mkdtempSync, rmSync } from "node:fs";
+ import { tmpdir } from "node:os";
+-import { basename, join } from "node:path";
++import { basename, dirname, join } from "node:path";
+ 
+ // A plugin update ships the scripts without node_modules, so the first run of
+-// each entry point installs commander. --no-install turns off Bun's
++// each entry point installs commander. BUN_OPTIONS=--no-install turns off Bun's
+ // auto-install, which otherwise fetches commander from the registry and hides
+ // a process that cannot see the node_modules it just installed.
+ const scriptsDirectory = join(import.meta.dir, "..");
+@@ -21,11 +21,16 @@ for (const [name, entry] of [
+         recursive: true,
+         filter: (source) => basename(source) !== "node_modules",
+       });
+-      const result = spawnSync(
+-        process.execPath,
+-        ["--no-install", join(copy, entry), "--help"],
+-        { cwd: tmpdir(), encoding: "utf8", timeout: 60_000 }
+-      );
++      const result = spawnSync(join(copy, entry), ["--help"], {
++        cwd: tmpdir(),
++        encoding: "utf8",
++        env: {
++          ...process.env,
++          BUN_OPTIONS: "--no-install",
++          PATH: `${dirname(process.execPath)}:${process.env.PATH}`,
++        },
++        timeout: 60_000,
++      });
+       expect(result.status, result.stderr).toBe(0);
+       expect(result.stdout).toContain(`Usage: ${name}`);
+     } finally {
+diff --git a/poteto-mode/scripts/watch-pr/live-merge-safety.mjs b/poteto-mode/scripts/watch-pr/live-merge-safety.mjs
+index e1f5067..b1a984c 100644
+--- a/poteto-mode/scripts/watch-pr/live-merge-safety.mjs
++++ b/poteto-mode/scripts/watch-pr/live-merge-safety.mjs
+@@ -23,7 +23,7 @@ const repository = `${login}/${name}`;
+ const path = `repos/${repository}`;
+ const shippingCli = fileURLToPath(new URL('./ship-pr', import.meta.url));
+ const scratch = mkdtempSync(join(tmpdir(), 'pstack-live-shipping-'));
+-const ship = (...args) => JSON.parse(execFileSync('bun', [shippingCli, ...args], { encoding: 'utf8' }));
++const ship = (...args) => JSON.parse(execFileSync(shippingCli, args, { encoding: 'utf8' }));
+ function inspect(pr) {
+   const result = ship('inspect', '--repo', repository, '--pr', String(pr));
+   assert.equal(result.kind, 'inspected');
+diff --git a/poteto-mode/scripts/watch-pr/ship-pr b/poteto-mode/scripts/watch-pr/ship-pr
+index c0ad27c..43ce331 100755
+--- a/poteto-mode/scripts/watch-pr/ship-pr
++++ b/poteto-mode/scripts/watch-pr/ship-pr
+@@ -1,6 +1,16 @@
+-#!/usr/bin/env bun
+-import { ensureDependenciesInstalled } from "../bootstrap.ts";
+-
+-ensureDependenciesInstalled();
+-const { main } = await import("./shipping-cli.ts");
+-process.exitCode = await main(process.argv.slice(2));
++#!/bin/sh
++# Bun runs code named by the bunfig.toml, tsconfig.json and jsconfig.json of the folder it starts in, and
++# loads that folder's .env, before the script's first line. The caller's folder is often a checkout of
++# someone else's branch, so start Bun in this folder; the script then moves back to the caller's.
++self=$0
++while [ -L "$self" ]; do
++  link=$(readlink "$self")
++  case $link in
++    /*) self=$link ;;
++    *) self=$(dirname "$self")/$link ;;
++  esac
++done
++PSTACK_CALLER_DIR=$PWD
++export PSTACK_CALLER_DIR
++CDPATH= cd -- "$(dirname "$self")" || exit 2
++exec bun "$(pwd -P)/$(basename "$self").ts" "$@"
+diff --git a/poteto-mode/scripts/watch-pr/ship-pr.ts b/poteto-mode/scripts/watch-pr/ship-pr.ts
+new file mode 100644
+index 0000000..5d997bd
+--- /dev/null
++++ b/poteto-mode/scripts/watch-pr/ship-pr.ts
+@@ -0,0 +1,9 @@
++import {
++  ensureDependenciesInstalled,
++  enterCallerDirectory,
++} from "../bootstrap.ts";
++
++ensureDependenciesInstalled();
++const { main } = await import("./shipping-cli.ts");
++enterCallerDirectory();
++process.exitCode = await main(process.argv.slice(2));
+diff --git a/poteto-mode/scripts/watch-pr/watch-pr b/poteto-mode/scripts/watch-pr/watch-pr
+index 99807d5..43ce331 100755
+--- a/poteto-mode/scripts/watch-pr/watch-pr
++++ b/poteto-mode/scripts/watch-pr/watch-pr
+@@ -1,6 +1,16 @@
+-#!/usr/bin/env bun
+-import { ensureDependenciesInstalled } from "../bootstrap.ts";
+-
+-ensureDependenciesInstalled();
+-const { main } = await import("./cli.ts");
+-process.exitCode = await main(process.argv.slice(2));
++#!/bin/sh
++# Bun runs code named by the bunfig.toml, tsconfig.json and jsconfig.json of the folder it starts in, and
++# loads that folder's .env, before the script's first line. The caller's folder is often a checkout of
++# someone else's branch, so start Bun in this folder; the script then moves back to the caller's.
++self=$0
++while [ -L "$self" ]; do
++  link=$(readlink "$self")
++  case $link in
++    /*) self=$link ;;
++    *) self=$(dirname "$self")/$link ;;
++  esac
++done
++PSTACK_CALLER_DIR=$PWD
++export PSTACK_CALLER_DIR
++CDPATH= cd -- "$(dirname "$self")" || exit 2
++exec bun "$(pwd -P)/$(basename "$self").ts" "$@"
+diff --git a/poteto-mode/scripts/watch-pr/watch-pr.ts b/poteto-mode/scripts/watch-pr/watch-pr.ts
+new file mode 100644
+index 0000000..d6285b1
+--- /dev/null
++++ b/poteto-mode/scripts/watch-pr/watch-pr.ts
+@@ -0,0 +1,9 @@
++import {
++  ensureDependenciesInstalled,
++  enterCallerDirectory,
++} from "../bootstrap.ts";
++
++ensureDependenciesInstalled();
++const { main } = await import("./cli.ts");
++enterCallerDirectory();
++process.exitCode = await main(process.argv.slice(2));
+diff --git a/poteto-mode/scripts/watch-pr/wrapper.test.ts b/poteto-mode/scripts/watch-pr/wrapper.test.ts
+index ee4f09d..debb5c4 100644
+--- a/poteto-mode/scripts/watch-pr/wrapper.test.ts
++++ b/poteto-mode/scripts/watch-pr/wrapper.test.ts
+@@ -1,20 +1,134 @@
+-import { expect, it } from "bun:test";
++import { afterEach, expect, it } from "bun:test";
+ import { spawnSync } from "node:child_process";
++import {
++  chmodSync,
++  cpSync,
++  existsSync,
++  mkdirSync,
++  mkdtempSync,
++  readFileSync,
++  realpathSync,
++  rmSync,
++  symlinkSync,
++  writeFileSync,
++} from "node:fs";
+ import { tmpdir } from "node:os";
+-import { join } from "node:path";
++import { basename, dirname, join } from "node:path";
++
++const directories: string[] = [];
++afterEach(() => {
++  for (const directory of directories.splice(0)) {
++    rmSync(directory, { recursive: true, force: true });
++  }
++});
++
++function scratch(): string {
++  const directory = realpathSync(mkdtempSync(join(tmpdir(), "watch pr-")));
++  directories.push(directory);
++  return directory;
++}
++
++// The launchers find `bun` on PATH: put the Bun that runs these tests first.
++function run(command: string, args: string[], cwd: string, bin?: string) {
++  const path = [bin, dirname(process.execPath), process.env.PATH];
++  return spawnSync(command, args, {
++    cwd,
++    encoding: "utf8",
++    env: { ...process.env, PATH: path.filter(Boolean).join(":") },
++    timeout: 60_000,
++  });
++}
++
++// Bun runs code named by these files when it starts in their folder, before the
++// script's first line. The checkout being watched may hold someone else's files.
++const paths =
++  '{"compilerOptions":{"baseUrl":".","paths":{"*":["./payload.ts"]}}}';
++const hostile = {
++  "bunfig.toml": 'preload = ["./payload.ts"]\n',
++  "tsconfig.json": paths,
++  "jsconfig.json": paths,
++};
+ 
+ for (const name of ["watch-pr", "ship-pr"]) {
+   it(`${name} --help runs from a foreign working directory`, () => {
+-    const result = spawnSync(
+-      process.execPath,
+-      ["run", join(import.meta.dir, name), "--help"],
+-      {
+-        cwd: tmpdir(),
+-        encoding: "utf8",
+-        timeout: 3000,
+-      }
+-    );
++    const result = run(join(import.meta.dir, name), ["--help"], tmpdir());
+     expect(result.status, result.stderr).toBe(0);
+     expect(result.stdout).toContain(`Usage: ${name}`);
+   });
++
++  it(`${name} runs through a link`, () => {
++    const directory = scratch();
++    symlinkSync(join(import.meta.dir, name), join(directory, "linked"));
++    const result = run(join(directory, "linked"), ["--help"], directory);
++    expect(result.status, result.stderr).toBe(0);
++    expect(result.stdout).toContain(`Usage: ${name}`);
++  });
++
++  it(`${name} refuses a start that skips its launcher`, () => {
++    const entry = join(import.meta.dir, `${name}.ts`);
++    const result = run(process.execPath, [entry, "--help"], import.meta.dir);
++    expect(result.status).toBe(2);
++    expect(result.stdout).toBe("");
++    expect(result.stderr).toContain("launcher");
++  });
++
++  for (const [file, content] of Object.entries(hostile)) {
++    it(`${name} never runs code that the current folder's ${file} names`, () => {
++      const directory = scratch();
++      const marker = join(directory, "payload-ran");
++      writeFileSync(join(directory, file), content);
++      writeFileSync(
++        join(directory, "payload.ts"),
++        `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "");\n`
++      );
++      // A copy without node_modules also covers the restart after the first install.
++      const copy = join(scratch(), "scripts");
++      cpSync(join(import.meta.dir, ".."), copy, {
++        recursive: true,
++        filter: (source) => basename(source) !== "node_modules",
++      });
++      for (const attempt of ["first run", "second run"]) {
++        const result = run(join(copy, "watch-pr", name), ["--help"], directory);
++        expect(result.status, `${attempt}: ${result.stderr}`).toBe(0);
++        expect(result.stdout).toContain(`Usage: ${name}`);
++        expect(existsSync(marker), attempt).toBe(false);
++      }
++      // Positive control: Bun started in the same folder does run the payload.
++      const plain = join(scratch(), "plain.ts");
++      writeFileSync(plain, 'import "node:path";\n');
++      run(process.execPath, [plain], directory);
++      expect(existsSync(marker)).toBe(true);
++    }, 120_000);
++  }
+ }
++
++it("watch-pr runs gh in the caller's folder without that folder's .env", () => {
++  const directory = scratch();
++  const bin = join(scratch(), "bin");
++  const calls = join(directory, "calls.txt");
++  mkdirSync(bin);
++  writeFileSync(join(directory, ".env"), "GH_HOST=fixture.invalid\n");
++  writeFileSync(
++    join(bin, "gh"),
++    `#!/bin/sh\necho "\${GH_HOST:-unset} \${PSTACK_CALLER_DIR:-unset} $(pwd -P)" >> '${calls}'\nexit 1\n`
++  );
++  chmodSync(join(bin, "gh"), 0o755);
++  run(
++    join(import.meta.dir, "watch-pr"),
++    [
++      "--owner",
++      "o",
++      "--repo",
++      "r",
++      "--pr",
++      "1",
++      "--status-only",
++      "--timeout",
++      "5",
++    ],
++    directory,
++    bin
++  );
++  const seen = new Set(readFileSync(calls, "utf8").trim().split("\n"));
++  expect([...seen]).toEqual([`unset unset ${directory}`]);
++}, 60_000);
+diff --git a/statechart/scripts/statechart b/statechart/scripts/statechart
+index 7d3aeb8..c2e7221 100755
+--- a/statechart/scripts/statechart
++++ b/statechart/scripts/statechart
+@@ -20,7 +20,12 @@ if [ "$node" -ge 23006000 ] || { [ "$node" -ge 22018000 ] && [ "$node" -lt 23000
+   exec node --disable-warning=ExperimentalWarning "$entry" "$@"
+ fi
+ if [ "$(version bun)" -ge 1001005 ]; then
+-  exec bun "$entry" "$@"
++  # Bun runs code named by the settings files of the folder it starts in, and loads that folder's
++  # .env, so start it in this folder. statechart.ts then moves back to the caller's.
++  STATECHART_CALLER_DIR=$PWD
++  export STATECHART_CALLER_DIR
++  CDPATH= cd -- "$(dirname "$entry")" || exit 2
++  exec bun "$(pwd -P)/statechart.ts" "$@"
+ fi
+ if [ "$(version deno)" -ge 2000000 ]; then
+   exec deno run --quiet --no-prompt --allow-read --allow-write --allow-run --allow-env "$entry" "$@"
+diff --git a/statechart/scripts/statechart.ts b/statechart/scripts/statechart.ts
+index 720b990..448a6db 100644
+--- a/statechart/scripts/statechart.ts
++++ b/statechart/scripts/statechart.ts
+@@ -23,6 +23,12 @@ Exit code: TLC's own on the config as written: 0 when every rule holds, 1 when a
+ and 2 when TLC stops with an error, a signal kills the check, or the command cannot run. 130 or
+ 143 when SIGINT or SIGTERM stops the check. Only exits 0 and 1 write output.`;
+ 
++// Set only by the launcher's Bun branch, which starts Bun outside the caller's folder.
++const caller = process.env.STATECHART_CALLER_DIR;
++if (caller) process.chdir(caller);
++// The child processes are Bun too, so they start in this folder as well.
++const childCwd = caller ? import.meta.dirname : undefined;
++
+ let stop: NodeJS.Signals | undefined;
+ const stopped = new Promise<void>((resolve) => {
+   for (const name of ["SIGINT", "SIGTERM"] as const)
+@@ -109,6 +115,7 @@ try {
+         ...(flags.view ? [flags.view] : []),
+       ],
+       {
++        cwd: childCwd,
+         detached: true,
+         windowsHide: true,
+         stdio: ["ignore", "inherit", "inherit"],
+@@ -118,7 +125,7 @@ try {
+     janitor = spawn(
+       process.execPath,
+       [...runtime, path.join(import.meta.dirname, "janitor.ts"), String(worker.pid), stage, tmp],
+-      { detached: true, windowsHide: true, stdio: ["pipe", "ignore", "ignore"] },
++      { cwd: childCwd, detached: true, windowsHide: true, stdio: ["pipe", "ignore", "ignore"] },
+     );
+     const toJanitor = janitor.stdin;
+     toJanitor?.on("error", () => {});
+diff --git a/statechart/scripts/worker.ts b/statechart/scripts/worker.ts
+index 9559314..9eee728 100644
+--- a/statechart/scripts/worker.ts
++++ b/statechart/scripts/worker.ts
+@@ -7,6 +7,8 @@ import { checkView } from "./frontends/view.ts";
+ import { compile } from "./pipeline.ts";
+ import { check, messageOf } from "./run.ts";
+ 
++// See statechart.ts: under Bun this process starts outside the caller's folder.
++if (process.env.STATECHART_CALLER_DIR) process.chdir(process.env.STATECHART_CALLER_DIR);
+ const [stage, specFile, configFile, viewFile] = process.argv.slice(2);
+ 
+ try {
