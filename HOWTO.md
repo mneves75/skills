@@ -1195,8 +1195,9 @@ Do not edit production code or commit changes.
    (stating its assumption if absent), maps contracts and existing tests, and posts a capped
    plan of up to 15 attacks.
 3. It writes local synthetic chaos tests expecting correct behavior, executes them within
-   the 3-round and 2-try inconclusive caps, confirms runner discovery, and applies the
-   defense-lawyer check to every `KILLED` finding.
+   the 3-round and 2-try inconclusive caps, confirms every planned in-scope attack was
+   discovered and executed (reporting `incomplete` instead of `passed` if any intended attack
+   went unexecuted), and applies the defense-lawyer check to every `KILLED` finding.
 4. It keeps gap-covering `SURVIVED` tests as permanent regressions, keeps unmerged-change
    `KILLED` tests enabled with minimal repros (routing already-landed findings to a follow-up
    branch or ticket), discards redundant or inconclusive tests, and delivers the report.

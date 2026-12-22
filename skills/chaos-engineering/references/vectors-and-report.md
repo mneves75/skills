@@ -58,8 +58,8 @@ requested):
 - **Target & revision:** <PR / branch diff / commit range / scoped paths> @ <SHA>
 - **Baseline:** `<command>` → <result> (<executed count>)
 - **Domain criticality:** <source doc path, or "assumed: ...">
-- **Rounds:** <n>/3 · **Attacks:** <total> · `KILLED` <k> · `SURVIVED` <s> · `INCONCLUSIVE` <i> · promoted <p>
-- **Verdict:** `found-bugs` | `passed` | `incomplete`
+- **Rounds:** <n>/3 · **Attacks:** <total> · `KILLED` <k> · `SURVIVED` <s> · `INCONCLUSIVE` <i> · unexecuted <u> · promoted <p>
+- **Verdict:** `found-bugs` | `passed` | `incomplete` (`found-bugs` takes precedence; any unexecuted intended in-scope attack or zero conclusive checks → `incomplete`; `passed` requires full in-scope execution and zero unresolved `KILLED`)
 
 ## KILLED (findings, by severity)
 

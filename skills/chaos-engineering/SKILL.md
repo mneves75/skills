@@ -75,8 +75,10 @@ Follow the repository's existing test runner and naming conventions (for example
   network calls or real accounts.
 - Assert the **expected correct behavior** under stress — never assert the current buggy
   behavior — so a failing attack exposes a real defect and becomes a regression test once fixed.
-- Verify the test runner actually discovered and executed every intended test. An empty glob,
-  skipped suite, or vacuous exit-0 is a coverage gap, never `SURVIVED`.
+- Verify the test runner actually discovered and executed every intended test. Account for
+  every planned attack in scope as executed (`KILLED`/`SURVIVED`), `INCONCLUSIVE`, or
+  explicitly removed from scope with a documented reason. An empty glob, skipped suite,
+  silently omitted test, or vacuous exit-0 is an unexecuted coverage gap, never `SURVIVED`.
 
 **Hard caps:**
 
@@ -98,10 +100,14 @@ Use the fixed vocabulary:
 
 **Verdict rule:**
 
-- `found-bugs` if any unresolved `KILLED` finding remains.
-- `passed` only when at least one conclusive attack ran and zero unresolved `KILLED` findings
-  remain.
-- `incomplete` if zero conclusive attacks ran (never mark an all-inconclusive run `passed`).
+- `found-bugs` if any unresolved `KILLED` finding remains (always takes precedence, even when
+  coverage is partial).
+- `incomplete` if zero conclusive attacks ran, or if any intended planned attack was never
+  executed (undiscovered, skipped, or omitted by the runner) unless explicitly removed from
+  scope with a documented reason.
+- `passed` only when every planned attack remaining in scope executed with at least one
+  conclusive result, zero intended attacks went unexecuted, and zero unresolved `KILLED`
+  findings remain.
 
 **Defense-lawyer test:** before sealing each `KILLED` finding, check whether a documented spec,
 contract, guideline, or intentional caller decision makes the behavior intended. If a plausible

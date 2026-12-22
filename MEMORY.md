@@ -14,6 +14,10 @@ measure whether a *target* codebase is ready for agents.
 
 ## Where things stand
 
+- **3.0.1 candidate** (after 3.0.0 `8aae099`): fixes `LOW-01` in `chaos-engineering` so partial test
+  execution reports `incomplete` instead of `passed` (while preserving `found-bugs` precedence),
+  with aligned report template, `HOWTO.md`, and rebuilt `site/` pages. Binding results live in
+  private gate records and the `v3.0.1` tag message.
 - **3.0.0 candidate** (PR #108, after 2.9.2): one skill per objective, `30 -> 26` root skills. Three
   YouTube format skills became references of `mneves-youtube-decision-system`, `imagegen-frontend-mobile`
   is archived and `council` no longer reviews changes. Binding results live in private gate records and
