@@ -34,6 +34,11 @@ interface PackageJson {
 // TypeScript-Specific Check Runners
 // ============================================================================
 
+/** Keep the check failed, but distinguish a missing runner from a project failure. */
+function commandFailure(tool: "bun" | "bunx", failure: string): CheckResult {
+	return { pass: false, details: Bun.which(tool) ? failure : `Cannot run check: ${tool} is missing from PATH` };
+}
+
 const tsSpecificRunners: Record<string, CheckRunner> = {
 	// =========================================================================
 	// STYLE & VALIDATION (TypeScript-specific)
@@ -165,7 +170,7 @@ const tsSpecificRunners: Record<string, CheckRunner> = {
 
 			return { pass: true, details: "No linter to check" };
 		} catch {
-			return { pass: false, details: "Lint errors present" };
+			return commandFailure("bunx", "Lint errors present");
 		}
 	},
 
@@ -228,7 +233,7 @@ const tsSpecificRunners: Record<string, CheckRunner> = {
 			await runCommand(180000)`cd ${ctx.app.path} && bun run build 2>&1`;
 			return { pass: true, details: "Build successful" };
 		} catch {
-			return { pass: false, details: "Build failed" };
+			return commandFailure("bun", "Build failed");
 		}
 	},
 
@@ -300,7 +305,7 @@ const tsSpecificRunners: Record<string, CheckRunner> = {
 			await runCommand(120000)`cd ${ctx.app.path} && bun test 2>&1`;
 			return { pass: true, details: "All tests pass" };
 		} catch {
-			return { pass: false, details: "Tests failed or timed out" };
+			return commandFailure("bun", "Tests failed or timed out");
 		}
 	},
 
@@ -343,7 +348,7 @@ const tsSpecificRunners: Record<string, CheckRunner> = {
 				details: `${Math.floor(elapsed / 1000)}s`,
 			};
 		} catch {
-			return { pass: false, details: "Tests failed or timed out" };
+			return commandFailure("bun", "Tests failed or timed out");
 		}
 	},
 

@@ -150,6 +150,7 @@ cd /path/to/your-project
 
 Redirect stdout to save a Markdown, HTML or JSON report. Progress goes to stderr.
 `--help` lists every option (`--min-level` for CI gates, `--app` for monorepos, `--skip-tests`).
+The compiled checker starts without Bun, but JavaScript and TypeScript checks still use `bun` for builds and tests and `bunx` for lint.
 The skip flags skip only the test-run and build-verification checks. Lint, type, dependency
 and task-listing checks still run the project's toolchain (`mvn compile`, `./gradlew`,
 `cargo check`, `cargo clippy`, `bunx eslint` and similar), which can execute code the

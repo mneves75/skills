@@ -31,6 +31,15 @@ If you installed one of the four, take it out the way you put it in; a copy left
   and that reviewing a diff selects `autoreview`, not `council`.
 - `mneves-mode` routes video work to the YouTube skill.
 
+## [2.9.2] - 2026-12-22
+
+### Fixed
+- Readiness help shows the launcher or the standalone binary that users can actually run.
+  A missing `bun` or `bunx` now gets its own diagnostic for JavaScript and TypeScript checks.
+  The affected check still fails, so a missing tool cannot improve a score.
+- The routing evaluation history for revision 18 identifies the final 2.8.0 baseline and
+  includes O12 among the clarified cases. The cases and their expected answers are unchanged.
+
 ## [2.9.1] - 2026-12-22
 
 ### Fixed
