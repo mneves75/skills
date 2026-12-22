@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.9.2] - 2026-12-22
+
+### Fixed
+- **`chaos-engineering`** (`skills/chaos-engineering/SKILL.md`,
+  `skills/chaos-engineering/references/vectors-and-report.md`, `HOWTO.md`): close `LOW-01` by
+  requiring `incomplete` whenever any planned in-scope attack went unexecuted (undiscovered,
+  skipped, or silently omitted by the runner) unless explicitly removed from scope with a
+  documented reason; `found-bugs` keeps precedence and `passed` requires full in-scope execution
+  with at least one conclusive result and zero unresolved `KILLED` findings.
+
 ## [2.9.1] - 2026-12-22
 
 ### Fixed

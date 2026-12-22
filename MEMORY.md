@@ -14,8 +14,14 @@ measure whether a *target* codebase is ready for agents.
 
 ## Where things stand
 
-- **2.9.1 candidate** covers readiness report output, literal release paths and autoreview help.
-  Binding results belong in private records and the release tag.
+- **2.9.2 candidate**: closes `chaos-engineering` `LOW-01` (partial execution now yields
+  `incomplete` instead of `passed`, keeping `found-bugs` precedence) in `SKILL.md`,
+  `references/vectors-and-report.md`, and `HOWTO.md`. `tools/scripts/install-skills.test.py`
+  audited with `mneves-prune-tests` + `cccc` (0 tests pruned, 0 new tests written). Binding
+  results live in private gate records and the `v2.9.2` tag message.
+- **2.9.1** (2026-12-22): merged as `6add2db` (PR #115, tagged `v2.9.1`, tree `79ea78a`; CI
+  `51155168470`, Pages `51157947263`), covering readiness report output, literal release paths,
+  and autoreview help.
 - **2.9.0** (PR #107, merge `492257e`, tree `dc9788c`, CI `51133518464`, Pages `51136584485`):
   Claude Opus 5.6 in every Opus seat, `technical-writing` without its
   controlled-language layer, and the fixes from a full release audit: `deploy.sh` accepts only the
