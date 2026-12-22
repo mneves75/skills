@@ -1,12 +1,6 @@
----
-name: mneves-shorts-2d-in-3d
-description: Direct 50-62s vertical 9:16 micro-stories with expressive 2D characters in textured 3D worlds, word-by-word captions, and cross-section reveals.
-license: Apache-2.0
----
-
 # From Gesture to Twist (2D Characters in 3D Worlds)
 
-Tell a curiosity, paradox, or true micro-story in **50–62 vertical seconds (9:16)** combining expressive 2D cutout/billboard characters (bold outlines, instant facial swaps) inside textured 3D environments, driven by brisk narration, visual humor, and a **spatial cross-section or scale-shift reveal**. See the [Three.js prompt template and worked 52-second example](references/threejs-prompt-and-example.md).
+Tell a curiosity, paradox, or true micro-story in **50–62 vertical seconds (9:16)** combining expressive 2D cutout/billboard characters (bold outlines, instant facial swaps) inside textured 3D environments, driven by brisk narration, visual humor, and a **spatial cross-section or scale-shift reveal**. `SKILL.md` links a Three.js prompt template with a worked 52-second example.
 
 ## Narrative structure (5 beats, fast pacing)
 

@@ -5,15 +5,40 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.0] - 2026-12-22
+
+One skill per objective: 30 root skills become 26. Breaking, because four installable names are gone.
+
+### Removed
+- **Three YouTube format skills**, merged into `mneves-youtube-decision-system`:
+  `mneves-explainer-documentary`, `mneves-shorts-2d-in-3d` and `mneves-shorts-mechanism-inside` are
+  now `references/format-*.md` there, with their worked examples unchanged. Ask for the video as
+  before; with a settled topic the skill starts at the script.
+- **`imagegen-frontend-mobile`**, archived in `archive/` with its license. Its file is named
+  `ARCHIVED.md`, so no installer or agent finds it.
+- **`council` review mode**. Reviewing a change belongs to `autoreview`; the council argues about
+  plans only.
+
+If you installed one of the four, take it out the way you put it in; a copy left behind keeps loading:
+- **skills CLI, in a project**: run `npx skills@latest remove <name>` there. For the video formats, then run
+  `npx skills@latest add mneves75/skills --skill mneves-youtube-decision-system`, which also updates an
+  existing copy.
+- **skills CLI, user-wide**: the same two commands with `-g`.
+- **git clone**: `git -C <dir> pull` removes the four folders and updates the YouTube skill.
+
+### Changed
+- **Catalog evals**: four new cases check that each merged video format selects the YouTube skill
+  and that reviewing a diff selects `autoreview`, not `council`.
+- `mneves-mode` routes video work to the YouTube skill.
+
 ## [2.9.2] - 2026-12-22
 
 ### Fixed
-- **`chaos-engineering`** (`skills/chaos-engineering/SKILL.md`,
-  `skills/chaos-engineering/references/vectors-and-report.md`, `HOWTO.md`): close `LOW-01` by
-  requiring `incomplete` whenever any planned in-scope attack went unexecuted (undiscovered,
-  skipped, or silently omitted by the runner) unless explicitly removed from scope with a
-  documented reason; `found-bugs` keeps precedence and `passed` requires full in-scope execution
-  with at least one conclusive result and zero unresolved `KILLED` findings.
+- Readiness help shows the launcher or the standalone binary that users can actually run.
+  A missing `bun` or `bunx` now gets its own diagnostic for JavaScript and TypeScript checks.
+  The affected check still fails, so a missing tool cannot improve a score.
+- The routing evaluation history for revision 18 identifies the final 2.8.0 baseline and
+  includes O12 among the clarified cases. The cases and their expected answers are unchanged.
 
 ## [2.9.1] - 2026-12-22
 
