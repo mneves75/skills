@@ -13,10 +13,10 @@
 	},
 	"type": "module",
 	"bin": {
-		"readiness-check": "./readiness-check.ts"
+		"readiness-check": "./readiness-check.sh"
 	},
 	"scripts": {
-		"readiness-check": "bun --bun readiness-check.ts",
+		"readiness-check": "./readiness-check.sh",
 		"typecheck": "tsc --noEmit",
 		"lint": "biome check . --formatter-enabled=false",
 		"test": "bun test",

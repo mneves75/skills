@@ -30,7 +30,7 @@ The assessor ships only in a full clone; a single-skill install has the manual a
 ```bash
 git clone https://github.com/mneves75/skills.git ~/src/skills
 cd ~/src/skills/tools && bun install
-alias readiness-check='bun --bun ~/src/skills/tools/readiness-check.ts'
+alias readiness-check='~/src/skills/tools/readiness-check.sh'
 
 # Run assessment on any codebase
 cd your-project

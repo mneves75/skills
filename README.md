@@ -148,7 +148,7 @@ It assesses the current directory:
 git clone https://github.com/mneves75/skills.git
 cd skills/tools && bun install
 cd /path/to/your-project
-bun --bun /path/to/skills/tools/readiness-check.ts --format=html --output=report.html
+/path/to/skills/tools/readiness-check.sh --format=html --output=report.html
 ```
 
 `--help` lists every option (`--min-level` for CI gates, `--app` for monorepos, `--skip-tests`).

@@ -176,15 +176,15 @@ h3{font-size:1.3rem;letter-spacing:-.015em;overflow-wrap:anywhere}
 </section>
 <section class="tool" aria-labelledby="h-tool">
   <div><h2 id="h-tool">Find where the feedback loop breaks.</h2><p><code>mneves-agent-readiness</code> uses a Bun + TypeScript assessor with no runtime dependencies. It comes with the repository (a full clone), not with a single-skill install. Point it at a project you trust: its checks run that project's own tools.</p><pre tabindex="0"><code>cd /path/to/your-project
-bun --bun /path/to/skills/tools/readiness-check.ts \
+/path/to/skills/tools/readiness-check.sh \
   --format=html --output=report.html
 
 # Skip test and build runs (lint still runs project tools)
-bun --bun /path/to/skills/tools/readiness-check.ts \
+/path/to/skills/tools/readiness-check.sh \
   --skip-tests --skip-build
 
 # Gate a CI job
-bun --bun /path/to/skills/tools/readiness-check.ts \
+/path/to/skills/tools/readiness-check.sh \
   --min-level=3</code></pre></div>
   <aside class="sample" aria-labelledby="h-sample"><h3 id="h-sample">A real sample assessment.</h3><p class="result">FastAPI · 61.7% · L3 Standardized</p><p class="provenance">Test and build runs skipped, at commit <code>9a8a13f</code>, 2026-08-26.</p><p>Style scored 88%. Documentation was strong; task discovery and product signals were weakest. This is a historical example, not a benchmark of these skills.</p><a href="fastapi.html">Read the sample report</a></aside>
 </section>

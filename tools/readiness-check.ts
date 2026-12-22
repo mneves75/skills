@@ -16,7 +16,7 @@
  * - Multiple scoring modes (weighted, strict, average)
  *
  * @usage
- *   bun run tools/readiness-check.ts [options]
+ *   tools/readiness-check.sh [options]   (starts Bun outside the assessed folder; see that file)
  *
  * @options
  *   --format=md|json|html  Output format (default: md)
@@ -1334,10 +1334,10 @@ function showHelp(): void {
 				{ long: "notes", description: "Generate session notes file" },
 			],
 			examples: [
-				{ command: "bun run tools/readiness-check.ts", description: "Run with markdown output" },
-				{ command: "bun run tools/readiness-check.ts --format=html --output=report.html", description: "HTML dashboard" },
-				{ command: "bun run tools/readiness-check.ts --scoring=strict --min-level=3", description: "CI gate at L3 (strict)" },
-				{ command: "bun run tools/readiness-check.ts --language=go --skip-tests", description: "Force Go language" },
+				{ command: "tools/readiness-check.sh", description: "Run with markdown output" },
+				{ command: "tools/readiness-check.sh --format=html --output=report.html", description: "HTML dashboard" },
+				{ command: "tools/readiness-check.sh --scoring=strict --min-level=3", description: "CI gate at L3 (strict)" },
+				{ command: "tools/readiness-check.sh --language=go --skip-tests", description: "Force Go language" },
 			],
 		}),
 	);
@@ -1349,6 +1349,17 @@ function isScoringMode(value: string): value is ScoringMode {
 
 async function main(): Promise<number> {
 	const startTime = Date.now();
+
+	// Bun reads settings that can run code from the folder it starts in, so readiness-check.sh starts it
+	// here and names the folder to assess. A direct start would already have read that folder's settings.
+	const assessed = process.env["READINESS_CHECK_DIR"];
+	if (!assessed) {
+		console.error("readiness-check: start it with tools/readiness-check.sh, from the folder to assess");
+		return EXIT_CODES.FATAL_ERROR;
+	}
+	delete process.env["READINESS_CHECK_DIR"];
+	process.chdir(assessed);
+	process.env["PWD"] = process.cwd();
 
 	const args = parseArgs(process.argv.slice(2), {
 		flags: ["help", "h", "skip-tests", "skip-build", "verbose", "v", "notes"],

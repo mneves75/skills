@@ -35,6 +35,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   both records again right before the merge and before the tag, and stops if either one changed. A tag
   push that failed can be retried with `--tag`: the script reuses its local tag when the target and the
   message match. `deploy.test.sh` covers each case. First reviewed in #87 and #89.
+- **The readiness checker starts through `tools/readiness-check.sh`.** Bun reads `bunfig.toml`,
+  `tsconfig.json`, `jsconfig.json` and `.env` from the folder it starts in, and the first three can name
+  code to run, so assessing a folder ran that code even with `--help`. The launcher starts Bun in
+  `tools/` and the checker then moves to the assessed folder. Replace
+  `bun --bun <clone>/tools/readiness-check.ts` with `<clone>/tools/readiness-check.sh` in scripts and
+  aliases: a direct start now exits 2 and names the launcher. The checks still run the project's own
+  tools, so assess only repositories you trust, or use a sandbox.
 
 ## [2.7.0] - 2026-12-19
 

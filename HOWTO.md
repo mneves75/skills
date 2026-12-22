@@ -912,11 +912,11 @@ git clone https://github.com/mneves75/skills.git ~/src/skills
 cd ~/src/skills/tools && bun install
 
 cd /path/to/your-project
-bun --bun ~/src/skills/tools/readiness-check.ts                     # markdown to stdout
-bun --bun ~/src/skills/tools/readiness-check.ts --format=html --output=report.html
-bun --bun ~/src/skills/tools/readiness-check.ts --skip-tests --skip-build   # skips test-run and build checks only
-bun --bun ~/src/skills/tools/readiness-check.ts --min-level=3       # exit 1 below L3, for CI
-bun --bun ~/src/skills/tools/readiness-check.ts --app packages/api  # one app in a monorepo
+~/src/skills/tools/readiness-check.sh                     # markdown to stdout
+~/src/skills/tools/readiness-check.sh --format=html --output=report.html
+~/src/skills/tools/readiness-check.sh --skip-tests --skip-build   # skips test-run and build checks only
+~/src/skills/tools/readiness-check.sh --min-level=3       # exit 1 below L3, for CI
+~/src/skills/tools/readiness-check.sh --app packages/api  # one app in a monorepo
 ```
 
 `--help` lists the rest (`--format json`, `--scoring strict|average`, `--language`).

@@ -44,7 +44,7 @@ Users install with `npx skills@latest add mneves75/skills` or a plain `git clone
 │   ├── mneves-shorts-mechanism-inside/          # 28-32s retro-3D engineering Shorts workflow (+ references/)
 │   └── mneves-bot-mncode-bridge/            # mncode thread <-> OpenBot notice and approved-reply bridge
 ├── collections/pstack/       # 43 vendored pstack skills (MIT); sources.json + adaptations/ -> tools/scripts/sync-pstack.sh
-├── tools/                    # Readiness assessor (Bun + TypeScript): readiness-check.ts + lib/
+├── tools/                    # Readiness assessor (Bun + TypeScript): readiness-check.sh starts readiness-check.ts + lib/
 │   ├── routing-eval/         # cases.json: frozen routing-eval cases and the anchors that decide them
 │   └── scripts/              # init.sh (setup), deploy.sh (gated merge -> CI/Pages -> served bytes -> tag), site build, sync, checks; each with its test
 ├── HOWTO.md                  # Per-skill usage guide with examples (rendered to site/howto.html)
@@ -96,7 +96,7 @@ python3 tools/scripts/install-skills.py --list-profiles  # curated install profi
 python3 tools/scripts/install-skills.test.py  # install-skills dry-run, babysit exclusion, and local-edit protection tests
 tools/scripts/check-defaults-block.sh   # model ids only inside the orchestrator's Defaults block, with its verified-on date
 bash tools/scripts/check-defaults-block.test   # planted-violation controls for that guard
-bun --bun tools/readiness-check.ts --format=html --output=report.html   # assess cwd
+tools/readiness-check.sh --format=html --output=report.html   # assess cwd
 tools/scripts/build-site.sh            # HOWTO.md -> site/howto.html + landing changelog rows (CI checks freshness)
 bash tools/scripts/build-site.test     # real build: catalog/guide equality, planted controls, repeatability
 bash tools/scripts/check-site-copy.sh <site-url>   # real browser copy cases; needs agent-browser and the host's approved launch route

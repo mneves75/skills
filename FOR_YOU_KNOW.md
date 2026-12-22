@@ -157,4 +157,4 @@ it; the natural replacement for `as any` is `unknown` + a narrowing guard.
 | A skill's docs | `skills/<name>/README.md`; usage with examples in `HOWTO.md` |
 | The public site | `site/` (landing `index.html` hand-written except the changelog rows; `howto.html` generated; both by `tools/scripts/build-site.sh`; sample report) |
 | The repo's own lint guard | `sgconfig.yml` + `rules/no-as-any.yml` + `rules/no-as-any-tsx.yml` + `.githooks/pre-commit` |
-| Assessment tool | `tools/readiness-check.ts` |
+| Assessment tool | `tools/readiness-check.sh` |
