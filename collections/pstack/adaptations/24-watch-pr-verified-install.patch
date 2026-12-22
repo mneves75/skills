@@ -2,7 +2,7 @@ Adaptation 24-watch-pr-verified-install
 
 The first run of `watch-pr` or `ship-pr` installed `commander` with `bun install`. Bun obeys the workspace
 around the folder when there is one, so a checkout that holds the installed skill could run its own lifecycle
-scripts or security scanner, or swap `commander` through `overrides` (found by the 2.8.0 release audit,
+scripts or security scanner, or swap `commander` through `overrides` (found by the 2.9.0 release audit,
 2026-12-22; the port is unchanged). The first run now downloads the one pinned release from the npm registry,
 checks its SHA-512 before unpacking it with `tar`, and runs no package manager. Every start compares the
 installed files with a pinned SHA-256 before loading them, which replaces the install key file.

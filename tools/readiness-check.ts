@@ -344,7 +344,7 @@ function generateRadarChart(pillars: ReadinessReport["pillars"]): string {
 
 /** Show control, format and line-separator characters as \uXXXX, so text stays on its line and cannot drive a terminal. */
 function escapeControls(text: string): string {
-	return text.replace(/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/gu, (char) =>
+	return text.replace(/(?!\p{Join_Control})[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/gu, (char) =>
 		char.split("").map((unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, "0")}`).join(""));
 }
 

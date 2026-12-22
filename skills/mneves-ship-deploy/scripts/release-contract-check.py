@@ -1270,7 +1270,7 @@ def summarize(results: list[Result]) -> dict[str, int]:
 def plain(text: str) -> str:
     """Show control, format and line-separator characters as \\uXXXX, so a name from the inspected
     repository stays on its line and cannot drive the terminal."""
-    return "".join(f"\\u{ord(c):04x}" if unicodedata.category(c) in {"Cc", "Cf", "Cs", "Zl", "Zp"} else c for c in text)
+    return "".join(f"\\u{ord(c):04x}" if unicodedata.category(c) in {"Cc", "Cf", "Cs", "Zl", "Zp"} and c not in "\u200c\u200d" else c for c in text)
 
 
 def render_repo(label: str, path: Path, results: list[Result]) -> str:

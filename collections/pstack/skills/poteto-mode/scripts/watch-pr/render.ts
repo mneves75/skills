@@ -1,7 +1,7 @@
 import type * as T from "./types.ts";
 /** Show control, format and line-separator characters as \uXXXX: the text is GitHub's, and must not add lines or drive a terminal. */
 export const plain = (text: string): string =>
-  text.replace(/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/gu, (char) =>
+  text.replace(/(?!\p{Join_Control})[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/gu, (char) =>
     char
       .split("")
       .map((unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, "0")}`)

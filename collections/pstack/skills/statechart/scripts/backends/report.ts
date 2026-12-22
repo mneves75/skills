@@ -2,6 +2,8 @@ import {
   type Bug,
   CHART_STATES,
   type Chart,
+  code,
+  fenced,
   type Graph,
   hasSection,
   list,
@@ -22,22 +24,20 @@ const stepsOf = (story: Story) => {
     const parts: string[] = [];
     for (const [name, names] of Object.entries(state))
       parts.push((name ? `${name} ` : "") + names.join(" / "));
-    path.push({ step, state: parts.join(", ") });
+    path.push({ step: step && code(step), state: code(parts.join(", ")) });
   }
   return path;
 };
 
 const forever = (loop: { state: string }[], stutters: boolean | undefined) => {
   const quoted = new Set<string>();
-  for (const p of loop) quoted.add(`"${p.state}"`);
+  for (const p of loop) quoted.add(p.state);
   const runs = [...quoted];
   if (stutters) return `The run stops in ${runs[0]} forever.`;
   return runs.length === 1
     ? `The run stays in ${runs[0]} forever.`
     : `The run loops through ${list(runs)} forever.`;
 };
-
-const fenced = (text: string) => ["```", text, "```"].join("\n");
 
 export function report(
   {

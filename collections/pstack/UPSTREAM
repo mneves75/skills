@@ -28,10 +28,10 @@ adaptation: 18-reflect-canary-first-graduation.patch sha256:20f5afc214986bd2513a
 adaptation: 19-astra-routing.patch sha256:6ed0701be14e99c9742244146896c9f8da7dd96a0548a7685cbd6eb61b98495c
 adaptation: 20-opus-5-6-pi-alias.patch sha256:812dceb4f830d3342ff1f8e8ff451fdb9ca5677e37b44ef656265225f1d44a4e
 adaptation: 21-technical-writing-plain-sentences.patch sha256:b98332d53b4b8af69e09f2cf58307c849ce7f84e813e13050a4cb06f4ace2f3c
-adaptation: 22-start-bun-outside-caller-folder.patch sha256:f0727c0bf006649a06ab1d502f55cb58f06b86af1d3affd0b0f514feec0d1ec1
-adaptation: 23-statechart-deno-no-config.patch sha256:8b83b5c15619da78f318759f0cb13c03fef112fec2a462a68eb52af0c2128c14
-adaptation: 24-watch-pr-verified-install.patch sha256:7eb62e09ddced09597b9fc13185841d6ccfb5e1cc8acae888350ca61296965f0
-adaptation: 25-plain-text-output.patch sha256:e51dadb55f6e690e2959d4abd703315c8147e1dbbaf9295e4633abc68eafff7f
+adaptation: 22-start-bun-outside-caller-folder.patch sha256:dc94fe29a7974e071129f1b7ff23b6774d11f46c59a6da384c07879a928c40bd
+adaptation: 23-statechart-deno-no-config.patch sha256:d232e7dc8353e3b2291196798ff255fac50fc2832f032dd7234b30508b488938
+adaptation: 24-watch-pr-verified-install.patch sha256:90705c8da4a62a742e9325556cdf4e650b2bca2f8d39ab48131c7d3223c459f6
+adaptation: 25-plain-text-output.patch sha256:78a8a766cd8a8b25ae61fa1dc96c4bc6f625320d22e3993cf76f3a750bc39bc4
 excluded: poteto-mode/references/dsh-tools.md
 excluded: principle-attack-the-premise
 excluded: principle-boundary-discipline

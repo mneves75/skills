@@ -922,7 +922,7 @@ class EvaluatePrTest(unittest.TestCase):
 
 class CliGitE2ETest(unittest.TestCase):
     def test_cli_keeps_a_contributor_file_name_on_its_line(self) -> None:
-        name = r"tools/a\n::error::forged\033[2K\302\2332K.test.ts"
+        name = r"tools/a\n::error::forged\033[2K\302\2332K\342\200\215.test.ts"
         with tempfile.TemporaryDirectory() as tmp:
             diff, body = Path(tmp) / "x.diff", Path(tmp) / "body.md"
             diff.write_text(
@@ -934,10 +934,10 @@ class CliGitE2ETest(unittest.TestCase):
                 capture_output=True, text=True, check=False,
             )
         self.assertEqual(proc.returncode, 1, proc.stderr)
-        self.assertIn(r"tools/a\u000a::error::forged\u001b[2K\u009b2K.test.ts", proc.stdout)
+        self.assertIn(r"tools/a\u000a::error::forged\u001b[2K\u009b2K" + "\u200d.test.ts", proc.stdout)
         for line in proc.stdout.rstrip("\n").split("\n"):
             self.assertTrue(line.startswith(("pr-evidence FAIL", "ERROR: ")), line)
-            self.assertTrue(line.isprintable(), repr(line))
+            self.assertTrue(line.replace("\u200d", "").isprintable(), repr(line))
 
     def test_cli_git_diff_rename_spaces_and_ref_injection_guard(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

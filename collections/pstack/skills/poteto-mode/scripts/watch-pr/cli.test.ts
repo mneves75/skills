@@ -186,6 +186,13 @@ describe("rendering", () => {
     }
   });
 
+  it("keeps joined emoji whole", () => {
+    const failure = { kind: "command-exit", retryable: true, detail: "Build 👩\u200d💻", code: 1 } as const;
+    expect(
+      renderPretty({ ...envelope, kind: "RETRY", terminal: false, failure, consecutiveFailures: 1, retryInSeconds: 60 })
+    ).toContain("detail=Build 👩\u200d💻\n");
+  });
+
   it("does not call a PR that changed mid-read a failed query", () => {
     const retry = (failure: QueryFailure) =>
       renderPretty({

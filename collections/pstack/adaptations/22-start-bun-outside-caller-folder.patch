@@ -3,7 +3,7 @@ Adaptation 22-start-bun-outside-caller-folder
 `watch-pr` and `ship-pr`, and `statechart` when it falls back to Bun, started Bun in the caller's folder.
 Bun runs code named by the `bunfig.toml`, `tsconfig.json` and `jsconfig.json` of the folder it starts in,
 and loads that folder's `.env`, before the script's first line. So reading the status of a contributor's
-pull request from its checkout, even with `--help`, ran code from that checkout (found by the 2.8.0
+pull request from its checkout, even with `--help`, ran code from that checkout (found by the 2.9.0
 release audit, 2026-12-22; the port is unchanged).
 
 - `watch-pr` and `ship-pr` become `sh` launchers that start Bun in their own folder. `watch-pr.ts` and

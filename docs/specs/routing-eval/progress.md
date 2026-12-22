@@ -35,7 +35,7 @@ dispatch the model and reasoning effort each seat is meant to run at? Cases live
 
 ## History
 
-### 2.8.0, revision 18
+### 2.9.0, revision 18
 
 The first live run on this release's branch (`81529a8`, 2026-12-21) passed 221 of 222 samples. One
 Codex sample of O2 gave the plan advisor the reasoning level written for the Codex column. The
