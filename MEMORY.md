@@ -14,7 +14,10 @@ measure whether a *target* codebase is ready for agents.
 
 ## Where things stand
 
-- **2.9.0 candidate** (PR #107): Claude Opus 5.6 in every Opus seat, `technical-writing` without its
+- **2.9.1 candidate** covers readiness report output, literal release paths and autoreview help.
+  Binding results belong in private records and the release tag.
+- **2.9.0** (PR #107, merge `492257e`, tree `dc9788c`, CI `51133518464`, Pages `51136584485`):
+  Claude Opus 5.6 in every Opus seat, `technical-writing` without its
   controlled-language layer, and the fixes from a full release audit: `deploy.sh` accepts only the
   operator's own untracked gate records; the readiness checker, `watch-pr`, `ship-pr` and `statechart` no
   longer run code named by the folder around them; five programs print outside text as plain text. Bun

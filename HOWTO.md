@@ -920,6 +920,9 @@ cd /path/to/your-project
 ~/src/skills/tools/readiness-check.sh --app packages/api  # one app in a monorepo
 ```
 
+For every format, stdout contains only the report. Use `--output` to write it directly to a
+file. Progress and diagnostics go to stderr in either case.
+
 To use the checker without Bun or the clone, compile it ahead of time: `bun run compile` in
 `~/src/skills/tools` writes `dist/readiness-check`, a program of about 60 MB for the platform you build on.
 Bun calls its ahead-of-time compiler experimental, so the launcher above stays the default.

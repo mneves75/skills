@@ -81,7 +81,7 @@ test("the launcher keeps the assessed folder's .env out of the tools it starts",
 
 test("the launcher works through a link and resolves paths in the assessed folder", async () => {
 	const directory = await realpath(await mkdtemp(join(tmpdir(), "readiness paths-")));
-	const project = join(directory, "my project");
+	const project = join(directory, "my project\n");
 	try {
 		await Bun.write(join(project, "package.json"), '{"name":"root-fixture","workspaces":["packages/*"]}');
 		await Bun.write(join(project, "packages/api/package.json"), '{"name":"api-fixture"}');
@@ -96,7 +96,7 @@ test("the launcher works through a link and resolves paths in the assessed folde
 		expect(JSON.stringify(report.apps)).toContain("api");
 		// The session note is the other file the checker writes. Its name ends in the assessed folder's name.
 		const notes = [...new Bun.Glob(".readiness-notes/*").scanSync({ cwd: project, dot: true })];
-		expect(notes.map((note) => note.replace(/\d{4}-\d{2}-\d{2}/, "DATE"))).toEqual([".readiness-notes/DATE-my project.json"]);
+		expect(notes.map((note) => note.replace(/\d{4}-\d{2}-\d{2}/, "DATE"))).toEqual([".readiness-notes/DATE-my project\n.json"]);
 	} finally {
 		await rm(directory, { recursive: true, force: true });
 	}
