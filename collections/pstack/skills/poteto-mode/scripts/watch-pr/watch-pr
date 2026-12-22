@@ -1,6 +1,16 @@
-#!/usr/bin/env bun
-import { ensureDependenciesInstalled } from "../bootstrap.ts";
-
-ensureDependenciesInstalled();
-const { main } = await import("./cli.ts");
-process.exitCode = await main(process.argv.slice(2));
+#!/bin/sh
+# Bun runs code named by the bunfig.toml, tsconfig.json and jsconfig.json of the folder it starts in, and
+# loads that folder's .env, before the script's first line. The caller's folder is often a checkout of
+# someone else's branch, so start Bun in this folder; the script then moves back to the caller's.
+self=$0
+while [ -L "$self" ]; do
+  link=$(readlink "$self")
+  case $link in
+    /*) self=$link ;;
+    *) self=$(dirname "$self")/$link ;;
+  esac
+done
+PSTACK_CALLER_DIR=$PWD
+export PSTACK_CALLER_DIR
+CDPATH= cd -- "$(dirname "$self")" || exit 2
+exec bun "$(pwd -P)/$(basename "$self").ts" "$@"

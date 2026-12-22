@@ -128,6 +128,14 @@ own gate. Close a release without a second one:
    and `Deployed:`. A rollback to a tag skips
    a new audit only when the tag message records the verdict.
 
+   Gate records are your own untracked files. The script refuses the release when Git tracks any file
+   under the records folder, in the checkout, in `HEAD` or in the candidate, because anyone who can push
+   a branch could have written it. It reads both records again before the merge and before the tag. If
+   either one changed or expired, review the new decision and run the script again.
+
+   If Git rejects the tag push after the script made its local tag, run it again with `--tag`. It reuses
+   the local tag when the target and the message match, and keeps a conflicting one for inspection.
+
    Reuse records keep the original audit commit in `reused_from`: on a transfer to another
    identical-tree commit, an existing nonempty origin survives; otherwise the source record's
    commit establishes it. Repeated MERGED/tag resumes preserve that root, even when the selected

@@ -50,7 +50,7 @@ CASES = ROOT / "tools/routing-eval/cases.json"
 CASES_SCHEMA = "routing-eval-5"
 
 # Consumers under test: the only place this tool names models. Update on a model release.
-CLAUDE_MODEL, CLAUDE_EFFORT = "claude-opus-5-5", "medium"
+CLAUDE_MODEL, CLAUDE_EFFORT = "claude-opus-5-6", "medium"
 CODEX_MODEL, CODEX_EFFORT = "gpt-6.2-sol", "high"
 
 EFFORTS = ["low", "medium", "high", "xhigh", "max", "none"]

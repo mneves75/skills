@@ -172,15 +172,15 @@ h3{font-size:1.3rem;letter-spacing:-.015em;overflow-wrap:anywhere}
 </section>
 <section class="tool" aria-labelledby="h-tool">
   <div><h2 id="h-tool">Find where the feedback loop breaks.</h2><p><code>mneves-agent-readiness</code> uses a Bun + TypeScript assessor with no runtime dependencies. It comes with the repository (a full clone), not with a single-skill install. Point it at a project you trust: its checks run that project's own tools.</p><pre tabindex="0"><code>cd /path/to/your-project
-bun --bun /path/to/skills/tools/readiness-check.ts \
+/path/to/skills/tools/readiness-check.sh \
   --format=html --output=report.html
 
 # Skip test and build runs (lint still runs project tools)
-bun --bun /path/to/skills/tools/readiness-check.ts \
+/path/to/skills/tools/readiness-check.sh \
   --skip-tests --skip-build
 
 # Gate a CI job
-bun --bun /path/to/skills/tools/readiness-check.ts \
+/path/to/skills/tools/readiness-check.sh \
   --min-level=3</code></pre></div>
   <aside class="sample" aria-labelledby="h-sample"><h3 id="h-sample">A real sample assessment.</h3><p class="result">FastAPI · 61.7% · L3 Standardized</p><p class="provenance">Test and build runs skipped, at commit <code>9a8a13f</code>, 2026-08-26.</p><p>Style scored 88%. Documentation was strong; task discovery and product signals were weakest. This is a historical example, not a benchmark of these skills.</p><a href="fastapi.html">Read the sample report</a></aside>
 </section>
@@ -194,9 +194,9 @@ bun --bun /path/to/skills/tools/readiness-check.ts \
   <ul class="log">
     <!-- changelog:start -->
         <li><span class="v">3.0.0<span class="d">2026-12-22</span></span><span>Three YouTube format skills, merged into <code>mneves-youtube-decision-system</code>: <code>mneves-explainer-documentary</code>, <code>mneves-shorts-2d-in-3d</code> and <code>mneves-shorts-mechanism-inside</code> are now <code>references/format-*.md</code> there, with their worked examples unchanged.</span></li>
+        <li><span class="v">2.8.0<span class="d">2026-12-21</span></span><span>Claude Opus 5.6 (<code>claude-opus-5-6</code>, released 2026-12-21) replaces Opus 5.5 in every Claude Opus seat; effort levels stay as they were.</span></li>
         <li><span class="v">2.7.0<span class="d">2026-12-19</span></span><span>Repository governance and templates (<code>.github/CODEOWNERS</code>, <code>.github/ISSUE_TEMPLATE/decision-locked-ticket.md</code>, <code>.github/pull_request_template.md</code>, <code>.github/pr-risk-policy.json</code>): owner review on control-plane paths, decision-locked ticket template (one issue per PR), evidence-oriented PR template, and a declarative risk policy (<code>high_risk_paths</code>, <code>verification_paths</code>, <code>ui_paths</code>, <code>motion_paths</code>, <code>weakening_patterns</code>).</span></li>
         <li><span class="v">2.6.0<span class="d">2026-12-16</span></span><span>Coordinate T3 Code work from one session (<code>skills/mneves-fable-orchestrator/references/t3-dispatch.md</code>) and measure complete main-agent usage by workspace (<code>docs/usage-efficiency.md</code>).</span></li>
-        <li><span class="v">2.5.0<span class="d">2026-12-16</span></span><span><code>mneves-bot-mncode-bridge</code> (<code>SKILL.md</code>): bidirectional notice bridge between mncode threads and OpenBot conversations.</span></li>
         <!-- changelog:end -->
   </ul>
   <a href="https://github.com/mneves75/skills/blob/main/CHANGELOG.md">Read the full changelog</a>

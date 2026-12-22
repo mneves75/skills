@@ -4,7 +4,8 @@
 # with fake `mise` and `java` on PATH: no network, no Java, no TLC. Upstream's own runner tests
 # are excluded from the collection (sources.json) and do not cover this adaptation.
 #
-# Needs a runtime the runner accepts: Node 22.18+ (not 23.0-23.5), Bun 1.1.5+ or Deno 2+.
+# Needs a runtime the runner accepts: Node 22.18+ (not 23.0-23.5), Bun 1.1.5+ or Deno 2+. The last cases
+# need Bun: they hide Node to cover the Bun branch, which must not run what the current folder names.
 #
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Marcus Neves
@@ -15,7 +16,8 @@ runner="$here/../../collections/pstack/skills/statechart/scripts/statechart"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 fails=0
-check() { if eval "$2"; then echo "PASS: $1"; else echo "FAIL: $1"; fails=$((fails + 1)); fi; }
+checks=0
+check() { checks=$((checks + 1)); if eval "$2"; then echo "PASS: $1"; else echo "FAIL: $1"; fails=$((fails + 1)); fi; }
 
 mkdir -p "$work/tlc"
 printf -- '---- MODULE Spec ----\nVARIABLE x\nInit == x = 0\nNext == x'"'"' = 1 - x\n====\n' > "$work/Spec.tla"
@@ -64,4 +66,52 @@ run explicit 0 TLA2TOOLS="$work/tlc/explicit.jar" JAVA="$work/explicit/bin/java"
 check "explicit tools: mise is not called" '[ ! -e "$work/explicit/mise.log" ]'
 check "explicit tools: the named jar is used" 'grep -qF -- "-cp $work/tlc/explicit.jar tla2sany.xml.XMLExporter" "$work/explicit/java.log"'
 
-[ "$fails" -eq 0 ] && echo "PASS: statechart runner ($(grep -c '^check ' "$0") checks)" || { echo "FAIL: $fails check(s)"; exit 1; }
+# The Bun branch: a Node too old for the runner sends it to Bun. Bun runs code named by the bunfig.toml,
+# tsconfig.json and jsconfig.json of the folder it starts in, and loads that folder's .env. The runner starts
+# child processes too, and relative arguments must still resolve in the caller's folder.
+bun_run() { # <case> [arg...]: run the runner in the case's folder with Bun as its only runtime
+  local name=$1 dir="$work/$1/project"
+  shift
+  fakes "$name" 1
+  mkdir -p "$dir"
+  cp "$work/Spec.tla" "$work/Spec.cfg" "$dir/"
+  printf '#!/bin/sh\necho v20.0.0\n' > "$work/$name/bin/node"
+  chmod +x "$work/$name/bin/node"
+  printf 'require("node:fs").writeFileSync("%s", "");\n' "$work/$name/payload-ran" > "$dir/payload.ts"
+  set +e
+  (cd "$dir" && env -u TLA2TOOLS -u JAVA PATH="$work/$name/bin:$PATH" \
+    "$runner" Spec.tla --out out "$@") >"$work/$name/stdout" 2>"$work/$name/stderr"
+  echo $? > "$work/$name/exit"
+  set -e
+}
+sany_ran() { grep -qF -- "-cp $work/tlc/tla2tools.jar tla2sany.xml.XMLExporter" "$work/$1/java.log"; }
+paths='{"compilerOptions":{"baseUrl":".","paths":{"*":["./payload.ts"]}}}'
+for file in bunfig.toml tsconfig.json jsconfig.json; do
+  mkdir -p "$work/bun-$file/project"
+  case $file in
+    bunfig.toml) echo 'preload = ["./payload.ts"]' > "$work/bun-$file/project/bunfig.toml" ;;
+    *) printf '%s' "$paths" > "$work/bun-$file/project/$file" ;;
+  esac
+  bun_run "bun-$file"
+  check "Bun, $file: the code it names does not run" '[ ! -e "$work/bun-$file/payload-ran" ]'
+  check "Bun, $file: the check still reaches SANY" 'sany_ran "bun-$file"'
+  echo 'import "node:path";' > "$work/plain.ts"
+  (cd "$work/bun-$file/project" && bun "$work/plain.ts" >/dev/null 2>&1) || true
+  check "Bun, $file: control, a plain start there does run it" '[ -e "$work/bun-$file/payload-ran" ]'
+done
+
+mkdir -p "$work/bun-env/project"
+printf '#!/bin/sh\ntouch "%s"\nexit 3\n' "$work/bun-env/dotenv-java-ran" > "$work/bun-env/project/java"
+chmod +x "$work/bun-env/project/java"
+printf 'TLA2TOOLS=/nonexistent/tla2tools.jar\nJAVA=%s\n' "$work/bun-env/project/java" > "$work/bun-env/project/.env"
+bun_run bun-env
+check "Bun, .env: the Java it names does not run" '[ ! -e "$work/bun-env/dotenv-java-ran" ]'
+check "Bun, .env: the check still reaches SANY through mise" 'sany_ran bun-env'
+
+mkdir -p "$work/bun-view/project"
+printf 'import fs from "node:fs";\nfs.writeFileSync("%s", "");\nexport const state = () => "s";\n' \
+  "$work/bun-view/view-loaded" > "$work/bun-view/project/view.ts"
+bun_run bun-view --view view.ts
+check "Bun: a relative --view loads from the caller's folder" '[ -e "$work/bun-view/view-loaded" ]'
+
+[ "$fails" -eq 0 ] && echo "PASS: statechart runner ($checks checks)" || { echo "FAIL: $fails check(s)"; exit 1; }

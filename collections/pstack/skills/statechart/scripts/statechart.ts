@@ -23,6 +23,12 @@ Exit code: TLC's own on the config as written: 0 when every rule holds, 1 when a
 and 2 when TLC stops with an error, a signal kills the check, or the command cannot run. 130 or
 143 when SIGINT or SIGTERM stops the check. Only exits 0 and 1 write output.`;
 
+// Set only by the launcher's Bun branch, which starts Bun outside the caller's folder.
+const caller = process.env.STATECHART_CALLER_DIR;
+if (caller) process.chdir(caller);
+// The child processes are Bun too, so they start in this folder as well.
+const childCwd = caller ? import.meta.dirname : undefined;
+
 let stop: NodeJS.Signals | undefined;
 const stopped = new Promise<void>((resolve) => {
   for (const name of ["SIGINT", "SIGTERM"] as const)
@@ -109,6 +115,7 @@ try {
         ...(flags.view ? [flags.view] : []),
       ],
       {
+        cwd: childCwd,
         detached: true,
         windowsHide: true,
         stdio: ["ignore", "inherit", "inherit"],
@@ -118,7 +125,7 @@ try {
     janitor = spawn(
       process.execPath,
       [...runtime, path.join(import.meta.dirname, "janitor.ts"), String(worker.pid), stage, tmp],
-      { detached: true, windowsHide: true, stdio: ["pipe", "ignore", "ignore"] },
+      { cwd: childCwd, detached: true, windowsHide: true, stdio: ["pipe", "ignore", "ignore"] },
     );
     const toJanitor = janitor.stdin;
     toJanitor?.on("error", () => {});

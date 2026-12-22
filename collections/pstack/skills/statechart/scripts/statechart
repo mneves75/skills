@@ -20,7 +20,12 @@ if [ "$node" -ge 23006000 ] || { [ "$node" -ge 22018000 ] && [ "$node" -lt 23000
   exec node --disable-warning=ExperimentalWarning "$entry" "$@"
 fi
 if [ "$(version bun)" -ge 1001005 ]; then
-  exec bun "$entry" "$@"
+  # Bun runs code named by the settings files of the folder it starts in, and loads that folder's
+  # .env, so start it in this folder. statechart.ts then moves back to the caller's.
+  STATECHART_CALLER_DIR=$PWD
+  export STATECHART_CALLER_DIR
+  CDPATH= cd -- "$(dirname "$entry")" || exit 2
+  exec bun "$(pwd -P)/statechart.ts" "$@"
 fi
 if [ "$(version deno)" -ge 2000000 ]; then
   exec deno run --quiet --no-prompt --allow-read --allow-write --allow-run --allow-env "$entry" "$@"

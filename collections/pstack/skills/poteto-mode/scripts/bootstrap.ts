@@ -31,6 +31,21 @@ function currentInstallKey(): string {
     .digest("hex");
 }
 
+// The launchers start Bun in their own folder, because Bun runs code named by
+// settings files in the folder it starts in. Call this after every import.
+export function enterCallerDirectory(): void {
+  const caller = process.env.PSTACK_CALLER_DIR;
+  if (!caller) {
+    console.error(
+      "Start this command with its launcher, the file of the same name without .ts."
+    );
+    process.exit(2);
+  }
+  delete process.env.PSTACK_CALLER_DIR;
+  process.chdir(caller);
+  process.env.PWD = process.cwd();
+}
+
 export function ensureDependenciesInstalled(): void {
   const installKey = currentInstallKey();
   if (

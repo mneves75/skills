@@ -2,10 +2,10 @@ import { expect, it } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { cpSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 
 // A plugin update ships the scripts without node_modules, so the first run of
-// each entry point installs commander. --no-install turns off Bun's
+// each entry point installs commander. BUN_OPTIONS=--no-install turns off Bun's
 // auto-install, which otherwise fetches commander from the registry and hides
 // a process that cannot see the node_modules it just installed.
 const scriptsDirectory = join(import.meta.dir, "..");
@@ -21,11 +21,16 @@ for (const [name, entry] of [
         recursive: true,
         filter: (source) => basename(source) !== "node_modules",
       });
-      const result = spawnSync(
-        process.execPath,
-        ["--no-install", join(copy, entry), "--help"],
-        { cwd: tmpdir(), encoding: "utf8", timeout: 60_000 }
-      );
+      const result = spawnSync(join(copy, entry), ["--help"], {
+        cwd: tmpdir(),
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          BUN_OPTIONS: "--no-install",
+          PATH: `${dirname(process.execPath)}:${process.env.PATH}`,
+        },
+        timeout: 60_000,
+      });
       expect(result.status, result.stderr).toBe(0);
       expect(result.stdout).toContain(`Usage: ${name}`);
     } finally {

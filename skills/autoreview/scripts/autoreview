@@ -438,7 +438,7 @@ AGY_CREDENTIAL_PATH_ENV_KEYS = {
 DEFAULT_MODEL_BY_ENGINE = {
     "amp": "openai/gpt-6.1-sol",
     "codex": "gpt-6.3-astra",
-    "claude": "claude-opus-5-5",
+    "claude": "claude-opus-5-6",
     "agy": "gemini-4-neon-xhigh",
 }
 DEFAULT_CODEX_ACCESS_FALLBACK_MODEL = None
@@ -478,6 +478,7 @@ CLAUDE_VERSIONED_MIN_VERSIONS = {
     "claude-fable-5-1": (2, 1, 257),
     "claude-fable-5-2": (2, 1, 321),
     "claude-opus-5-5": (2, 1, 280),
+    "claude-opus-5-6": (2, 1, 354),
 }
 # Pi's reviewed-repo trust override first appears in the current
 # @earendil-works/pi-coding-agent 0.79.0 CLI line. Older legacy binaries can
@@ -7633,7 +7634,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--model",
         action="append",
-        help="Model override or engine=model. Repeatable. Defaults: codex=gpt-6.3-astra (high reasoning; no model fallback), claude=claude-opus-5-5 (high effort), amp=openai/gpt-6.1-sol (xhigh reasoning), agy=gemini-4-neon-xhigh.",
+        help="Model override or engine=model. Repeatable. Defaults: codex=gpt-6.3-astra (high reasoning; no model fallback), claude=claude-opus-5-6 (high effort), amp=openai/gpt-6.1-sol (xhigh reasoning), agy=gemini-4-neon-xhigh.",
     )
     parser.add_argument(
         "--thinking", action="append",

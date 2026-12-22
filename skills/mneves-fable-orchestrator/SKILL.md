@@ -41,9 +41,12 @@ Before dispatch, read the host's model routing policy file when present. Its Pha
 ### Defaults
 
 The only place this skill names models. Edit this block on a model release; nothing else.
+In a row with two values, the one after `|` is for Codex. A reasoning level applies only to the
+value it is written with. The first value in the planner and plan advisor rows has none, so set
+no effort for it.
 
 ```
-main session      = Opus, latest release (Claude alias `claude-opus-5-5`), reasoning high | gpt-6.3-astra, reasoning medium (Codex orchestrator)
+main session      = Opus, latest release (Claude alias `claude-opus-5-6`), reasoning high | gpt-6.3-astra, reasoning medium (Codex orchestrator)
 frontend subagent = Opus, latest release (Claude subagent alias `opus`), reasoning high | gpt-6.2-sol, reasoning high (Codex worker)
 ordinary worker   = Sonnet, latest release (Claude subagent alias `sonnet`), reasoning medium | gpt-6.2-sol, reasoning medium (Codex worker)
 bounded worker    = Haiku, latest release (Claude subagent alias `haiku`), reasoning medium | gpt-6.2-sol, reasoning medium (bounded Codex task)

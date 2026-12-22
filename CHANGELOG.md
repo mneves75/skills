@@ -27,6 +27,50 @@ If you installed one of the four, remove it with `npx skills@latest remove <name
   and that reviewing a diff selects `autoreview`, not `council`.
 - `mneves-mode` routes video work to the YouTube skill.
 
+## [2.8.0] - 2026-12-21
+
+### Changed
+- **Claude Opus 5.6** (`claude-opus-5-6`, released 2026-12-21) replaces Opus 5.5 in every Claude Opus seat;
+  effort levels stay as they were.
+  - Orchestrator Defaults (`skills/mneves-fable-orchestrator/SKILL.md`): the main session alias. Every id
+    was re-verified on 2026-12-21 against live lists from Claude Code 2.1.354, Codex, OpenCode and
+    Antigravity. On Claude Code 2.1.354 the `sonnet` alias resolves to Sonnet 5.6 on most plans
+    unless the host pins another release. The block's introduction now says that a reasoning level
+    belongs only to the value it is written with, because one eval sample gave the plan advisor the
+    other column's level.
+  - autoreview (`skills/autoreview/scripts/autoreview`): the `claude` engine defaults to
+    `claude-opus-5-6` at high effort and needs Claude Code 2.1.354 or later for it.
+  - `tools/scripts/{routing,catalog,baseline-delta}-eval.py` run on `claude-opus-5-6`; routing-eval
+    revision 18 updates O1, O3, O6, O9, P7, P9 and their anchors, marks O2 and O5 clarified, and
+    clears 11 `changed` flags that dated from 2.3.4, so the control runs against 2.7.0.
+  - pstack adaptation `20`: Pi's `opus` alias resolves to `anthropic/claude-opus-5-6`.
+- pstack adaptation `21`: `technical-writing` drops its controlled-language layer (fixed sentence
+  lengths, one-meaning vocabulary, no "-ing" words), following the
+  [Opus 5.6 prompting guide](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6#writing-style),
+  which advises removing outdated style rules that make writing harder to read. One action per
+  instruction, the warning before its step, and full sentences that keep their articles stay.
+
+### Security
+- **`tools/scripts/deploy.sh`** counts a gate record only when it is the operator's own untracked file.
+  It refuses the release when Git tracks any file under the records folder, in the checkout, in `HEAD` or
+  in the candidate, including names that differ only by case or Unicode form, and links. It also reads
+  both records again right before the merge and before the tag, and stops if either one changed. A tag
+  push that failed can be retried with `--tag`: the script reuses its local tag when the target and the
+  message match. `deploy.test.sh` covers each case. First reviewed in #87 and #89.
+- **The readiness checker starts through `tools/readiness-check.sh`.** Bun reads `bunfig.toml`,
+  `tsconfig.json`, `jsconfig.json` and `.env` from the folder it starts in, and the first three can name
+  code to run, so assessing a folder ran that code even with `--help`. The launcher starts Bun in
+  `tools/` and the checker then moves to the assessed folder. Replace
+  `bun --bun <clone>/tools/readiness-check.ts` with `<clone>/tools/readiness-check.sh` in scripts and
+  aliases: a direct start now exits 2 and names the launcher. The checks still run the project's own
+  tools, so assess only repositories you trust, or use a sandbox.
+- **pstack adaptation `22`: `watch-pr`, `ship-pr` and `statechart`'s Bun fallback start Bun in their own
+  folder.** They had the same flaw: reading a pull request's status from a contributor's checkout could
+  run code from it. The commands and their options are unchanged.
+- **CI's shell syntax step checks every listed file.** `bash -n a b` reads only the first one.
+- **Bun 1.5.0** is the version CI runs and the minimum for `tools/` (was 1.4.4). `bun run compile` in
+  `tools/` builds an optional standalone checker with Bun's experimental ahead-of-time compiler.
+
 ## [2.7.0] - 2026-12-19
 
 ### Added

@@ -1,0 +1,53 @@
+Adaptation 21-technical-writing-plain-sentences
+
+technical-writing drops its controlled-language layer (owner, 2026-12-21). Its fixed sentence
+lengths, one-meaning vocabulary and ban on "-ing" words made prose harder to read on current models.
+The rules worth keeping move into the Google and Global English sections: one action per instruction,
+the warning before the step it guards, and full sentences that keep their articles.
+
+Applies to the port's plugins/pstack/skills tree after the patches numbered before it.
+
+diff --git a/technical-writing/SKILL.md b/technical-writing/SKILL.md
+--- a/technical-writing/SKILL.md
++++ b/technical-writing/SKILL.md
+@@ -1,6 +1,6 @@
+ ---
+ name: technical-writing
+-description: "Layered technical-writing standard: Diátaxis structure, Google developer style sentences, STE instruction rules, Global English syntax. Use for /technical-writing or when writing or reviewing docs, RFCs, readmes, PR descriptions, or commit messages."
++description: "Layered technical-writing standard: Diátaxis structure, Google developer style sentences, Global English syntax. Use for /technical-writing or when writing or reviewing docs, RFCs, readmes, PR descriptions, or commit messages."
+ ---
+ 
+ # Technical writing
+@@ -32,7 +32,7 @@ One document, one mode. Don't mix modes. Split and link instead.
+ 
+ - Talk to the reader as "you", in the present tense.
+ - Say who does what. Passive is fine only when the actor is unknown or beside the point.
+-- Write instructions as commands. Put the condition before the instruction and the common case first.
++- Write instructions as commands, one action per sentence. Put the condition or warning before the instruction it guards, and the common case first.
+ - No buzzwords, no figurative language, no "please", and never "simply", "easy", or "quickly" in a procedure.
+ - Don't pre-announce, and don't start consecutive sentences with the same phrase.
+ - Link with words that say where the link goes.
+@@ -40,22 +40,12 @@ One document, one mode. Don't mix modes. Split and link instead.
+ - Numbered lists for sequences, bullets for everything else. Introduce a list with a complete sentence. Keep items parallel.
+ - Code goes in code font. UI elements go in bold. Use serial commas. Drop "etc.".
+ 
+-## Make statements load one at a time (STE rules)
+-
+-- One instruction per sentence. One thought per sentence everywhere else.
+-- Split instructions longer than about 20 words and other sentences longer than about 25.
+-- Put the warning or condition before the step it guards.
+-- Keep "the" and "a".
+-- Give each word one meaning, and pick one word per action.
+-- Write procedures as direct commands, never as narration and never in the passive.
+-- Avoid "-ing" words where you can.
+-
+ ## Leave no sentence open to two readings (Global English)
+ 
+ - Keep words like "only" and "not" next to the word they change.
+ - Break up long noun strings.
+ - Make every "it", "they", and "this" point at one obvious thing. Never use "this" or "which" to point at a whole clause.
+-- Don't drop verbs, or the small words that show structure, such as "that".
++- Write full sentences. Keep articles, verbs, and the small words that show structure, such as "that".
+ - Repeat the article in a series when it prevents a misread. Say which parts "and" or "or" joins.
+ - Use periods, not semicolons or em dashes. No slashes, and no "(s)". Make text in parentheses a full grammatical unit.
+ - Call each thing by one name, everywhere.
