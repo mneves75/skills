@@ -40,6 +40,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import unicodedata
 from typing import Any
 
 REQUIRED_POLICY_SCHEMA = "pr-risk-policy-1"
@@ -1359,6 +1360,12 @@ def evaluate_pr(
     }
 
 
+def plain(text: str) -> str:
+    """Show control, format and line-separator characters as \\uXXXX: file names and the PR body are the
+    contributor's, and must not add lines to the output or drive a terminal."""
+    return "".join(f"\\u{ord(c):04x}" if unicodedata.category(c) in {"Cc", "Cf", "Cs", "Zl", "Zp"} else c for c in text)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Check PR evidence, risk tier, and verification integrity.")
     parser.add_argument("--policy", type=Path, default=Path(".github/pr-risk-policy.json"))
@@ -1375,14 +1382,14 @@ def main(argv: list[str] | None = None) -> int:
     try:
         policy = load_policy(args.policy)
     except (OSError, ValueError, RecursionError, json.JSONDecodeError) as exc:
-        print(f"check-pr-evidence error: {exc}", file=sys.stderr)
+        print(f"check-pr-evidence error: {plain(str(exc))}", file=sys.stderr)
         return 2
 
     if args.pr_body_file is not None:
         try:
             pr_body = args.pr_body_file.read_bytes().decode("utf-8", errors="strict")
         except (OSError, ValueError) as exc:
-            print(f"check-pr-evidence error: cannot read PR body file: {exc}", file=sys.stderr)
+            print(f"check-pr-evidence error: cannot read PR body file: {plain(str(exc))}", file=sys.stderr)
             return 2
     else:
         raw_env = os.environ.get(args.pr_body_env)
@@ -1404,13 +1411,13 @@ def main(argv: list[str] | None = None) -> int:
                 args.diff_file.read_bytes().decode("utf-8", errors="strict")
             )
         except (OSError, ValueError) as exc:
-            print(f"check-pr-evidence error: cannot read diff file: {exc}", file=sys.stderr)
+            print(f"check-pr-evidence error: cannot read diff file: {plain(str(exc))}", file=sys.stderr)
             return 2
     elif args.base and args.head:
         try:
             changed_files, added_lines, binary_files = _read_git_diff(args.repo, args.base, args.head, policy)
         except (ValueError, RuntimeError, OSError) as exc:
-            print(f"check-pr-evidence error: {exc}", file=sys.stderr)
+            print(f"check-pr-evidence error: {plain(str(exc))}", file=sys.stderr)
             return 2
     else:
         print("check-pr-evidence error: provide --diff-file or both --base and --head", file=sys.stderr)
@@ -1428,7 +1435,7 @@ def main(argv: list[str] | None = None) -> int:
             f"{len(result['errors'])} error(s)"
         )
         for err in result["errors"]:
-            print(f"ERROR: {err}")
+            print(f"ERROR: {plain(err)}")
     return 0 if result["ok"] else 1
 
 

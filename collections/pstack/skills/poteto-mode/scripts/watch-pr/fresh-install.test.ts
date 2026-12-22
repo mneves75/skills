@@ -1,5 +1,5 @@
 import { expect, it } from "bun:test";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import {
   cpSync,
   existsSync,
@@ -115,3 +115,74 @@ it("the first run ignores a surrounding workspace and replaces a changed command
     rmSync(checkout, { recursive: true, force: true });
   }
 }, 90_000);
+
+it("simultaneous first runs all start", async () => {
+  const directory = realpathSync(
+    mkdtempSync(join(tmpdir(), "watch-together-"))
+  );
+  const env = {
+    ...process.env,
+    PATH: `${dirname(process.execPath)}:${process.env.PATH}`,
+  };
+  const run = (name: string) =>
+    new Promise<string>((resolve) => {
+      const child = spawn(
+        join(directory, "scripts/watch-pr", name),
+        ["--help"],
+        {
+          cwd: tmpdir(),
+          env,
+        }
+      );
+      let stderr = "";
+      child.stderr.on("data", (chunk) => (stderr += chunk));
+      child.on("close", (code) => resolve(code === 0 ? "ok" : stderr));
+    });
+  try {
+    cpSync(scriptsDirectory, join(directory, "scripts"), {
+      recursive: true,
+      filter: (source) => basename(source) !== "node_modules",
+    });
+    const names = Array.from({ length: 12 }, (_, i) =>
+      i % 2 ? "ship-pr" : "watch-pr"
+    );
+    const results = await Promise.all(names.map(run));
+    expect(results.filter((result) => result !== "ok")).toEqual([]);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+}, 90_000);
+
+it("a first run with no network says what to install and where", () => {
+  const directory = realpathSync(mkdtempSync(join(tmpdir(), "watch-offline-")));
+  try {
+    cpSync(scriptsDirectory, join(directory, "scripts"), {
+      recursive: true,
+      filter: (source) => basename(source) !== "node_modules",
+    });
+    const result = spawnSync(
+      join(directory, "scripts/watch-pr/watch-pr"),
+      ["--help"],
+      {
+        cwd: tmpdir(),
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          PATH: `${dirname(process.execPath)}:${process.env.PATH}`,
+          HTTPS_PROXY: "http://127.0.0.1:9",
+          https_proxy: "http://127.0.0.1:9",
+          NO_PROXY: "",
+          no_proxy: "",
+        },
+      }
+    );
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("commander-14.0.0.tgz");
+    expect(result.stderr).toContain(
+      join(directory, "scripts/node_modules/commander")
+    );
+    expect(result.stderr).not.toContain("bootstrap.ts");
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});

@@ -17,6 +17,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import unicodedata
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -1043,6 +1044,57 @@ class FleetMode(Base):
         proc = run_checker("--fleet", str(empty))
         self.assertEqual(proc.returncode, 0)
         self.assertIn("no deployable", proc.stdout.lower())
+
+
+class ReportText(Base):
+    """Names from the inspected repository stay on one line and carry no terminal control character."""
+
+    FORGED = "web\nPASS  entry.release  forged\n99 pass, 0 fail, 0 warn, 0 n∕a\u202e\x1b[2K"
+
+    def fleet(self) -> Path:
+        fleet = self.tmp / "fleet"
+        unit = fleet / "mono" / "apps" / self.FORGED
+        unit.mkdir(parents=True)
+        config = {"name": "w", "env": {"staging\x1b[2K\x9b2K\u2028": {}, "production": {}}}
+        # TOML and JSON both refuse a raw ESC, so the config carries it as an escape, as an attacker's would.
+        (unit / "wrangler.jsonc").write_text(json.dumps(config))
+        return fleet
+
+    def assert_plain(self, text: str) -> None:
+        kinds = {"Cc", "Cf", "Cs", "Zl", "Zp"}
+        self.assertEqual(sorted({f"U+{ord(c):04X}" for c in text if c != "\n" and unicodedata.category(c) in kinds}), [])
+
+    def test_a_repository_report_keeps_one_header_one_line_per_check_and_one_summary(self) -> None:
+        proc = run_checker(str(self.fleet() / "mono"))
+        self.assertEqual(proc.stderr, "")
+        self.assertEqual(len(proc.stdout.split("\n")), len(IDS) + 3)
+        self.assertIn("forged", proc.stdout.split("\n")[0])
+        self.assertIn(r"staging\u001b[2K\u009b2K", next(line for line in proc.stdout.split("\n") if "cf.targets" in line))
+        self.assert_plain(proc.stdout)
+
+    def test_the_fleet_table_keeps_one_row_per_unit(self) -> None:
+        proc = run_checker("--fleet", str(self.fleet()))
+        self.assertEqual(proc.stderr, "")
+        self.assertEqual(len(proc.stdout.split("\n")), 4)
+        self.assert_plain(proc.stdout)
+
+    def test_a_skipped_child_is_named_on_one_line(self) -> None:
+        fleet = self.tmp / "skipped"
+        child = fleet / self.FORGED
+        child.mkdir(parents=True)
+        child.chmod(0)
+        self.addCleanup(child.chmod, 0o700)
+        if os.access(child, os.R_OK):
+            self.skipTest("this user can read a directory with no permissions")
+        proc = run_checker("--fleet", str(fleet))
+        self.assertEqual(len(proc.stdout.split("\n")), 3)
+        self.assertIn("skipped: web", proc.stdout)
+        self.assert_plain(proc.stdout)
+
+    def test_json_keeps_the_exact_name(self) -> None:
+        proc = run_checker("--fleet", str(self.fleet()), "--json")
+        self.assertEqual([r["unit"] for r in json.loads(proc.stdout)["repos"]], [f"mono/apps/{self.FORGED}"])
+        self.assert_plain(proc.stdout)
 
 
 def build_monorepo(dest: Path) -> Path:

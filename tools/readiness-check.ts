@@ -342,12 +342,23 @@ function generateRadarChart(pillars: ReadinessReport["pillars"]): string {
 // Output Rendering
 // ============================================================================
 
+/** Show control, format and line-separator characters as \uXXXX, so text stays on its line and cannot drive a terminal. */
+function escapeControls(text: string): string {
+	return text.replace(/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/gu, (char) =>
+		char.split("").map((unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, "0")}`).join(""));
+}
+
+/** One line of plain text inside Markdown: no markup, HTML or control characters take effect. */
+function escapeMarkdown(text: string): string {
+	return escapeControls(text.replace(/[\\`*_[\]<>#|&~!]/g, "\\$&"));
+}
+
 function renderMarkdown(report: ReadinessReport): string {
 	const lines: string[] = [];
 
 	lines.push("# Agent Readiness Report v2.0");
 	lines.push("");
-	lines.push(`**Repository:** ${report.repoName}`);
+	lines.push(`**Repository:** ${escapeMarkdown(report.repoName)}`);
 	lines.push(`**Assessed:** ${report.date}`);
 	lines.push(`**Language:** ${report.language}`);
 	lines.push(`**Structure:** ${report.structure}${report.apps.length > 1 ? ` (${report.apps.length} apps)` : ""}`);
@@ -361,7 +372,7 @@ function renderMarkdown(report: ReadinessReport): string {
 		lines.push("## Applications");
 		lines.push("");
 		for (const app of report.apps) {
-			lines.push(`- **${app.app.name}** (${app.app.language}): L${app.level} - ${app.score}%`);
+			lines.push(`- **${escapeMarkdown(app.app.name)}** (${app.app.language}): L${app.level} - ${app.score}%`);
 		}
 		lines.push("");
 	}
@@ -391,7 +402,7 @@ function renderMarkdown(report: ReadinessReport): string {
 		lines.push("## Blocking Gaps (Must Fix)");
 		lines.push("");
 		for (const gap of report.blockingGaps) {
-			const details = gap.details ? ` - ${gap.details}` : "";
+			const details = gap.details ? ` - ${escapeMarkdown(gap.details)}` : "";
 			lines.push(`- **${PILLAR_NAMES[gap.check.pillar]}**: ${gap.check.name}${details}`);
 		}
 	}
@@ -401,7 +412,7 @@ function renderMarkdown(report: ReadinessReport): string {
 		lines.push("## Warnings");
 		lines.push("");
 		for (const warning of report.warnings) {
-			const details = warning.details ? ` - ${warning.details}` : "";
+			const details = warning.details ? ` - ${escapeMarkdown(warning.details)}` : "";
 			lines.push(`- ${PILLAR_NAMES[warning.check.pillar]}: ${warning.check.name}${details}`);
 		}
 	}
@@ -429,7 +440,8 @@ function renderMarkdown(report: ReadinessReport): string {
 }
 
 function renderJson(report: ReadinessReport): string {
-	return JSON.stringify(report, null, 2);
+	// JSON.stringify leaves U+007F to U+009F and format characters raw; the escaped form parses to the same value.
+	return JSON.stringify(report, null, 2).split("\n").map(escapeControls).join("\n");
 }
 
 function renderHtml(report: ReadinessReport): string {
@@ -1468,7 +1480,7 @@ async function main(): Promise<number> {
 	};
 
 	for (const app of apps) {
-		log(`Checking: ${app.name} (${app.language})...`);
+		log(`Checking: ${escapeControls(app.name)} (${app.language})...`);
 
 		// Override app language if specified
 		if (languageOverride) {
@@ -1576,7 +1588,7 @@ async function main(): Promise<number> {
 		const durationMs = Date.now() - startTime;
 		const note = generateSessionNotes(report, durationMs);
 		const notesPath = await writeSessionNotes(note, process.cwd());
-		log(`Session notes written to: ${notesPath}`);
+		log(`Session notes written to: ${escapeControls(notesPath)}`);
 	}
 
 	// Check minimum level requirement
@@ -1598,6 +1610,6 @@ try {
 	process.exit(code);
 } catch (err) {
 	const message = err instanceof Error ? err.message : String(err);
-	console.error(`readiness-check: Fatal error: ${message}`);
+	console.error(`readiness-check: Fatal error: ${escapeControls(message)}`);
 	process.exit(EXIT_CODES.FATAL_ERROR);
 }
