@@ -493,8 +493,9 @@ async function extractAppName(
 ): Promise<string> {
 	switch (manifestType) {
 		case "package.json": {
-			const pkg = await readJson<{ name?: string }>(manifestPath);
-			return pkg?.name || path.basename(path.dirname(manifestPath));
+			const pkg = await readJson<{ name?: unknown }>(manifestPath);
+			const name = pkg?.name;
+			return typeof name === "string" && name !== "" ? name : path.basename(path.dirname(manifestPath));
 		}
 		case "go.mod": {
 			const content = await readText(manifestPath);

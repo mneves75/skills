@@ -37,7 +37,7 @@ class CodexInferenceRouteTests(unittest.TestCase):
         self.catalogue = self.home / "models.json"
         self.catalogue_bytes = json.dumps({
             "models": [{
-                "slug": "gpt-6.2-astra", "context_window": 120000,
+                "slug": "gpt-6.3-astra", "context_window": 120000,
                 "max_context_window": 120000, "auto_compact_token_limit": 90000,
                 "display_name": "Synthetic model", "supported_reasoning_levels": [],
                 "shell_type": "unified_exec", "visibility": "list",
@@ -67,7 +67,7 @@ class CodexInferenceRouteTests(unittest.TestCase):
         self.helper = load_helper()
         self.args = argparse.Namespace(
             engine="codex", codex_bin="synthetic-codex", codex_config=['model_provider="review_api"'], codex_speed=None,
-            fallback_model=None, model="gpt-6.2-astra", stream_engine_output=False,
+            fallback_model=None, model="gpt-6.3-astra", stream_engine_output=False,
             thinking="high", tools=True, web_search=False,
         )
         self.environment = mock.patch.dict(os.environ, {

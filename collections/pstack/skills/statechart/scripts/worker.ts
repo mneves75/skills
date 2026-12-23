@@ -4,9 +4,12 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { inspect } from "node:util";
 import { checkView } from "./frontends/view.ts";
+import { printable } from "./ir.ts";
 import { compile } from "./pipeline.ts";
 import { check, messageOf } from "./run.ts";
 
+// See statechart.ts: under Bun this process starts outside the caller's folder.
+if (process.env.STATECHART_CALLER_DIR) process.chdir(process.env.STATECHART_CALLER_DIR);
 const [stage, specFile, configFile, viewFile] = process.argv.slice(2);
 
 try {
@@ -30,6 +33,6 @@ try {
   fs.renameSync(draft, path.join(stage, "done"));
   process.exit(exit);
 } catch (error) {
-  console.error(messageOf(error));
+  console.error(printable(messageOf(error)));
   process.exit(2);
 }

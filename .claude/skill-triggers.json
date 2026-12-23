@@ -1,0 +1,62 @@
+{
+  "schema": "skill-triggers-1",
+  "rules": [
+    {
+      "id": "skill-authoring-hygiene",
+      "action": "inject",
+      "paths": [
+        "skills/*/SKILL.md",
+        "skills/*/references/**"
+      ],
+      "context": "Keep Agent Skills spec frontmatter only (`name`, `description`, `license`, optional `compatibility`), body < 500 lines, and references linked one level deep from SKILL.md. Run `python3 tools/scripts/check-catalog-hygiene.py` before finishing."
+    },
+    {
+      "id": "orchestrator-defaults-guard",
+      "action": "inject",
+      "paths": [
+        "skills/mneves-fable-orchestrator/SKILL.md"
+      ],
+      "context": "Model ids, seat names, aliases, and reasoning tiers belong only inside the `### Defaults` fenced block. Run `bash tools/scripts/check-defaults-block.sh` and `python3 tools/scripts/routing-eval.py check` after editing."
+    },
+    {
+      "id": "site-build-freshness",
+      "action": "inject",
+      "paths": [
+        "HOWTO.md",
+        "CHANGELOG.md",
+        "site/**"
+      ],
+      "context": "Site pages are generated from HOWTO.md and CHANGELOG.md. Run `tools/scripts/build-site.sh` and `bash tools/scripts/build-site.test` when changing those files."
+    },
+    {
+      "id": "sensitive-control-plane",
+      "action": "ask",
+      "paths": [
+        ".github/workflows/**",
+        ".github/CODEOWNERS",
+        ".github/pr-risk-policy.json",
+        ".githooks/**",
+        ".claude/**",
+        "rules/**",
+        "sgconfig.yml",
+        "tools/scripts/check-*.py",
+        "tools/scripts/check-*.sh",
+        "tools/scripts/skill-route-hook.py",
+        "tools/scripts/deploy.sh",
+        "tools/bun.lock",
+        "tools/package.json",
+        "skills/mneves-security/**",
+        "skills/security-audit/**",
+        "skills/mneves-production-readiness/**",
+        "skills/mneves-ship-deploy/**",
+        "skills/mneves-verify/**",
+        "skills/full-stop/**",
+        "skills/babysit-pr/**",
+        "skills/mneves-mode/**",
+        "skills/mneves-fable-orchestrator/**"
+      ],
+      "reason": "Sensitive control-plane file: human review (CODEOWNERS) is required, and any relaxed check needs a negative-control proof.",
+      "context": "Control-plane change detected: do not auto-merge; include a negative control proving checks still fail on broken input when modifying CI, hooks, rules, checks, or security/deploy gates."
+    }
+  ]
+}

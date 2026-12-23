@@ -1,6 +1,6 @@
 # Skills
 
-![Version](https://img.shields.io/badge/version-2.3.5-blue)
+![Version](https://img.shields.io/badge/version-3.0.2-blue)
 ![License](https://img.shields.io/badge/license-Apache--2.0%20%2B%20MIT-green)
 ![CI](https://github.com/mneves75/skills/actions/workflows/ci.yml/badge.svg)
 ![Claude Code](https://img.shields.io/badge/Claude%20Code-compatible-purple)
@@ -24,14 +24,14 @@ artifacts.
 | Skill | Description |
 |-------|-------------|
 | [autoreview](skills/autoreview/) | Structured, isolated code review of a fixed Git target; ships its helper, security tests, and its own engine defaults |
+| [chaos-engineering](skills/chaos-engineering/) | Write and run local adversarial tests against a diff or scoped code area (boundaries, nulls, money, hostile deps, concurrency), classify KILLED/SURVIVED/INCONCLUSIVE findings with a defense-lawyer check, and curate permanent regressions without editing production code |
 | [untangle-codebase](skills/untangle-codebase/) | Diagnose structural coupling and plan a bounded refactor; implement when explicitly authorized, preserving contracts and safety mechanisms with observed baselines and independent acceptance |
-| [council](skills/council/) | Bounded independent deliberation over a plan, or a scored review of a change: each available member CLI (Claude, Codex, pi) answers without seeing the others; plan mode runs exactly the requested rounds, review mode stops when every member answers SHIP IT or the cap ends; advisory, never verification |
+| [council](skills/council/) | Bounded independent deliberation over a plan: each available member CLI (Claude, Codex, pi, agy) answers without seeing the others, for exactly the requested rounds; advisory, never verification |
 | [full-stop](skills/full-stop/) | Take a change unattended to a proven, reviewed PR that is ready for you to merge: proof, a bounded review by a model that did not build it, a problem-first PR, CI and review bots watched to the merge gate; never merges |
 | [takeover](skills/takeover/) | Finish someone else's PR, branch or agent thread toward its original goal while keeping the original contributors' credit |
 | [modernize](skills/modernize/) | Rebase an aging PR and decide whether it should still exist: MODERNIZE, REWORK or CLOSE, with evidence from the base branch |
 | [babysit-pr](skills/babysit-pr/) | Watch a PR through CI and review bots and fix the real findings; ships `pr-wait`, an event watcher that treats GitHub billing blocks as infrastructure, with a fake-`gh` test |
 | [leaving-pr-comments](skills/leaving-pr-comments/) | Format and attribute the GitHub comments an agent posts for you |
-| [imagegen-frontend-mobile](skills/imagegen-frontend-mobile/) | Generate coherent iOS or Android screen and flow images, with platform conventions, visual QA, and no code |
 | [mneves-chatgpt-search](skills/mneves-chatgpt-search/) | Improve ChatGPT Search discovery, citations and referral attribution using official guidance, separate search/training policies and verifiable evidence |
 | [mneves-agent-readiness](skills/mneves-agent-readiness/) | Evaluate codebase readiness for AI agents: 9 pillars, maturity levels L1–L5, local-only |
 | [mneves-expert-review](skills/mneves-expert-review/) | Scoped stress test: objective, first principles, relevant research, one combined challenge, distinct alternatives, improved deliverable |
@@ -42,10 +42,13 @@ artifacts.
 | [mneves-security](skills/mneves-security/) | Evidence-backed security/privacy audit and vulnerability hunting (candidates must name a crossed boundary and survive a fresh disprover), ordered remediation, authorized safe fixes and the mandatory gate before every staging or production deploy, using current OWASP guidance, adversarial review and independent acceptance |
 | [security-audit](skills/security-audit/) | Six-phase, coverage-led source audit with independent candidate and final verification, three finding verdicts, a schema-checked ledger and machine-readable findings; ships its Node validators and tests, and is not a deploy gate |
 | [mneves-production-readiness](skills/mneves-production-readiness/) | Gate staging and production deploys on production readiness: a ledger of evidence-backed controls (data, recovery, money, operations, ownership), a verdict per target and a detailed fix plan; security rows delegate to `mneves-security` |
-| [mneves-fable-orchestrator](skills/mneves-fable-orchestrator/) | The main session plans, advises and reviews; executors build from a written spec. Models live in one Defaults block, including an economy executor seat; ships [`codex-lane`](skills/mneves-fable-orchestrator/tools/codex-lane) |
+| [mneves-fable-orchestrator](skills/mneves-fable-orchestrator/) | One coordinator assigns independent tasks, keeps reviewers separate from builders and verifies results. Includes [T3 Code dispatch](skills/mneves-fable-orchestrator/references/t3-dispatch.md) and [usage measurement](docs/usage-efficiency.md#check-local-t3-coverage). Ships [`codex-lane`](skills/mneves-fable-orchestrator/tools/codex-lane) |
 | [mneves-ship-deploy](skills/mneves-ship-deploy/) | Deploy the pushed commit, prove it live, then tag, through dev (when present) and staging without redundant confirmation; explicit approval of the exact candidate before production; ships a release-contract check |
 | [mneves-teach-back-srs](skills/mneves-teach-back-srs/) | Spaced-repetition learning through codebase teach-back sessions (SM-2 + SQLite) |
 | [mneves-verify](skills/mneves-verify/) | Independent verification before done/fixed/shipped: fresh context checks the artifact against criteria, PASS/FAIL/BLOCKED |
+| [mneves-youtube-decision-system](skills/mneves-youtube-decision-system/) | One workflow for YouTube videos, from research to post-publish diagnosis, with production formats for long-form, journalistic explainer documentaries, 2D-in-3D Shorts and inside-the-mechanism Shorts |
+| [mneves-openbot-routine-pre-wake-checks](skills/mneves-openbot-routine-pre-wake-checks/) | Add fail-open compiled Go pre-wake checkScripts and Executor code-mode batching to scheduled OpenBot routines so idle cycles skip at zero tokens |
+| [mneves-bot-mncode-bridge](skills/mneves-bot-mncode-bridge/) | Bridge mncode threads and OpenBot agent chats: notices carry the originating thread id, and user-approved OpenBot replies return to the same mncode thread |
 
 Code-review workflows use local [cccc](https://github.com/moznion/cccc) when available
 to measure supported source complexity, alongside independent adversarial review and tests.
@@ -142,10 +145,12 @@ It assesses the current directory:
 git clone https://github.com/mneves75/skills.git
 cd skills/tools && bun install
 cd /path/to/your-project
-bun --bun /path/to/skills/tools/readiness-check.ts --format=html --output=report.html
+/path/to/skills/tools/readiness-check.sh --format=html --output=report.html
 ```
 
+Redirect stdout to save a Markdown, HTML or JSON report. Progress goes to stderr.
 `--help` lists every option (`--min-level` for CI gates, `--app` for monorepos, `--skip-tests`).
+The compiled checker starts without Bun, but JavaScript and TypeScript checks still use `bun` for builds and tests and `bunx` for lint.
 The skip flags skip only the test-run and build-verification checks. Lint, type, dependency
 and task-listing checks still run the project's toolchain (`mvn compile`, `./gradlew`,
 `cargo check`, `cargo clippy`, `bunx eslint` and similar), which can execute code the
@@ -166,18 +171,19 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). Security reports: [SECURITY.md](SECURITY
 Publishing follows [Preparing a Release](CONTRIBUTING.md#preparing-a-release): merging to
 `main` publishes the site after CI succeeds. Security and readiness gates remain separate
 from CI and merge approval; their current tracked assessment is in [the readiness ledger](docs/readiness/ledger.md).
+The current Pages workflow requires the repository owner for manual publication, including rollbacks.
 
 ## License
 
 Original work in this repository is Apache-2.0. The adapted skills (`autoreview`, `babysit-pr`,
-`council`, `full-stop`, `imagegen-frontend-mobile`, `leaving-pr-comments`, `mneves-handoff`,
-`modernize`, `security-audit`, `takeover` and `untangle-codebase`) and the [`pstack`](collections/pstack/) collection
+`chaos-engineering`, `council`, `full-stop`, `leaving-pr-comments`, `mneves-handoff`, `modernize`,
+`security-audit`, `takeover` and `untangle-codebase`), the archived `imagegen-frontend-mobile` and the
+[`pstack`](collections/pstack/) collection
 retain their upstream MIT licenses and copyrights; see the `LICENSE` file in each directory and
 [`NOTICE`](NOTICE).
 
-The repository's readiness tooling runs locally. Image-generation workflows may send prompts and
-references to the configured image provider; autoreview sends scanned review inputs to the
-selected review provider; council sends the task, plan or diff you approve to each member CLI's
+The repository's readiness tooling runs locally. Autoreview sends scanned review inputs to the
+selected review provider; council sends the task and plan you approve to each member CLI's
 provider, and its members can read the repository you point them at; codex-lane sends each
 delegated brief, and whatever Codex reads to answer it, to Codex under your account; the
 motion-film reviewer step sends the brief and contact sheets to the reviewer CLI's provider, and

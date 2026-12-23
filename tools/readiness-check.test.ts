@@ -1,8 +1,13 @@
 import { expect, test } from "bun:test";
 import { chmod, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { marked } from "marked";
 import { scoreToLevel } from "./lib/scoring.js";
+
+const LAUNCHER = join(import.meta.dir, "readiness-check.sh");
+// The launcher finds `bun` on PATH: put the Bun that runs these tests first.
+const PATH = `${dirname(process.execPath)}:${process.env["PATH"]}`;
 
 for (const signal of ["SIGTERM", "SIGINT"] as const) {
 	test(`checker ${signal} stops active command descendants before exiting`, async () => {
@@ -28,12 +33,11 @@ for (const signal of ["SIGTERM", "SIGINT"] as const) {
 		await Bun.write(join(bin, "bunx"), `#!/bin/sh\nexec '${process.execPath}' '${worker}'\n`);
 		await chmod(join(bin, "bunx"), 0o755);
 		const checker = Bun.spawn([
-			process.execPath,
-			new URL("./readiness-check.ts", import.meta.url).pathname,
+			LAUNCHER,
 			"--language=typescript", "--skip-tests", "--skip-build", "--format=json",
 		], {
 			cwd: directory,
-			env: { PATH: `${bin}:${process.env["PATH"]}`, HOME: directory },
+			env: { PATH: `${bin}:${PATH}`, HOME: directory },
 			stdout: "ignore", stderr: "ignore",
 		});
 		let pids: number[] = [];
@@ -71,9 +75,9 @@ test("checker rejects invalid option values instead of passing a CI gate vacuous
 	await Bun.write(join(directory, "package.json"), '{"name":"options-fixture"}');
 	const run = async (flag: string) => {
 		const checker = Bun.spawn([
-			process.execPath, new URL("./readiness-check.ts", import.meta.url).pathname,
+			LAUNCHER,
 			"--language=typescript", "--skip-tests", "--skip-build", flag,
-		], { cwd: directory, stdout: "ignore", stderr: "pipe" });
+		], { cwd: directory, env: { ...process.env, PATH }, stdout: "ignore", stderr: "pipe" });
 		const stderr = await new Response(checker.stderr).text();
 		return { code: await checker.exited, stderr };
 	};
@@ -84,7 +88,7 @@ test("checker rejects invalid option values instead of passing a CI gate vacuous
 		const php = await run("--language=php");
 		expect(php.code).toBe(2);
 		for (const language of ["typescript", "javascript", "go", "python", "rust", "java"]) expect(php.stderr).toContain(language);
-		for (const flag of ["--min-level=L5", "--min-level=0", "--min-level=6", "--min-level=3x", "--scoring=bogus", "--scoring=", "--format=bogus", "--format=", "--language=cobol", "--language=php", "--language=unknown"]) {
+		for (const flag of ["--min-level=L5", "--min-level=0", "--min-level=6", "--min-level=3x", "--scoring=bogus", "--scoring=", "--format=bogus", "--format=", "--language=cobol", "--language=unknown"]) {
 			const { code, stderr } = await run(flag);
 			expect({ flag, code }).toEqual({ flag, code: 2 });
 			expect(stderr).toContain(flag.slice(2, flag.indexOf("=")));
@@ -99,9 +103,9 @@ test("checker rejects unknown options, options without a value and stray argumen
 	await Bun.write(join(directory, "package.json"), '{"name":"arguments-fixture"}');
 	const run = async (...extra: string[]) => {
 		const checker = Bun.spawn([
-			process.execPath, new URL("./readiness-check.ts", import.meta.url).pathname,
+			LAUNCHER,
 			"--language=typescript", "--skip-tests", "--skip-build", ...extra,
-		], { cwd: directory, stdout: "pipe", stderr: "pipe" });
+		], { cwd: directory, env: { ...process.env, PATH }, stdout: "pipe", stderr: "pipe" });
 		const [stdout, stderr] = await Promise.all([new Response(checker.stdout).text(), new Response(checker.stderr).text()]);
 		return { code: await checker.exited, stdout, stderr };
 	};
@@ -127,9 +131,9 @@ test("a single-app pillar's level follows the score printed beside it", async ()
 		await Bun.write(join(directory, "README.md"), "# Fixture\n\nRun `bun run build`.\n");
 		await Bun.write(join(directory, "src/index.ts"), "export const answer = 42;\n");
 		const checker = Bun.spawn([
-			process.execPath, new URL("./readiness-check.ts", import.meta.url).pathname,
+			LAUNCHER,
 			"--language=typescript", "--skip-tests", "--skip-build", "--format=json",
-		], { cwd: directory, stdout: "pipe", stderr: "ignore" });
+		], { cwd: directory, env: { ...process.env, PATH }, stdout: "pipe", stderr: "ignore" });
 		const stdout = await new Response(checker.stdout).text();
 		expect(await checker.exited).toBe(0);
 		const report = JSON.parse(stdout) as { apps: unknown[]; pillars: { pillar: string; score: number; level: number }[] };
@@ -153,9 +157,9 @@ for (const [language, files] of [
 			for (const [file, content] of Object.entries(files)) await Bun.write(join(directory, file), content);
 			const run = async (format: string) => {
 				const checker = Bun.spawn([
-					process.execPath, new URL("./readiness-check.ts", import.meta.url).pathname,
+					LAUNCHER,
 					`--language=${language}`, "--skip-tests", "--skip-build", `--format=${format}`,
-				], { cwd: directory, stdout: "pipe", stderr: "ignore" });
+				], { cwd: directory, env: { ...process.env, PATH }, stdout: "pipe", stderr: "ignore" });
 				const stdout = await new Response(checker.stdout).text();
 				expect(await checker.exited).toBe(0);
 				return stdout;
@@ -193,9 +197,9 @@ test("checker keeps every = after the first in an option value and rejects an em
 	await Bun.write(join(directory, "package.json"), '{"name":"equals-fixture"}');
 	const run = async (...flags: string[]) => {
 		const checker = Bun.spawn([
-			process.execPath, new URL("./readiness-check.ts", import.meta.url).pathname,
+			LAUNCHER,
 			"--language=typescript", "--skip-tests", "--skip-build", "--format=json", ...flags,
-		], { cwd: directory, stdout: "ignore", stderr: "pipe" });
+		], { cwd: directory, env: { ...process.env, PATH }, stdout: "ignore", stderr: "pipe" });
 		const stderr = await new Response(checker.stderr).text();
 		return { code: await checker.exited, stderr };
 	};
@@ -225,9 +229,9 @@ for (const [config, linter] of [["biome.json", "biome"], ["eslint.config.js", "e
 			await Bun.write(join(bin, "bunx"), `#!/bin/sh\nprintf '%s\\n' "$*" >> '${argv}'\n`);
 			await chmod(join(bin, "bunx"), 0o755);
 			const checker = Bun.spawn([
-				process.execPath, new URL("./readiness-check.ts", import.meta.url).pathname,
+				LAUNCHER,
 				"--language=typescript", "--skip-tests", "--skip-build", "--format=json",
-			], { cwd: directory, env: { PATH: `${bin}:${process.env["PATH"]}`, HOME: directory }, stdout: "ignore", stderr: "ignore" });
+			], { cwd: directory, env: { PATH: `${bin}:${PATH}`, HOME: directory }, stdout: "ignore", stderr: "ignore" });
 			await checker.exited;
 			const calls = (await Bun.file(argv).text()).split("\n").filter((line) => line.includes(linter));
 			expect(calls.length).toBeGreaterThan(0);
@@ -237,3 +241,54 @@ for (const [config, linter] of [["biome.json", "biome"], ["eslint.config.js", "e
 		}
 	});
 }
+
+test("names from the assessed folder cannot add lines, Markdown or terminal codes to the output", async () => {
+	const parent = await mkdtemp(join(tmpdir(), "readiness-names-"));
+	const directory = join(parent, "repo\n## Forged repo\u001b[2K");
+	const name = "web\n## Forged app\u001b[2K\u009b2K\u202e `x`` [x](https://example.com) <b> 👩\u200d💻";
+	const run = async (...extra: string[]) => {
+		const checker = Bun.spawn([LAUNCHER, "--skip-tests", "--skip-build", ...extra], {
+			cwd: directory, env: { ...process.env, PATH }, stdout: "pipe", stderr: "pipe",
+		});
+		const [stdout, stderr] = await Promise.all([new Response(checker.stdout).text(), new Response(checker.stderr).text()]);
+		return { code: await checker.exited, stdout, stderr };
+	};
+	try {
+		await mkdir(join(directory, "apps", "web"), { recursive: true });
+		await mkdir(join(directory, "apps", "api"), { recursive: true });
+		await Bun.write(join(directory, "package.json"), '{"name":"root","workspaces":["apps/*"]}');
+		await Bun.write(join(directory, "apps", "web", "package.json"), JSON.stringify({ name }));
+		// A name that is not text falls back to the folder name.
+		await Bun.write(join(directory, "apps", "api", "package.json"), '{"name":{"toString":1}}');
+
+		const markdown = await run("--notes");
+		expect(markdown.code).toBe(0);
+		expect(markdown.stdout).toStartWith("# Agent Readiness Report");
+		expect(markdown.stderr).toContain("Checking:");
+		expect(markdown.stdout).toContain("Forged app");
+		expect(markdown.stdout).toContain("Forged repo");
+		const rendered = marked.parse(markdown.stdout, { async: false });
+		expect(rendered).toContain("<code>api</code>");
+		expect(rendered).toContain("`x`` [x](https://example.com) &lt;b&gt; 👩\u200d💻");
+		expect(rendered).not.toContain('href="https://example.com');
+		expect(markdown.stdout).not.toMatch(/^## Forged/m);
+		const html = await run("--format=html");
+		expect(html.code).toBe(0);
+		expect(html.stdout.trimStart()).toMatch(/^<!doctype html>/i);
+		expect(html.stdout).toContain("Forged app");
+		expect(html.stdout).not.toContain("<b> 👩");
+		expect(html.stdout).not.toMatch(/^## Forged/m);
+
+		const json = await run("--format=json");
+		expect(json.code).toBe(0);
+		const names = JSON.parse(json.stdout).apps.map((entry: { app: { name: string } }) => entry.app.name);
+		expect(names).toContain(name);
+		expect(json.stderr).not.toMatch(/^## Forged/m);
+
+		for (const text of [markdown.stdout, markdown.stderr, html.stdout.replaceAll("\t", ""), html.stderr, json.stdout, json.stderr]) {
+			expect(text.replaceAll(/[\n\u200d]/g, "")).not.toMatch(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u);
+		}
+	} finally {
+		await rm(parent, { recursive: true, force: true });
+	}
+}, 60000);

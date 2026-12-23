@@ -15,15 +15,15 @@ Users install with `npx skills@latest add mneves75/skills` or a plain `git clone
 .
 ├── skills/
 │   ├── autoreview/                # Portable AI review CLI + security tests (MIT)
+│   ├── chaos-engineering/         # Local diff-scoped adversarial regression testing, prod code read-only (MIT, adapted)
 │   ├── babysit-pr/                # PR watcher skill + scripts/pr-wait and its fake-gh test (MIT, adapted)
-│   ├── council/                   # Bounded independent CLI plan deliberation and scored review (MIT, adapted)
+│   ├── council/                   # Bounded independent CLI plan deliberation (MIT, adapted)
 │   ├── full-stop/                 # Unattended change to a ready, never-merged PR (MIT, adapted)
 │   ├── leaving-pr-comments/       # Attribution and style for agent-posted GitHub comments (MIT, adapted)
 │   ├── modernize/                 # Rebase an aging PR and decide whether it should exist (MIT, adapted)
 │   ├── takeover/                  # Finish someone else's PR with their credit kept (MIT, adapted)
 │   ├── untangle-codebase/          # Bounded structural refactoring, diagnosis first (MIT, adapted)
 │   ├── security-audit/            # Six-phase source audit + Node validators (MIT, adapted)
-│   ├── imagegen-frontend-mobile/   # Mobile screen/flow image generation (MIT)
 │   ├── mneves-agent-readiness/    # Codebase readiness assessment (pairs with tools/)
 │   ├── mneves-chatgpt-search/     # ChatGPT discovery, crawler access, citations and referral attribution
 │   ├── mneves-expert-review/      # Expert-panel review/optimization pass
@@ -36,9 +36,13 @@ Users install with `npx skills@latest add mneves75/skills` or a plain `git clone
 │   ├── mneves-fable-orchestrator/ # Model routing; Codex reference + tools/codex-lane (+ its test)
 │   ├── mneves-ship-deploy/        # Deploy, prove live, then tag (+ references/, contract check, reference release scripts)
 │   ├── mneves-teach-back-srs/     # Spaced-repetition teach-back (+ scripts/srs_db.py)
-│   └── mneves-verify/             # Independent verification before done/fixed/shipped
+│   ├── mneves-verify/             # Independent verification before done/fixed/shipped
+│   ├── mneves-youtube-decision-system/          # YouTube videos from research to diagnosis, one reference per production format (+ references/)
+│   ├── mneves-openbot-routine-pre-wake-checks/  # Fail-open compiled Go pre-wake checkScripts & code-mode batching for OpenBot routines
+│   └── mneves-bot-mncode-bridge/            # mncode thread <-> OpenBot notice and approved-reply bridge
+├── archive/                  # Retired skills kept for reference: ARCHIVED.md instead of SKILL.md, so no installer or agent finds them
 ├── collections/pstack/       # 43 vendored pstack skills (MIT); sources.json + adaptations/ -> tools/scripts/sync-pstack.sh
-├── tools/                    # Readiness assessor (Bun + TypeScript): readiness-check.ts + lib/
+├── tools/                    # Readiness assessor (Bun + TypeScript): readiness-check.sh starts readiness-check.ts + lib/
 │   ├── routing-eval/         # cases.json: frozen routing-eval cases and the anchors that decide them
 │   └── scripts/              # init.sh (setup), deploy.sh (gated merge -> CI/Pages -> served bytes -> tag), site build, sync, checks; each with its test
 ├── HOWTO.md                  # Per-skill usage guide with examples (rendered to site/howto.html)
@@ -47,7 +51,8 @@ Users install with `npx skills@latest add mneves75/skills` or a plain `git clone
 ├── site/                     # GitHub Pages: index.html (landing), howto.html, sample readiness report
 ├── rules/ + sgconfig.yml     # ast-grep guard: reject `as any` (TS + TSX)
 ├── .githooks/pre-commit      # Blocking pre-commit hook (ast-grep scan) + its test
-├── .github/workflows/ci.yml  # CI: skill checks, syntax, ast-grep, hook/site/tools gates, autoreview tests
+├── .claude/                  # Repo-local permissions, PreToolUse skill-route hook config (skill-triggers.json)
+├── .github/                  # CODEOWNERS, PR/issue templates, pr-risk-policy.json, workflows (ci.yml incl. pr-evidence, static.yml)
 ├── CHANGELOG.md · VERSION    # Keep a Changelog; VERSION is the single source of the version
 ├── SECURITY.md · NOTICE      # Vulnerability reporting; attributions
 └── MEMORY.md · memory/ · FOR_YOU_KNOW.md   # Project memory and the plain-language "why"
@@ -72,10 +77,15 @@ python3 skills/mneves-teach-back-srs/tests/test_srs_db.py    # SRS helper: concu
 python3 skills/babysit-pr/tests/test_pr_wait.py              # pr-wait watcher against a fake gh (no network)
 python3 tools/scripts/routing-eval.py check   # routing-eval cases well formed, anchors still in the text: no model call
 python3 tools/scripts/routing-eval.test.py    # routing-eval checks, grader and `run` against fake claude/codex (no quota)
+python3 tools/scripts/t3-usage.test.py         # T3 per-project token coverage, synthetic SQLite only
 python3 tools/scripts/check-catalog-hygiene.py   # root-skill doc/routing coverage, link integrity, ref depth, char/line budgets
 python3 tools/scripts/check-catalog-hygiene.test.py  # planted-violation controls for the catalog hygiene guard
-python3 tools/scripts/catalog-eval.py check   # 25-case routing confusion-matrix cases valid against skills/ (no model call)
-python3 tools/scripts/catalog-eval.py check --include-pstack --cases tools/catalog-eval/cases-hard.json  # 13-case 66-skill hard routing check
+python3 tools/scripts/check-pr-evidence.py --policy .github/pr-risk-policy.json --base main --head HEAD --pr-body-file <file>  # PR evidence, risk tier & weakening guard
+python3 tools/scripts/check-pr-evidence.test.py  # unit + temp-repo git E2E tests for PR evidence guard
+python3 tools/scripts/skill-route-hook.py --config .claude/skill-triggers.json  # PreToolUse JIT skill/rule hook (reads JSON on stdin)
+python3 tools/scripts/skill-route-hook.test.py   # unit + CLI tests for JIT skill-route hook
+python3 tools/scripts/catalog-eval.py check   # 30-case routing confusion-matrix cases valid against skills/ (no model call)
+python3 tools/scripts/catalog-eval.py check --include-pstack --cases tools/catalog-eval/cases-hard.json  # 13-case 69-skill hard routing check
 python3 tools/scripts/catalog-eval.py check --include-pstack --cases tools/catalog-eval/cases-router.json  # 68 frozen mneves-mode router cases valid (no model call)
 python3 tools/scripts/catalog-eval.test.py    # catalog-eval checks and `run` against fake claude/codex (no quota)
 python3 tools/scripts/baseline-delta-eval.py check  # 6-case blinded zero-skill baseline-delta cases valid (no model call)
@@ -84,7 +94,7 @@ python3 tools/scripts/install-skills.py --list-profiles  # curated install profi
 python3 tools/scripts/install-skills.test.py  # install-skills dry-run, babysit exclusion, and local-edit protection tests
 tools/scripts/check-defaults-block.sh   # model ids only inside the orchestrator's Defaults block, with its verified-on date
 bash tools/scripts/check-defaults-block.test   # planted-violation controls for that guard
-bun --bun tools/readiness-check.ts --format=html --output=report.html   # assess cwd
+tools/readiness-check.sh --format=html --output=report.html   # assess cwd
 tools/scripts/build-site.sh            # HOWTO.md -> site/howto.html + landing changelog rows (CI checks freshness)
 bash tools/scripts/build-site.test     # real build: catalog/guide equality, planted controls, repeatability
 bash tools/scripts/check-site-copy.sh <site-url>   # real browser copy cases; needs agent-browser and the host's approved launch route
@@ -119,7 +129,7 @@ bash tools/scripts/statechart-runner.test   # adapted statechart runner with fak
 - Skills are Markdown-first. Shipped executables are `bash` + `set -euo pipefail`, `bash -n`
   clean when written in Bash. Python helpers use Python 3.11+ and the standard library;
   each helper states its own floor and that claim must match the syntax it actually uses.
-  Executable skills are `autoreview`, `babysit-pr`, `mneves-fable-orchestrator`, `mneves-motion-film`,
+  Executable skills are `autoreview`, `babysit-pr`, `council`, `mneves-fable-orchestrator`, `mneves-motion-film`,
   `mneves-ship-deploy`, `mneves-teach-back-srs`, `security-audit`, and `mneves-render`; `security-audit`'s executables
   are dependency-free Node validators that need Node.js, not Python. The repository copy is
   canonical and each ships its relevant verification procedure
@@ -155,10 +165,12 @@ bash tools/scripts/statechart-runner.test   # adapted statechart runner with fak
 ## Code review evidence
 
 Release closeout follows [CONTRIBUTING.md#preparing-a-release](CONTRIBUTING.md#preparing-a-release).
+Keep readiness progress on stderr. Check redirected Markdown with the installed renderer.
 Release-record rewrites preserve the original audit origin and same-commit optional-field forms;
 the operator contract and CLI regression cases live in CONTRIBUTING and `tools/scripts/deploy.test.sh`.
 Merging to `main` triggers production publication after CI, so a green PR alone is not the
-security/readiness gate. Keep the exact-candidate records private and retain them during
+security/readiness gate. Use the repository owner account for manual Pages publication.
+Keep the exact-candidate records private and retain them during
 scratch cleanup; owner waivers require their named controls, owner, reason and expiry.
 
 Always include adversarial review of code changes. Use local `cccc` for supported changed
@@ -209,6 +221,10 @@ required that skill exclusively. Continue independent work; a mandatory capabili
 until satisfied by an alternative its governing rule permits or explicitly waived by the
 authority that rule names.
 Selection grants no permissions: review-only requests stay read-only, and required gates remain.
+
+Keep one coordinator per task. For authorized delegation in this checkout use the
+[orchestrator](skills/mneves-fable-orchestrator/SKILL.md), including its T3 Code route
+when applicable. The coordinator handles small work directly and owns final verification.
 
 Keep independently useful skills discoverable; group related modes inside their existing
 skill, not behind a global umbrella. An explicit-only router (`mneves-mode`) may name skills and

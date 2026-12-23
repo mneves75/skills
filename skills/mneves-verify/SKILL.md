@@ -43,7 +43,9 @@ answers, plans without an artifact, or prose-only notes.
    change modifies acceptance criteria or weakens check/test coverage, require explicit
    independent justification plus a **negative control** proving the updated check still fails
    on broken input or a planted regression. Inspect what CI or a test runner actually executed;
-   a vacuous exit-0 (skipped suite, empty glob, weakened assertion) is not proof.
+   a vacuous exit-0 (skipped suite, empty glob, weakened assertion) is not proof. CI checking
+   only for the presence of PR screenshots or checkboxes proves format, never semantic truth;
+   inspect the actual artifacts against the frozen criteria.
 5. **Least privilege.** Read-only by default. Minimum context. No secrets in transit. No
    external writes. Verification only changes the tree when a fix round is explicitly in
    scope and approved.
@@ -67,8 +69,8 @@ Prefer the named tool when it is available; fall back only on capability.
 | Artifact | Preferred | Capability-based fallback |
 |----------|-----------|---------------------------|
 | Code | focused tests (the ones that would fail if it broke) + `autoreview` | fresh independent code review in place of `autoreview` when it is unavailable; the tests are never replaced |
-| UI | An independent browser/rendering capability driving real renders and interaction at desktop and mobile viewports — judged by an orthogonal VLM/model family distinct from the builder against a frozen rubric (captures + accessibility tree + error/empty states), never the builder's screenshot claim | any equivalent tool (agent-browser, Playwright, Argent, arc-cua, …); the requirement is a real render driven independently and graded out-of-loop by a distinct model family when UI/CUA behavior changes |
-| CLI / API / data | run the real binary / endpoint / query + a **positive control** (a known-good input that must succeed), inside the sandbox | none |
+| UI | An independent browser/rendering capability driving real renders and interaction at desktop and mobile viewports — judged by an orthogonal VLM/model family distinct from the builder against a frozen rubric (captures + accessibility tree + error/empty states), never the builder's screenshot claim. Animations, transitions, and gesture-driven UI require video/recording or multi-frame interaction proof (not static before/after screenshots alone), plus a physical-device check before mobile releases | any equivalent tool (agent-browser, Playwright, Argent, arc-cua, …); the requirement is a real render driven independently and graded out-of-loop by a distinct model family when UI/CUA behavior changes |
+| CLI / API / data | run the real binary / endpoint / query + a **positive control** (a known-good input that must succeed), inside the sandbox. Checks on fresh seeded state prove clean-state behavior only; upgrade or rehydration compatibility from prior persisted state stays `NOT TESTED` unless exercised against prior state | none |
 | Research | authoritative primary sources + direct citation checks (open every linked source, confirm it actually supports the claim, and cut any unconfirmed citation) | none |
 | Security | A dedicated independent security review plus relevant dynamic proof (for a dev, staging or production release, the `mneves-security` deploy-gate verdict for the exact commit is required; otherwise `mneves-security` when installed) | none |
 

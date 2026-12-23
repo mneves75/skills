@@ -30,23 +30,25 @@ Run the readiness-check tool. It assesses the current directory, so `cd` into th
 project first (`SKILLS` is the absolute clone root, two directories above this `SKILL.md`).
 The tool ships only in a full clone; without it, use the manual assessment and label that limit.
 Choose one output/mode for the requested deliverable; use `--help` for other flags.
-The tool runs the project's own toolchain, which can execute code the repository controls. The
+Start it with `readiness-check.sh`, never with Bun on the `.ts` file: Bun would first load the
+project's own settings, which can run code. The tool also runs the project's own toolchain,
+which can execute code the repository controls. The
 skip flags skip only the test-run and build-verification checks; lint, type, dependency and
 task-listing checks still run (`mvn compile`, `./gradlew`, `cargo check`, `cargo clippy`), so
 assess only a repository you trust, or use a sandbox.
 
 ```bash
 cd /path/to/your/project
-bun --bun "$SKILLS/tools/readiness-check.ts"
+"$SKILLS/tools/readiness-check.sh"
 
 # Quick mode (skips test-run and build checks; lint and dependency checks still run)
-bun --bun "$SKILLS/tools/readiness-check.ts" --skip-tests --skip-build
+"$SKILLS/tools/readiness-check.sh" --skip-tests --skip-build
 
 # HTML dashboard
-bun --bun "$SKILLS/tools/readiness-check.ts" --format=html --output=readiness-report.html
+"$SKILLS/tools/readiness-check.sh" --format=html --output=readiness-report.html
 
 # CI gate (fail if below level 3)
-bun --bun "$SKILLS/tools/readiness-check.ts" --min-level=3
+"$SKILLS/tools/readiness-check.sh" --min-level=3
 ```
 
 ## Four Phases to Evaluate
@@ -56,7 +58,7 @@ bun --bun "$SKILLS/tools/readiness-check.ts" --min-level=3
 | **CONTEXT** | Can the agent understand? | Context file is concise, has commands, structure is recognizable |
 | **ACTION** | Can the agent change things? | No `any`, strict types, linting and formatting configured |
 | **VERIFICATION** | Can the agent check work? | Tests pass, build works, lockfile committed |
-| **ITERATION** | Can the agent improve? | CI, PR template, required checks, deployment documented |
+| **ITERATION** | Can the agent improve? | CI, PR template, required checks, CODEOWNERS, PR evidence/integrity gates, JIT skill hooks, recurrence-gated mistake promotion, deployment documented |
 
 ## Maturity Levels
 
@@ -81,7 +83,7 @@ When context-file guidance is a proposed fix, read
 
 ## Reference
 
-- **Tool**: `tools/readiness-check.ts`, in the collection repository — present in a full clone,
+- **Tool**: `tools/readiness-check.sh`, in the collection repository — present in a full clone,
   not in a single-skill install. Without it, use the manual pass above.
 - **Sample report**: https://mneves75.github.io/skills/fastapi.html
 - **Inspired by**: [Factory.ai Agent Readiness](https://factory.ai/agent-readiness)

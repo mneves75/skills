@@ -14,7 +14,49 @@ measure whether a *target* codebase is ready for agents.
 
 ## Where things stand
 
-- **2.3.4 candidate**: hardens `mneves-security` (`references/audit.md`, `references/attack-classes.md`, `references/launch-controls.md`) to require PostgreSQL `ENABLE` + `FORCE ROW LEVEL SECURITY` with separate `NOSUPERUSER` `NOBYPASSRLS` table-owner/migrator and non-owner runtime `LOGIN` roles and flag table-owner `LOGIN` + in-session `SET ROLE <nologin>` (`RESET ROLE` fallback to `session_user` restoring table-owner DDL authority absent a connection-time role override), and folds the `2.3.3` binding into the ledger (cursor `e92170d`). Binding results live in the private gate records and the `v2.3.4` tag message.
+- **3.0.1 candidate** (after 3.0.0 `8aae099`): fixes `LOW-01` in `chaos-engineering` so partial test
+  execution reports `incomplete` instead of `passed` (while preserving `found-bugs` precedence),
+  with aligned report template, `HOWTO.md`, and rebuilt `site/` pages. Binding results live in
+  private gate records and the `v3.0.1` tag message.
+- **3.0.0 candidate** (PR #108, after 2.9.2): one skill per objective, `30 -> 26` root skills. Three
+  YouTube format skills became references of `mneves-youtube-decision-system`, `imagegen-frontend-mobile`
+  is archived and `council` no longer reviews changes. Binding results live in private gate records and
+  the `v3.0.0` tag message.
+- **2.9.2 candidate** corrects readiness help, missing-tool diagnostics and the routing evaluation history.
+- **2.9.1** covers readiness report output, literal release paths and autoreview help.
+  Binding results belong in private records and the release tag.
+- **2.9.0** (PR #107, merge `492257e`, tree `dc9788c`, CI `51133518464`, Pages `51136584485`):
+  Claude Opus 5.6 in every Opus seat, `technical-writing` without its
+  controlled-language layer, and the fixes from a full release audit: `deploy.sh` accepts only the
+  operator's own untracked gate records; the readiness checker, `watch-pr`, `ship-pr` and `statechart` no
+  longer run code named by the folder around them; five programs print outside text as plain text. Bun
+  1.5.0. Binding results live in private gate records and the `v2.9.0` tag message.
+- **2.8.0** (2026-12-22): merged as `72bac8b` (PR #113, tagged `v2.8.0`, tree `e0a01bd`; CI
+  `51088286530`, Pages `51091928131`), adding standalone `chaos-engineering` (adapted from `samsantosb/ship-it`
+  `546a9459`, MIT; root catalog `29 -> 30`), `## Domain criticality` in
+  `mneves-agent-readiness/references/context-file-template.md`, 5-keyword bounded redundancy scan
+  in `mneves-mode/references/playbook-decide.md`, optional `chaos-engineering` hook in
+  `playbook-build.md`, updated catalog/routing/ledger/HOWTO/NOTICE/install-profiles and
+  regenerated `site/`. Defaults re-verified on `2026-12-22` with no model id change.
+- **2.7.0** (2026-12-19): merged as `9412034` (PR #106, tagged `v2.7.0`, tree `28ab4c4`; CI
+  `50553668013`, Pages `50554777407`), adding repository governance templates and risk policy
+  (`.github/CODEOWNERS`, `.github/ISSUE_TEMPLATE/decision-locked-ticket.md`,
+  `.github/pull_request_template.md`, `.github/pr-risk-policy.json`), standalone PR
+  evidence/verification-integrity guard and CI job (`tools/scripts/check-pr-evidence.py`,
+  `pr-evidence`), portable JIT path-triggered `PreToolUse` skill hook
+  (`tools/scripts/skill-route-hook.py`, `.claude/skill-triggers.json`), workflow hardening across
+  `full-stop`, `babysit-pr`, `mneves-verify`, `mneves-agent-readiness`, `t3-dispatch.md`, and
+  `mneves-mode` playbooks, and governance docs in `CONTRIBUTING.md`, `docs/skill-routing.md`, and
+  `AGENTS.md`. Defaults re-verified on `2026-12-19` with no model id change.
+- **2.6.0** (2026-12-16): merged as `1b8e9a4` (PR #99, tagged `v2.6.0`, tree `317df77`; CI
+  `49941871177`, Pages `49944929613`), adding T3 Code dispatch (`references/t3-dispatch.md`),
+  read-only workspace usage measurement (`tools/scripts/t3-usage.py`), GPT-6.3 Astra / Opus 5.5
+  (`high`) / DeepSeek-V4.1-Flash-1214 routing defaults (`collections/pstack` + `autoreview`),
+  owner-restricted manual GitHub Pages publications, and `council` `agy_member.py` monotonic timeout
+  and process-group cleanup. See [routing evidence](docs/specs/routing-eval/progress.md).
+- **2.5.0** (2026-12-16): merged as `0803952` (PR #105, tagged `v2.5.0`, tree `4aa4d96`), adding `mneves-bot-mncode-bridge` (carries the originating mncode thread id on OpenBot notices so user-approved OpenBot replies return to the same thread with `mncode thread send`, including `/btw` side-chat handling for busy threads), taking the root catalog from `28 -> 29`, updating README/HOWTO/AGENTS/ledger/routing docs, and regenerating the GitHub Pages catalog and guide.
+- **2.4.0** (2026-12-16): merged as `a6356e5` (PR #104, tagged `v2.4.0`, tree `b8793e6`; CI `49814681251`, Pages `49818180475`), adding five portable OpenBot-originated skills (`mneves-youtube-decision-system`, `mneves-openbot-routine-pre-wake-checks`, `mneves-explainer-documentary`, `mneves-shorts-2d-in-3d`, `mneves-shorts-mechanism-inside`, root catalog `23 -> 28`), `council` Antigravity Gemini member (PR #101 + ADC/SIGTERM hardening), `mneves-fable-orchestrator` macOS Codex Seatbelt Chrome SIGABRT rule (PR #103), regenerated site/guides, and folded `2.3.4` binding into the ledger (cursor `6b724d1`).
+- **2.3.4** (2026-12-11 UTC closeout): merged as `6b724d1` (PR #98, audit `38dd248`, identical tree `98ae4c6`, tagged `v2.3.4`); CI run `48694406067` and Pages run `48696256382` green, served files byte-verified. Hardens `mneves-security` (`references/audit.md`, `references/attack-classes.md`, `references/launch-controls.md`) for PostgreSQL RLS role-chain isolation and folds the `2.3.3` binding into the ledger (`e92170d`). Ledger bookkeeping is folded into `2.4.0` (cursor `6b724d1`).
 - **2.3.3** (2026-12-10 UTC closeout): merged as `e92170d` (PR #96, audit `34ae703`, identical tree `967930d`, tagged `v2.3.3`); CI run `48606645066` and Pages run `48609947617` green, served files byte-verified. Encoded `autoreview`'s Codex `projects` trust override as an inline TOML table for `codex-cli 0.175.0` dotted-path compatibility and folded the `2.3.2` binding (`519711c`) into the ledger. Ledger bookkeeping is folded into `2.3.4` (cursor `e92170d`).
 - **2.3.2** (2026-12-10 UTC closeout): merged as `519711c` (PR #95, audit `a4c30ff`, identical tree `f16da9a`, tagged `v2.3.2`); CI run `48497306648` and Pages run `48498956890` green, 7 served files byte-verified. Dropped the closed tstack record from `AGENTS.md` Run notes, aligned the README badge with `VERSION`, re-verified Defaults ids on 2026-12-10, and folded the `2.3.0` binding (`5c30406`) into the ledger; `2.3.1` (`831f565`) shipped without a local binding record and was covered by the `2.3.2` delta audit. Ledger bookkeeping is folded into `2.3.3` (cursor `519711c`).
 - **2.0.0 candidate**: semver-major catalog consolidation, explicit `/mneves-mode` workflow router,

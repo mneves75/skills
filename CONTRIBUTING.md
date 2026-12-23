@@ -41,6 +41,41 @@ An adapted skill keeps its upstream license. A skill that ships an executable al
 3. Test with at least one AI tool (Claude Code, Cursor, etc.)
 4. Submit a pull request with clear description
 
+### Pull Request Governance (Branch Protection, CODEOWNERS & Merge Queue)
+
+Repository-tracked governance files keep decision locking, evidence checks, and risk
+boundaries explicit:
+
+- **`.github/CODEOWNERS`** assigns owner review to control-plane paths (`.github/`,
+  `.githooks/`, `.claude/`, `rules/`, `sgconfig.yml`, guard/deploy scripts, lockfiles, and
+  security/release/verification/routing skills).
+- **`.github/ISSUE_TEMPLATE/decision-locked-ticket.md`** locks upfront copy, component,
+  technical, and risk-tier decisions before unattended execution (one issue per PR).
+- **`.github/pull_request_template.md`** captures Problem & Solution, Locked Decisions, Proof &
+  Verification (with the `pr-evidence` JSON block), and Attribution.
+- **`.github/pr-risk-policy.json`** + **`tools/scripts/check-pr-evidence.py`** (CI job
+  `pr-evidence`) validate a single blank-line-isolated column-0 ```` ```pr-evidence ```` JSON block
+  (`schema: "pr-evidence-1"`) with strict duplicate-key and exact-key checks: required
+  `proof_commands`, `risk_gate` (`human-review-required` when high-risk paths change), and
+  exact lowercase ASCII `weakening_exceptions` (must match detected weakening findings), plus
+  conditional `ui_evidence`, `motion_evidence` (static screenshots cannot satisfy motion), and
+  `negative_control` (`failed_as_expected: true` with an observed failure), alongside server-side
+  `high-risk-human-gate` classification. `CODEOWNERS` and human review verify semantic honesty.
+
+Recommended server-side GitHub settings on `main` (local hooks never replace these):
+
+1. Enable **branch protection** on `main` with **Require a pull request before merging** and
+   **Require review from Code Owners**.
+2. Set **required status checks** to `check` (on `pull_request` and `merge_group`) and
+   `pr-evidence` (on `pull_request`, including `edited` PR bodies) with **Require branches to
+   be up to date before merging**. Note: `pr-evidence` is skipped on `merge_group` because queue
+   events carry no PR body (GitHub treats skipped jobs as passing), so PR-time `pr-evidence` and
+   `CODEOWNERS` protect `tools/scripts/check-pr-evidence.py`, `tools/scripts/skill-route-hook.py`,
+   and `.github/pr-risk-policy.json` from self-edits; the initial commit adding `CODEOWNERS`
+   requires merging once before GitHub enforces base-branch ownership rules.
+3. Enable a **GitHub Merge Queue** before allowing parallel agent PR streams so concurrent
+   green PRs are tested against the combined tree (`merge_group` trigger in `.github/workflows/ci.yml`).
+
 ### Changing the Website
 
 Keep product facts aligned with the skill source, README and HOWTO. `PRODUCT.md`
@@ -93,6 +128,18 @@ own gate. Close a release without a second one:
    and `Deployed:`. A rollback to a tag skips
    a new audit only when the tag message records the verdict.
 
+   Gate records are your own untracked files. Set `DEPLOY_RECORDS` to a private directory.
+   The script reads the path literally and rejects the checkout root. It refuses the release when Git tracks any file
+   under the records folder, in the checkout, in `HEAD` or in the candidate, because anyone who can push
+   a branch could have written it. It reads both records again before the merge and before the tag. If
+   either one changed or expired, review the new decision and run the script again.
+
+   The dry run and publication use the same file list from the gated tree. A missing or empty
+   site stops the merge. Each attempt to fetch a published file has a 60-second limit.
+
+   If Git rejects the tag push after the script made its local tag, run it again with `--tag`. It reuses
+   the local tag when the target and the message match, and keeps a conflicting one for inspection.
+
    Reuse records keep the original audit commit in `reused_from`: on a transfer to another
    identical-tree commit, an existing nonempty origin survives; otherwise the source record's
    commit establishes it. Repeated MERGED/tag resumes preserve that root, even when the selected
@@ -138,7 +185,7 @@ owner's skip, release by hand:
    Any other answer, a read error or an unknown owner type blocks the dispatch. Keep the commands'
    output with the release's private records, bound to the merge commit's id. It is a snapshot:
    it does not stop a concurrent configuration change, so dispatch right after it.
-6. Dispatch Pages with the same id and the owner's reason:
+6. The repository owner dispatches Pages with the same id and reason:
    `gh workflow run static.yml --ref main -f ref=<sha> -f ci_waiver_sha=<sha> -f ci_waiver_reason='<reason>'`.
    The guard refuses, without querying CI, unless the id is a full lowercase commit id equal to the
    checked-out commit, the current `main` tip and the resolved approval value, and the reason is not
@@ -150,6 +197,8 @@ owner's skip, release by hand:
 9. Create the annotated tag as above, with a `CI:` line that says the owner waived CI and why,
    in place of a run.
 
+The current Pages workflow requires the repository owner for a manual publication or rollback.
+Historical reruns use the workflow revision from the original run.
 A waived commit has no successful CI run, so the ordinary rollback dispatch cannot republish it later.
 
 Waiver expiry is the owner's choice, up to the readiness skill's 90-day cap; never set one on the

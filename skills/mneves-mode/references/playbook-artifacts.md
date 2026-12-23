@@ -8,8 +8,8 @@ report `BLOCKED` when its tools are missing.
 - **Product launch film:** `mneves-motion-film`. Fallback: take every on-screen claim verbatim
   from product copy, check that the media tools exist before rendering, and check the duration,
   codecs and audio sync.
-- **Mobile UI concept images:** `imagegen-frontend-mobile`. Fallback: concept images only,
-  following the platform's conventions. Write application code only when asked.
+- **YouTube video:** `mneves-youtube-decision-system`. Fallback: check real videos on the topic
+  before choosing it, and script only what the title promises.
 - **Learn a codebase:** `mneves-teach-back-srs`, or `teach` for one explanation. Fallback:
   check the user's explanation against the source, with file and line citations. Say that spaced
   repetition needs the skill.

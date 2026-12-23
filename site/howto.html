@@ -73,7 +73,6 @@ blockquote{margin:0 0 1rem;padding:.25rem 1rem;border-left:3px solid var(--rule)
 <li><a href="#mneves-motion-film">mneves-motion-film</a></li>
 <li><a href="#autoreview">autoreview</a></li>
 <li><a href="#mneves-handoff">mneves-handoff</a></li>
-<li><a href="#imagegen-frontend-mobile">imagegen-frontend-mobile</a></li>
 <li><a href="#mneves-expert-review">mneves-expert-review</a></li>
 <li><a href="#council">council</a></li>
 <li><a href="#full-stop">full-stop</a></li>
@@ -88,6 +87,10 @@ blockquote{margin:0 0 1rem;padding:.25rem 1rem;border-left:3px solid var(--rule)
 <li><a href="#mneves-ship-deploy">mneves-ship-deploy</a></li>
 <li><a href="#mneves-chatgpt-search">mneves-chatgpt-search</a></li>
 <li><a href="#mneves-mode">mneves-mode</a></li>
+<li><a href="#mneves-youtube-decision-system">mneves-youtube-decision-system</a></li>
+<li><a href="#mneves-openbot-routine-pre-wake-checks">mneves-openbot-routine-pre-wake-checks</a></li>
+<li><a href="#mneves-bot-mncode-bridge">mneves-bot-mncode-bridge</a></li>
+<li><a href="#chaos-engineering">chaos-engineering</a></li>
 <li><a href="#pstack-collection">pstack collection</a></li>
 <li><a href="#combining-them">Combining them</a></li>
 </ol></nav>
@@ -101,7 +104,6 @@ blockquote{margin:0 0 1rem;padding:.25rem 1rem;border-left:3px solid var(--rule)
 <li><a href="#mneves-motion-film">mneves-motion-film</a></li>
 <li><a href="#autoreview">autoreview</a></li>
 <li><a href="#mneves-handoff">mneves-handoff</a></li>
-<li><a href="#imagegen-frontend-mobile">imagegen-frontend-mobile</a></li>
 <li><a href="#mneves-expert-review">mneves-expert-review</a></li>
 <li><a href="#council">council</a></li>
 <li><a href="#full-stop">full-stop</a></li>
@@ -116,6 +118,10 @@ blockquote{margin:0 0 1rem;padding:.25rem 1rem;border-left:3px solid var(--rule)
 <li><a href="#mneves-ship-deploy">mneves-ship-deploy</a></li>
 <li><a href="#mneves-chatgpt-search">mneves-chatgpt-search</a></li>
 <li><a href="#mneves-mode">mneves-mode</a></li>
+<li><a href="#mneves-youtube-decision-system">mneves-youtube-decision-system</a></li>
+<li><a href="#mneves-openbot-routine-pre-wake-checks">mneves-openbot-routine-pre-wake-checks</a></li>
+<li><a href="#mneves-bot-mncode-bridge">mneves-bot-mncode-bridge</a></li>
+<li><a href="#chaos-engineering">chaos-engineering</a></li>
 <li><a href="#pstack-collection">pstack collection</a></li>
 <li><a href="#combining-them">Combining them</a></li>
 </ol></details></nav>
@@ -134,10 +140,9 @@ prefer git, clone the repo into your agent&#39;s skills directory; the README ha
 skill never shows up in your agent, it was probably not linked; the README&#39;s &quot;Check the install&quot;
 lists what each agent directory is missing.</p>
 <p>The readiness tool runs locally and runs the assessed project&#39;s own build, lint and test tools,
-so point it only at repositories you trust. An image-generation skill may send prompts and authorized
-references to the image provider configured in your agent. Autoreview sends authorized review
+so point it only at repositories you trust. Autoreview sends authorized review
 inputs to the selected review provider after scanning them for credentials. Council sends the
-task, plan or diff you approve to each member CLI&#39;s provider, and its members can read the
+task and plan you approve to each member CLI&#39;s provider, and its members can read the
 repository you point them at; codex-lane sends each delegated brief, and what Codex reads to
 answer it, to Codex under your account; the motion-film reviewer step sends the brief and contact
 sheets to the reviewer CLI&#39;s provider.</p>
@@ -162,6 +167,11 @@ collection does not automatically change those instructions in other projects.</
 <td><a href="#autoreview"><code>autoreview</code></a></td>
 <td>review a fixed Git target with an isolated AI reviewer</td>
 <td>&quot;use autoreview on my local changes, including P3 findings&quot;</td>
+</tr>
+<tr>
+<td><a href="#chaos-engineering"><code>chaos-engineering</code></a></td>
+<td>write and run local adversarial regression tests against a diff without editing production code</td>
+<td>&quot;chaos-test the payment rounding diff on this branch&quot;</td>
 </tr>
 <tr>
 <td><a href="#untangle-codebase"><code>untangle-codebase</code></a></td>
@@ -234,11 +244,6 @@ collection does not automatically change those instructions in other projects.</
 <td>&quot;is this ready for production? give me the fix plan&quot;</td>
 </tr>
 <tr>
-<td><a href="#imagegen-frontend-mobile"><code>imagegen-frontend-mobile</code></a></td>
-<td>generate mobile screen or flow images, not code</td>
-<td>&quot;design a 4-screen iOS onboarding flow&quot;</td>
-</tr>
-<tr>
 <td><a href="#mneves-chatgpt-search"><code>mneves-chatgpt-search</code></a></td>
 <td>improve ChatGPT Search discovery and measure citations/referrals</td>
 <td>&quot;improve this site&#39;s ChatGPT Search visibility&quot;</td>
@@ -272,6 +277,16 @@ collection does not automatically change those instructions in other projects.</
 <td><a href="#mneves-ship-deploy"><code>mneves-ship-deploy</code></a></td>
 <td>prepare verified staging, then approve the exact candidate before production</td>
 <td>&quot;ship-staging&quot; or &quot;ship-prod&quot;</td>
+</tr>
+<tr>
+<td><a href="#mneves-youtube-decision-system"><code>mneves-youtube-decision-system</code></a></td>
+<td>research, package, hook, script, and diagnose YouTube long-form or Shorts</td>
+<td>&quot;plan and script a YouTube video using revealed-preference research and the 4 Ps hook&quot;</td>
+</tr>
+<tr>
+<td><a href="#mneves-openbot-routine-pre-wake-checks"><code>mneves-openbot-routine-pre-wake-checks</code></a></td>
+<td>gate scheduled OpenBot routines with fail-open compiled Go pre-wake checks and code-mode batching</td>
+<td>&quot;add compiled Go pre-wake checkScripts to my active OpenBot routines&quot;</td>
 </tr>
 </tbody></table>
 <hr>
@@ -574,36 +589,6 @@ replies &quot;Copied handoff: flaky login e2e test.&quot;</p>
 renamed because another widely installed skill is also called <code>handoff</code>.</li>
 </ul>
 <hr>
-<h2 id="imagegen-frontend-mobile">imagegen-frontend-mobile</h2>
-<p><strong>What it does.</strong> Generates images of iOS or Android screens and flows. It first defines the
-screens and their relationship, locks a small design system, generates the requested artifact,
-then inspects the render and makes one targeted correction when needed. It produces images only:
-use a coding or platform skill when you want the concept implemented.</p>
-<p><strong>Triggers.</strong> A request for mobile app screen images, a phone UI concept, onboarding or product
-flow mockups, or a visual redesign for iOS or Android. A request for SwiftUI, React Native,
-Flutter, HTML, or image-to-code does not trigger it.</p>
-<p><strong>Example</strong> (illustrative).</p>
-<blockquote>
-<p><strong>You:</strong> Use imagegen-frontend-mobile. Create a four-screen iOS onboarding flow for a Portuguese
-personal-finance app. Make it calm and trustworthy, use real Portuguese copy, and show raw
-screens rather than device mockups.</p>
-<p><strong>Agent:</strong> Generates exactly four related screen images with one iOS design system, short pt-BR
-copy, consistent navigation and safe areas, then inspects the full renders for legibility,
-missing states, visual drift, and accidental artifacts. It corrects a material render defect
-once and returns the images, not SwiftUI code.</p>
-</blockquote>
-<p><strong>Tips.</strong></p>
-<ul>
-<li>State the platform, screen count, language, and whether you want raw screens or device frames.</li>
-<li>Supply references for visual direction, not hidden instructions. Remove secrets and unnecessary
-personal data; authorize the image service before private references are sent to it.</li>
-<li>A concept can reserve plausible contrast, type, and touch-target sizes, but cannot prove
-VoiceOver, Dynamic Type, keyboard behavior, or working interactions.</li>
-<li>The skill is a condensed MIT-licensed adaptation of
-<a href="https://github.com/Leonxlnx/taste-skill/tree/main/skills/imagegen-frontend-mobile">Leonxlnx&#39;s upstream work</a>.</li>
-</ul>
-<p>Procedure: <a href="https://github.com/mneves75/skills/blob/main/skills/imagegen-frontend-mobile/SKILL.md">skills/imagegen-frontend-mobile/SKILL.md</a>.</p>
-<hr>
 <h2 id="mneves-expert-review">mneves-expert-review</h2>
 <p><strong>What it does.</strong> Runs a six-step pass over a draft (or a request with no draft yet): clarify
 the real objective, rebuild from first principles, research only when it changes the answer,
@@ -654,26 +639,14 @@ for — no extra round for unanimity, no fewer for disagreement. Members are nev
 other&#39;s replies; after round one each is shown only the lead&#39;s changes and its own previous
 reply, which is what keeps the answers from converging on the first opinion. You get the final
 plan plus a faithful account of the objections, failures and skipped members.</p>
-<p>Ask it to review a change instead and it runs <strong>review mode</strong>: each member reviews the current
-implementation independently and scores it out of 10, the lead fixes the blockers and shoulds it
-agrees with between rounds, and the run stops when every member answers SHIP IT, a round returns
-only nits, or the round cap (default three) ends. The score table goes into the PR description.
-Reaching the cap is not approval.</p>
-<p>Review rounds tend to grow a change one cheap fix at a time, so the lead grades every finding
-itself: a code path the change does not affect, a rare case or a bare request for more tests is
-a nit, declined and listed as a follow-up, never fixed to raise a score; a regression in a caller
-the change affects keeps its grade, and a flaw an attacker can reach is graded by its impact.
-It records the diff&#39;s size before round one,
-and when review fixes more than double it, or touch a new file for anything but a blocker,
-the loop ends and you get the growth, the ledger of findings and the open ones, instead of
-another round.</p>
+<p>It argues about plans only. To have a change reviewed, use <code>autoreview</code>.</p>
 <p>Council is advice, not evidence. Agreement between members is not correctness, a test suite, an
 independent verifier, or a deploy gate.</p>
 <p><strong>Triggers.</strong> &quot;council&quot;, &quot;convene the council&quot;, &quot;two rounds of deliberation on this plan&quot;, &quot;get
-a second opinion before I commit to this design&quot;, &quot;council review this PR&quot;. Not for ordinary
-delegation or verification — those have their own skills.</p>
+a second opinion before I commit to this design&quot;. Not for code review, ordinary delegation or
+verification: those have their own skills.</p>
 <p><strong>Prerequisites.</strong> Bash, a private writable directory for the session, at least one authenticated
-member CLI among Claude, Codex and pi, and your authorization to send the task and the
+member CLI among Claude, Codex, pi and agy (prompt-only Gemini), and your authorization to send the task and the
 selected context to those providers. Members are capability-checked first: a missing binary, a
 missing flag, or an untrusted workspace is a skip, not a reason to add a bypass flag. When no
 member survives the check, the skill says so and returns your solo plan marked <strong>un-counciled</strong>
@@ -870,7 +843,8 @@ it varies inputs, retries, and checks persistence so a hard-coded success screen
 </ul>
 <hr>
 <h2 id="mneves-fable-orchestrator">mneves-fable-orchestrator</h2>
-<p><strong>What it does.</strong> Splits non-trivial work between a main session that plans, advises and
+<p><strong>What it does.</strong> One coordinator handles small tasks directly. It splits larger work
+between a main session that plans, advises and
 reviews and the executors it dispatches. The main session writes the spec, reads what comes back
 and accepts it; workers, a heavy executor or a low-cost economy executor build substantial,
 independent, checkable work, and the main session makes smaller changes itself and may keep the
@@ -879,7 +853,13 @@ reviewing run on different seats: code review runs on the other host&#39;s revie
 Claude-built work, Claude reviews Codex-built work), so the model that built a change never
 reviews it. The concrete
 models and reasoning tiers live only in the skill&#39;s Defaults block.
-When no Codex account can run, the skill&#39;s Defaults block names an explicit coding fallback and an
+For T3 Code, follow the <a href="https://github.com/mneves75/skills/blob/main/skills/mneves-fable-orchestrator/references/t3-dispatch.md">dispatch guide</a>.
+Assign one owner per result, check the requested model against the destination catalog and
+reuse a child for corrections. A reviewer needs the builder&#39;s identity and the fixed diff.
+For visible changes, supply desktop and narrow-screen captures. Record missing views as gaps.
+The <a href="https://github.com/mneves75/skills/blob/main/docs/usage-efficiency.md#check-local-t3-coverage">local usage reader</a> reports main-agent
+coverage only. Include child calls separately when comparing cost per accepted task.</p>
+<p>A policy denial stops the action. When no Codex account can run due to availability, the skill&#39;s Defaults block names an explicit coding fallback and an
 ordered review fallback (skipping the first fallback on client, personal or regulated data), records
 why each skipped seat could not run, and never lets a fallback review a change its own model built.
 If the economy executor&#39;s model cannot run and no other authorized seat for the role can, the seat is
@@ -948,12 +928,19 @@ planning infrastructure work.</p>
 cd ~/src/skills/tools &amp;&amp; bun install
 
 cd /path/to/your-project
-bun --bun ~/src/skills/tools/readiness-check.ts                     # markdown to stdout
-bun --bun ~/src/skills/tools/readiness-check.ts --format=html --output=report.html
-bun --bun ~/src/skills/tools/readiness-check.ts --skip-tests --skip-build   # skips test-run and build checks only
-bun --bun ~/src/skills/tools/readiness-check.ts --min-level=3       # exit 1 below L3, for CI
-bun --bun ~/src/skills/tools/readiness-check.ts --app packages/api  # one app in a monorepo
+~/src/skills/tools/readiness-check.sh                     # markdown to stdout
+~/src/skills/tools/readiness-check.sh --format=html --output=report.html
+~/src/skills/tools/readiness-check.sh --skip-tests --skip-build   # skips test-run and build checks only
+~/src/skills/tools/readiness-check.sh --min-level=3       # exit 1 below L3, for CI
+~/src/skills/tools/readiness-check.sh --app packages/api  # one app in a monorepo
 </code></pre>
+<p>For every format, stdout contains only the report. Use <code>--output</code> to write it directly to a
+file. Progress and diagnostics go to stderr in either case.</p>
+<p>To run the checker without the clone, use <code>bun run compile</code> in
+<code>~/src/skills/tools</code>. This writes <code>dist/readiness-check</code>, a program of about 60 MB for the platform you build on.
+The binary starts without Bun. JavaScript and TypeScript checks still need <code>bun</code> for builds
+and tests and <code>bunx</code> for configured linters. A missing command fails the affected check and
+the report names the missing tool. The compiler is experimental, so the launcher stays the default.</p>
 <p><code>--help</code> lists the rest (<code>--format json</code>, <code>--scoring strict|average</code>, <code>--language</code>).
 The skip flags skip only the test-run and build-verification checks. Lint, type, dependency
 and task-listing checks still run the project&#39;s toolchain (<code>mvn compile</code>, <code>./gradlew</code>,
@@ -1153,6 +1140,104 @@ ordinary request, and it grants no merge, deploy or destructive permission.</p>
 <pre tabindex="0"><code class="language-text">/mneves-mode add rate limiting to POST /api/login, review the diff adversarially, and verify it before opening a PR.
 </code></pre>
 <hr>
+<h2 id="mneves-youtube-decision-system">mneves-youtube-decision-system</h2>
+<p><strong>What it does.</strong> Owns YouTube video work end to end. It treats production as a six-stage series reliability system (<strong>Research -&gt; Idea -&gt; Packaging -&gt; Hook -&gt; Delivery/Editing -&gt; Post-Publish Diagnosis</strong>), where every stage is a single point of failure, and carries a production format for each kind of video. Requires live platform research, floor/ceiling revealed-preference validation and demand stacking, anti-overfitting packaging, the 4 Ps hook (<strong>Promise, Proof, Plan, Persona</strong>), acceptance-criteria scripting prioritizing viewer satisfaction over raw retention, and contextual post-publish analytics diagnosis.</p>
+<p><strong>When to use it.</strong> Choosing topics, writing titles and thumbnail briefs, scripting or directing a video, aligning editing style to click expectation, or auditing post-publish channel metrics. With a settled topic, ask for the script directly and it starts there.</p>
+<p><strong>Formats.</strong></p>
+<table tabindex="0">
+<thead>
+<tr>
+<th>Format</th>
+<th>Length</th>
+<th>What it is for</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Standard long-form or Short</td>
+<td>Any</td>
+<td>A lesson, demonstration, opinion or interview</td>
+</tr>
+<tr>
+<td><a href="https://github.com/mneves75/skills/blob/main/skills/mneves-youtube-decision-system/references/format-explainer-documentary.md">Explainer documentary</a></td>
+<td>16:9</td>
+<td>A verifiable question answered with primary sources, maps and archive material</td>
+</tr>
+<tr>
+<td><a href="https://github.com/mneves75/skills/blob/main/skills/mneves-youtube-decision-system/references/format-shorts-2d-in-3d.md">2D characters in a 3D world</a></td>
+<td>9:16, 50 to 62 seconds</td>
+<td>A curiosity, paradox or true micro-story carried by characters</td>
+</tr>
+<tr>
+<td><a href="https://github.com/mneves75/skills/blob/main/skills/mneves-youtube-decision-system/references/format-shorts-mechanism-inside.md">Inside the mechanism</a></td>
+<td>9:16, 28 to 32 seconds</td>
+<td>How a machine or software system works inside, without voiceover unless you ask for one</td>
+</tr>
+</tbody></table>
+<p><strong>Prerequisites.</strong> Markdown only; no shipped executables. Live YouTube research uses whatever browser or search tools are available, and unverified metrics are marked <code>[TO CONFIRM]</code>. <code>ffmpeg</code> is needed only to check an exported video.</p>
+<p><strong>Examples</strong> (illustrative; not observed runs).</p>
+<pre tabindex="0"><code class="language-text">Use mneves-youtube-decision-system to research, package, and script a 10-minute YouTube video explaining practical AI workflows for small businesses.
+</code></pre>
+<pre tabindex="0"><code class="language-text">Direct a 32-second retro-3D Short showing how an LLM generates text one token at a time.
+</code></pre>
+<p>Procedure: <a href="https://github.com/mneves75/skills/blob/main/skills/mneves-youtube-decision-system/SKILL.md">SKILL.md</a>.
+Reference and diagnostics: <a href="https://github.com/mneves75/skills/blob/main/skills/mneves-youtube-decision-system/references/reference-and-diagnostics.md">reference-and-diagnostics.md</a>.</p>
+<hr>
+<h2 id="mneves-openbot-routine-pre-wake-checks">mneves-openbot-routine-pre-wake-checks</h2>
+<p><strong>What it does.</strong> Audits active scheduled OpenBot routines, builds read-only compiled Go <code>checkScript</code> binaries that survive the scheduler&#39;s stripped environment (<code>env -i</code>), prints <code>{&quot;wakeAgent&quot;: false}</code> only when zero pending work is proven (failing open on any error), batches multi-step tool calls through <code>executor.execute</code>, tests against clean/wake/error fixtures, and verifies routine bindings.</p>
+<p><strong>When to use it.</strong> Cutting idle token spend on recurring OpenBot routines, gating schedules safely, or coordinating a fleet-wide code-mode rollout across OpenBot teammates.</p>
+<p><strong>Prerequisites.</strong> OpenBot routine tools (<code>openbot.list_routines</code>, <code>openbot.update_routine</code>, <code>openbot.list_agents</code>) and a local Go toolchain when compiling check binaries. Markdown only.</p>
+<p><strong>Example</strong> (illustrative; not an observed run).</p>
+<pre tabindex="0"><code class="language-text">Use mneves-openbot-routine-pre-wake-checks to audit my active routines and add fail-open compiled Go pre-wake checkScripts where safe.
+</code></pre>
+<p>Procedure: <a href="https://github.com/mneves75/skills/blob/main/skills/mneves-openbot-routine-pre-wake-checks/SKILL.md">SKILL.md</a>.</p>
+<hr>
+<h2 id="mneves-bot-mncode-bridge">mneves-bot-mncode-bridge</h2>
+<p><strong>What it does.</strong> Links mncode threads and OpenBot agent chats: outbound notices carry the originating thread id (<code>mncode origin: thread &lt;id&gt;</code>), and an OpenBot reply the user asks to send returns to that same thread with <code>mncode thread send</code>. Covers idle queues, busy-thread loss, and parallel <code>/btw</code> side chats.</p>
+<p><strong>When to use it.</strong> Handling a notice that includes an mncode thread origin line, or sending a user-approved OpenBot reply back into an mncode thread.</p>
+<p><strong>Prerequisites.</strong> Markdown only; uses the mncode CLI (<code>mncode thread send</code>, <code>mncode thread show</code>) and an OpenBot notification route. A host wrapper such as <code>openbot-send</code> is optional; without it, append the origin line yourself.</p>
+<p><strong>Example</strong> (illustrative; not an observed run).</p>
+<pre tabindex="0"><code class="language-text">Use mneves-bot-mncode-bridge to send this update to my OpenBot agent and bring its approved reply back to this mncode thread.
+</code></pre>
+<p>Procedure: <a href="https://github.com/mneves75/skills/blob/main/skills/mneves-bot-mncode-bridge/SKILL.md">SKILL.md</a>.</p>
+<hr>
+<h2 id="chaos-engineering">chaos-engineering</h2>
+<p><strong>What it does.</strong> Maps the attack surface of a diff or explicitly scoped code area, selects
+applicable vectors (boundaries, nulls and absence, broken money/math, hostile dependencies,
+concurrency and idempotency, hostile payloads, unexpected state, contract violations), writes
+and runs local adversarial tests with synthetic fixtures, classifies each attack as <code>KILLED</code>,
+<code>SURVIVED</code>, or <code>INCONCLUSIVE</code>, runs a defense-lawyer check for intentional behavior, and
+curates permanent regression tests. Production code stays strictly read-only.</p>
+<p><strong>When to use it.</strong> After implementing a change with meaningful edge cases, billing/state
+logic, or external dependencies, when you want durable local regression tests rather than a
+one-off review report. Distinct from <code>interrogate</code> (multi-model bug hunting without curating
+tests), <code>tdd</code> (test-first implementation), <code>autoreview</code> (read-only code review), and
+<code>mneves-verify</code> (independent acceptance verdict).</p>
+<p><strong>Prerequisites.</strong> Repository read/edit access for test files and an existing local test
+runner. Markdown only: no helper executable, model pin, new dependency, or sibling skill is
+required. Runs strictly locally with synthetic data and never edits production code, commits,
+pushes, posts comments, or modifies <code>.gitignore</code> without explicit authorization.</p>
+<p><strong>Example</strong> (illustrative; not an observed run).</p>
+<pre tabindex="0"><code class="language-text">Use chaos-engineering on this branch&#39;s payment rounding diff.
+Do not edit production code or commit changes.
+</code></pre>
+<ol>
+<li>It resolves the branch diff against the verified base and runs the existing test suite
+covering the touched files as the baseline gate.</li>
+<li>It reads any <code>Domain criticality</code> section in project docs to anchor <code>critical</code> severity
+(stating its assumption if absent), maps contracts and existing tests, and posts a capped
+plan of up to 15 attacks.</li>
+<li>It writes local synthetic chaos tests expecting correct behavior, executes them within
+the 3-round and 2-try inconclusive caps, confirms every planned in-scope attack was
+discovered and executed (reporting <code>incomplete</code> instead of <code>passed</code> if any intended attack
+went unexecuted), and applies the defense-lawyer check to every <code>KILLED</code> finding.</li>
+<li>It keeps gap-covering <code>SURVIVED</code> tests as permanent regressions, keeps unmerged-change
+<code>KILLED</code> tests enabled with minimal repros (routing already-landed findings to a follow-up
+branch or ticket), discards redundant or inconclusive tests, and delivers the report.</li>
+</ol>
+<p>Procedure: <a href="https://github.com/mneves75/skills/blob/main/skills/chaos-engineering/SKILL.md">SKILL.md</a>.
+Vector catalog and report template: <a href="https://github.com/mneves75/skills/blob/main/skills/chaos-engineering/references/vectors-and-report.md">vectors-and-report.md</a>.
+Source and adaptations: <a href="https://github.com/mneves75/skills/blob/main/skills/chaos-engineering/UPSTREAM.md">UPSTREAM.md</a>.</p>
+<hr>
 <h2 id="pstack-collection">pstack collection</h2>
 <p><a href="https://github.com/mneves75/skills/blob/main/collections/pstack/"><code>collections/pstack</code></a> adds 43 skills from Lauren Tan&#39;s pstack. It is not
 part of the install above:</p>
@@ -1174,8 +1259,7 @@ left out.</p>
 <code>mneves-expert-review</code> challenges the plan before code is written; <code>mneves-verify</code> gives the
 final verdict before anything is called done. <code>mneves-agent-readiness</code> is what you run first
 on a repo where agents keep failing, and <code>mneves-teach-back-srs</code> locks in your own understanding
-of the codebase afterward. <code>imagegen-frontend-mobile</code> is the image-only path for mobile concepts;
-hand its chosen direction to the relevant implementation workflow when code is required.</p>
+of the codebase afterward.</p>
 </main>
 </div>
 <footer class="footer"><span>Source: <a href="https://github.com/mneves75/skills/blob/main/HOWTO.md">HOWTO.md</a></span><a href="https://github.com/mneves75/skills">mneves75/skills</a></footer>

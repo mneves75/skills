@@ -5,21 +5,239 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [3.0.2] - 2026-12-23
+
+### Changed
+- Codex seats move to `gpt-6.3-astra` (owner, 2026-12-13; PR #100). On top of 3.0.1, where the Codex main session, reviewer, planner and plan advisor and autoreview's default Codex model already used `gpt-6.3-astra`, the remaining Codex seats now use it too: the `mneves-fable-orchestrator` Defaults rows for the frontend subagent, ordinary worker, bounded worker, heavy executor and specialist, its coding-fallback note ("after `gpt-6.3-astra`"), the pstack Codex execution roles and `arena` panel in `poteto-mode/references/codex-tools.md` (new adaptation 26), and the Codex consumers of the routing, catalog and baseline-delta evals. Every reasoning effort stays as in 3.0.1, the Codex-unavailable fallbacks (`gemini-4-neon-xhigh` through Agy) are unchanged, and Pi keeps `gpt-6.2-sol` as its Codex default lookup.
+- Routing eval revision 19 follows the edited lines in the anchors and in O3's scenario wording. No expectation changes against the 3.0.1 baseline, so no case is marked changed. Orchestrator Defaults re-verified against the vendor model lists on 2026-12-23.
+
+## [3.0.1] - 2026-12-22
+
+Fixes the partial-execution verdict gap (`LOW-01`) reported in the `v2.8.0` cross-model review of `chaos-engineering`.
+
+### Fixed
+- **`chaos-engineering` partial-execution verdict (`LOW-01`)**: `skills/chaos-engineering/SKILL.md` now requires accounting for every planned in-scope attack (executed, `INCONCLUSIVE`, or explicitly removed from scope with a documented reason), reports `incomplete` rather than `passed` if any intended attack went unexecuted (undiscovered, skipped, or omitted by the runner), and preserves `found-bugs` precedence.
+- **Report template & guide alignment**: added `unexecuted <u>` and the verdict precedence reminder to `skills/chaos-engineering/references/vectors-and-report.md`, updated step 3 in `HOWTO.md`, and rebuilt `site/howto.html` and `site/index.html`.
+
+## [3.0.0] - 2026-12-22
+
+One skill per objective: 30 root skills become 26. Breaking, because four installable names are gone.
+
+### Removed
+- **Three YouTube format skills**, merged into `mneves-youtube-decision-system`:
+  `mneves-explainer-documentary`, `mneves-shorts-2d-in-3d` and `mneves-shorts-mechanism-inside` are
+  now `references/format-*.md` there, with their worked examples unchanged. Ask for the video as
+  before; with a settled topic the skill starts at the script.
+- **`imagegen-frontend-mobile`**, archived in `archive/` with its license. Its file is named
+  `ARCHIVED.md`, so no installer or agent finds it.
+- **`council` review mode**. Reviewing a change belongs to `autoreview`; the council argues about
+  plans only.
+
+If you installed one of the four, take it out the way you put it in; a copy left behind keeps loading:
+- **skills CLI, in a project**: run `npx skills@latest remove <name>` there. For the video formats, then run
+  `npx skills@latest add mneves75/skills --skill mneves-youtube-decision-system`, which also updates an
+  existing copy.
+- **skills CLI, user-wide**: the same two commands with `-g`.
+- **git clone**: `git -C <dir> pull` removes the four folders and updates the YouTube skill.
+
+### Changed
+- **Catalog evals**: four new cases check that each merged video format selects the YouTube skill
+  and that reviewing a diff selects `autoreview`, not `council`.
+- `mneves-mode` routes video work to the YouTube skill.
+
+## [2.9.2] - 2026-12-22
+
+### Fixed
+- Readiness help shows the launcher or the standalone binary that users can actually run.
+  A missing `bun` or `bunx` now gets its own diagnostic for JavaScript and TypeScript checks.
+  The affected check still fails, so a missing tool cannot improve a score.
+- The routing evaluation history for revision 18 identifies the final 2.8.0 baseline and
+  includes O12 among the clarified cases. The cases and their expected answers are unchanged.
+
+## [2.9.1] - 2026-12-22
+
+### Fixed
+- The readiness checker keeps progress out of redirected reports. Markdown displays project
+  text as code, HTML shows control characters as escapes and JSON preserves the original values.
+  The launcher preserves trailing newlines in the assessed directory name.
+- The release script treats the records directory as a literal path and refuses the checkout root.
+  It requires a nonempty list of site files before merging and limits each download to 60 seconds.
+- Autoreview derives the model defaults in its command help from the same settings it uses at runtime.
+
+## [2.9.0] - 2026-12-22
+
+### Changed
+- **Claude Opus 5.6** (`claude-opus-5-6`, released 2026-12-21) replaces Opus 5.5 in every Claude Opus seat;
+  effort levels stay as they were.
+  - Orchestrator Defaults (`skills/mneves-fable-orchestrator/SKILL.md`): the main session alias. Every id
+    was re-verified on 2026-12-22 against live lists from Claude Code 2.1.355, Codex, OpenCode and
+    Antigravity. On Claude Code 2.1.355 the `sonnet` alias resolves to Sonnet 5.6 on most plans
+    unless the host pins another release. The block's introduction now says that a reasoning level
+    belongs only to the value it is written with, because one eval sample gave the plan advisor the
+    other column's level.
+  - autoreview (`skills/autoreview/scripts/autoreview`): the `claude` engine defaults to
+    `claude-opus-5-6` at high effort and needs Claude Code 2.1.354 or later for it.
+  - `tools/scripts/{routing,catalog,baseline-delta}-eval.py` run on `claude-opus-5-6`; routing-eval
+    revision 18 updates O1, O3, O6, O9, P7, P9 and their anchors, marks O2, O5 and O12 clarified, and
+    clears 11 `changed` flags that dated from 2.3.4, so the control runs against the previous release.
+  - pstack adaptation `20`: Pi's `opus` alias resolves to `anthropic/claude-opus-5-6`.
+- pstack adaptation `21`: `technical-writing` drops its controlled-language layer (fixed sentence
+  lengths, one-meaning vocabulary, no "-ing" words), following the
+  [Opus 5.6 prompting guide](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6#writing-style),
+  which advises removing outdated style rules that make writing harder to read. One action per
+  instruction, the warning before its step, and full sentences that keep their articles stay.
+
+### Security
+- **`tools/scripts/deploy.sh`** counts a gate record only when it is the operator's own untracked file.
+  It refuses the release when Git tracks any file under the records folder, in the checkout, in `HEAD` or
+  in the candidate, including names that differ only by case or Unicode form, and links. It also reads
+  both records again right before the merge and before the tag, and stops if either one changed. A tag
+  push that failed can be retried with `--tag`: the script reuses its local tag when the target and the
+  message match. `deploy.test.sh` covers each case. First reviewed in #87 and #89.
+- **The readiness checker starts through `tools/readiness-check.sh`.** Bun reads `bunfig.toml`,
+  `tsconfig.json`, `jsconfig.json` and `.env` from the folder it starts in, and the first three can name
+  code to run, so assessing a folder ran that code even with `--help`. The launcher starts Bun in
+  `tools/` and the checker then moves to the assessed folder. Replace
+  `bun --bun <clone>/tools/readiness-check.ts` with `<clone>/tools/readiness-check.sh` in scripts and
+  aliases: a direct start now exits 2 and names the launcher. The checks still run the project's own
+  tools, so assess only repositories you trust, or use a sandbox.
+- **pstack adaptation `22`: `watch-pr`, `ship-pr` and `statechart`'s Bun fallback start Bun in their own
+  folder.** They had the same flaw: reading a pull request's status from a contributor's checkout could
+  run code from it. The commands and their options are unchanged.
+- **pstack adaptation `23`: `statechart` on Deno ignores `deno.json`.** A checkout that holds the installed
+  skill could use that file to swap the script's modules. A `--view` module no longer gets an import map
+  from its own `deno.json`.
+- **pstack adaptation `24`: `watch-pr` and `ship-pr` verify the package they install.** The first run could
+  use the workspace of a checkout around the skill, with its install scripts, scanner and package
+  overrides. It now downloads the pinned `commander` release, checks it, and runs no package manager.
+- **Five programs print text from the project they inspect as plain text:** the readiness checker,
+  `release-contract-check.py`, `check-pr-evidence.py` and, through pstack adaptation `25`, `watch-pr` and
+  `statechart`. An app or file name, a GitHub comment or a spec's string could add lines, such as a forged
+  `PASS`, or send control codes to the terminal. Those characters now appear as `\uXXXX`, and the readiness
+  checker's and `statechart`'s Markdown reports stop links, HTML and markup in such text from taking effect. JSON values are the same. A `package.json` whose `name` is not
+  text no longer stops the readiness checker.
+- **CI's shell syntax step checks every listed file.** `bash -n a b` reads only the first one.
+- **Bun 1.5.0** is the version CI runs and the minimum for `tools/` (was 1.4.4). `bun run compile` in
+  `tools/` builds an optional standalone checker with Bun's experimental ahead-of-time compiler.
+
+## [2.8.0] - 2026-12-22
 
 ### Added
+- **`chaos-engineering`** (`skills/chaos-engineering/`, adapted from `samsantosb/ship-it` at `546a9459`, MIT): standalone diff-scoped local adversarial test writer with strictly read-only production code, 100% synthetic local execution, an 8-vector catalog and report template (`references/vectors-and-report.md`), domain-criticality severity anchor, `KILLED`/`SURVIVED`/`INCONCLUSIVE` classification with a defense-lawyer test, 3-round and 2-try inconclusive caps, and curated regression routing. Updated `README.md`, `HOWTO.md`, `AGENTS.md`, `NOTICE`, `docs/skill-ledger.md`, `docs/skill-routing.md`, `tools/install-profiles.json`, `tools/scripts/install-skills.test.py`, and regenerated `site/` (`29 -> 30` root skills).
+
+### Changed
+- **`skills/mneves-agent-readiness/references/context-file-template.md`**: added a `## Domain criticality` section to the template so repositories can anchor what counts as critical severity.
+- **`skills/mneves-mode/references/playbook-decide.md`**: added a bounded 5-keyword redundancy scan (literal search, stop at 11th match, no recursive expansion) before proposing new modules, schemas, or abstractions.
+- **`skills/mneves-mode/references/playbook-build.md`**: added an optional `chaos-engineering` bullet under Review for critical or edge-case changes.
+- Orchestrator Defaults (`skills/mneves-fable-orchestrator/SKILL.md`) re-verified against live vendor model lists on `2026-12-22` with no model id change.
+
+## [2.7.0] - 2026-12-19
+
+### Added
+- **Repository governance and templates** (`.github/CODEOWNERS`, `.github/ISSUE_TEMPLATE/decision-locked-ticket.md`,
+  `.github/pull_request_template.md`, `.github/pr-risk-policy.json`): owner review on control-plane
+  paths, decision-locked ticket template (one issue per PR), evidence-oriented PR template, and a
+  declarative risk policy (`high_risk_paths`, `verification_paths`, `ui_paths`, `motion_paths`,
+  `weakening_patterns`).
+- **PR evidence and verification-integrity guard** (`tools/scripts/check-pr-evidence.py`,
+  `tools/scripts/check-pr-evidence.test.py`, CI job `pr-evidence` in `.github/workflows/ci.yml`):
+  standalone Python 3.11+ stdlib check validating a single blank-line-isolated column-0 ```` ```pr-evidence ```` JSON
+  block (`schema: "pr-evidence-1"`) with strict duplicate-key and exact-key checks (`proof_commands`,
+  `risk_gate`, exact lowercase ASCII `weakening_exceptions`, conditional `ui_evidence`,
+  `motion_evidence`, and `negative_control` with `failed_as_expected: true`), added-line weakening
+  pattern checks, and server-side `high-risk-human-gate` classification with untrusted PR inputs
+  passed via `env:`.
+- **Just-in-time path-triggered skill hook** (`tools/scripts/skill-route-hook.py`,
+  `tools/scripts/skill-route-hook.test.py`, `.claude/skill-triggers.json`): portable Claude Code
+  `PreToolUse` hook emitting `additionalContext` on matching edits and `permissionDecision: "ask"`
+  on sensitive control-plane files, wired into `.claude/settings.json` alongside static `ask` rules.
+
+### Changed
+- **Workflow hardening across skills and playbooks**:
+  - `skills/full-stop/SKILL.md`: upfront decision lock, isolated worktree runtime handles,
+    dynamic proof for motion UI, ban on weakening/skipping checks or blind sleeps, 2-attempt repair
+    cap, and explicit server-side merge-gate boundary.
+  - `skills/babysit-pr/SKILL.md`: verification-integrity guard and merge-queue / merged-tree
+    re-verification note for parallel PR streams.
+  - `skills/mneves-verify/SKILL.md`: note that CI artifact presence proves format only, require
+    video/multi-frame proof and physical-device checks for motion/mobile UI, and treat clean-state
+    data checks as `NOT TESTED` for upgrade/rehydration compatibility.
+  - `skills/mneves-fable-orchestrator/references/t3-dispatch.md`: parallel runtime isolation and
+    merge ordering guidance (dedicated simulator UDID, port, data dir, dependency order, Merge Queue).
+  - `skills/mneves-mode/references/playbook-{build,pr,refactor,release}.md`: decision locking,
+    server-side merge gates, periodic coherence passes + recurrence-gated mistake promotion
+    (`>= 2` occurrences via `correct`), and physical-device/human coherence checks before mobile/UI releases.
+  - `skills/mneves-agent-readiness/SKILL.md`: include `CODEOWNERS`, PR evidence/integrity gates,
+    JIT skill hooks, and recurrence-gated mistake promotion under `ITERATION`.
+- **Docs** (`CONTRIBUTING.md`, `docs/skill-routing.md`, `AGENTS.md`): document server-side branch
+  protection, required reviews, required checks (`check`, `pr-evidence`), Merge Queue, and the JIT
+  path-triggered hook contract.
+- Orchestrator Defaults (`skills/mneves-fable-orchestrator/SKILL.md`) re-verified against live vendor
+  model lists on `2026-12-19` with no model id change.
+
+## [2.6.0] - 2026-12-16
+
+### Added
+- Coordinate T3 Code work from one session (`skills/mneves-fable-orchestrator/references/t3-dispatch.md`)
+  and measure complete main-agent usage by workspace (`docs/usage-efficiency.md`).
+  The read-only `tools/scripts/t3-usage.py` reports coverage separately from token counts and
+  excludes partial turns. Child usage is outside those totals.
+
+### Changed
+- Use GPT-6.3 Astra for Codex coordination, planning, advice, code review and frontend review
+  (`mneves-fable-orchestrator`, `autoreview`, `collections/pstack` adaptation `19-astra-routing.patch`).
+  Keep Sol for implementation, Sonnet for routine Claude edits and Haiku for read-only summaries.
+  Use `high` reasoning effort for `claude-opus-5-5`, preserve caller and host phase-policy overrides,
+  and require a model other than the builder for independent review.
+- Switch the economy executor seat to DeepSeek V4.1 Flash 1214 (`opencode-go/deepseek-v4.1-flash`,
+  `high` reasoning) via `pi`, OpenCode Go CLI, or T3 delegation on approved repositories without
+  client, personal, or regulated data.
+- Align the pstack Codex and Pi mappings (`poteto-mode/references/{codex,pi}-tools.md`),
+  portable review command and routing controls (`tools/routing-eval/cases.json`,
+  `docs/specs/routing-eval/`). Review prompts ask for missing viewport evidence and reproducible
+  clipping reports; a policy denial stops the action even if another provider is available.
+- **`council`** (`README.md`, `HOWTO.md`): document the Antigravity `agy` member alongside Claude,
+  Codex, and `pi` in the root catalog and prerequisites.
+- Orchestrator Defaults (`skills/mneves-fable-orchestrator/SKILL.md`) re-verified against live vendor
+  model lists on `2026-12-16`.
+
+### Fixed
+- Restrict manual GitHub Pages publications and their reruns to the repository owner
+  (`.github/workflows/static.yml`, `SECURITY.md`, `CONTRIBUTING.md`, `AGENTS.md`, `README.md`,
+  `docs/readiness/plan.md`, `tools/scripts/check-pages.test.py`).
+- Preserve `autoreview` effort validation for explicit model overrides.
+- **`council`** (`scripts/agy_member.py`): validate positive `--timeout`, enforce a monotonic
+  overall deadline across launch and `communicate()`, bound `--print-timeout` within `--timeout`,
+  close subprocess streams safely on Python 3.11 timeout races, and send process-group `SIGKILL`
+  cleanup in `finally` on normal return, timeout, error, and handled signal termination (`SIGTERM`, `SIGINT`, `SIGHUP`, preserving `SIG_IGN` for `SIGHUP`).
+
+## [2.5.0] - 2026-12-16
+
+### Added
+- **`mneves-bot-mncode-bridge`** (`SKILL.md`): bidirectional notice bridge between mncode threads and OpenBot conversations. Outbound notices carry the originating thread id (`mncode origin: thread <id>`) so user-approved OpenBot replies can return to the same thread with `mncode thread send`, including `/btw` side-chat behaviour when the thread is busy.
+
+### Changed
+- Site catalog (`site/index.html`, `site/howto.html`), `README.md`, `HOWTO.md`, `AGENTS.md`, `docs/skill-ledger.md`, `docs/skill-routing.md`, and `tools/install-profiles.json` updated for 29 root skills.
+
+## [2.4.0] - 2026-12-16
+
+### Added
+- **Five portable OpenBot-originated skills (`23 -> 28` root skills):**
+  - **`mneves-youtube-decision-system`** (`SKILL.md`, `references/reference-and-diagnostics.md`): six-stage decision-engineering workflow for YouTube long-form and Shorts (revealed-preference floor/ceiling + demand stacking, anti-overfitting packaging, 4 Ps hook, acceptance-criteria scripting prioritizing satisfaction over raw retention, and post-publish analytics diagnosis).
+  - **`mneves-openbot-routine-pre-wake-checks`** (`SKILL.md`): fail-open compiled Go `checkScript` and Executor code-mode batching workflow for scheduled OpenBot routines to skip idle cycles at zero tokens.
+  - **`mneves-explainer-documentary`** (`SKILL.md`, `references/gears-example.md`, `references/reference-study.md`): Vox-style journalistic explainer documentary scripting and audiovisual direction from verifiable primary sources.
+  - **`mneves-shorts-2d-in-3d`** (`SKILL.md`, `references/threejs-prompt-and-example.md`): 50–62s vertical 9:16 micro-stories pairing expressive 2D cutout characters with textured 3D worlds, word-by-word captions, and cross-section reveals.
+  - **`mneves-shorts-mechanism-inside`** (`SKILL.md`, `references/stamp-example.md`, `references/llm-engine-example.md`): 28–32s retro-3D arcade-style vertical engineering Shorts with stepped slow-motion, numbered cards, Fresnel X-ray views, exponential speed ramp, and seamless loop.
 - **`council`** (`SKILL.md`, `references/invocations-and-prompts.md`, `scripts/agy_member.py`): adds a prompt-only Gemini member through Antigravity `agy`, defaulting to `gemini-4-neon-high`.
   - **How it runs:** the prompt goes in as stream-json on stdin, and `agy` runs with `--sandbox --disable-slash-commands` and session-only strict settings that deny every tool, from an empty workspace. Its isolated HOME links only the macOS Keychains, so no hooks, plugins, MCP, global rules or repository instructions load and no credential file is copied.
   - **When a reply counts:** only in strict mode, with no tool step completed and no denied action cutting the turn short.
   - **Why prompt-only:** agy 1.5.30 denies `read_file` even when it is allowed, so prompts must carry every file.
   - **Verified:** in a neutral probe, the valid case came back right with no tool calls. A prompt that asked for tools had read, command and write all denied, and no file was created.
 
-## [2.3.5] - 2026-12-13
-
 ### Changed
-- Codex seats move to `gpt-6.3-astra` (owner, 2026-12-13): the `mneves-fable-orchestrator` Defaults block (main session, workers, heavy executor, reviewer, planner, plan advisor, specialist), the pstack Codex mapping in `poteto-mode/references/codex-tools.md` (through adaptations 01, 08 and 11), autoreview's default Codex model, and the Codex consumers of the routing, catalog and baseline-delta evals. Every reasoning effort stays as in 2.3.4, and the Codex-unavailable fallbacks (`gemini-4-neon-xhigh` through Agy) are unchanged.
-- autoreview accepts `ultra` for `gpt-6.3-astra`, as the Codex model catalog lists it. The Amp default (`openai/gpt-6.1-sol`) and the pstack Pi table (6.1 ids, Pi registry preference for the 6.2 ids) are unchanged.
-- Routing eval revision 15 marks O4, O8, O15 and P19 changed against the 2.3.4 baseline. Orchestrator Defaults re-verified against the vendor model lists on 2026-12-13.
+- **`mneves-fable-orchestrator`** (`references/codex-dispatch.md`): documents the macOS Codex Seatbelt Chrome `SIGABRT` boundary rule.
+- Site catalog (`site/index.html`, `site/howto.html`), `README.md`, `HOWTO.md`, `AGENTS.md`, `docs/skill-ledger.md`, `docs/skill-routing.md`, and `tools/install-profiles.json` updated for 28 root skills.
+- Readiness ledger folds the `2.3.4` binding run (cursor `6b724d1`); Orchestrator Defaults re-verified on `2026-12-16` with no model id change.
 
 ## [2.3.4] - 2026-12-10
 

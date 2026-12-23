@@ -13,7 +13,7 @@ The readiness tool's pillar/maturity-level structure is inspired by
 Factory.ai's Agent Readiness assessment (https://factory.ai/agent-readiness).
 No Factory.ai code or data is included.
 
-The imagegen-frontend-mobile skill is adapted and condensed from Leonxlnx's taste-skill:
+The archived imagegen-frontend-mobile skill (archive/imagegen-frontend-mobile) is adapted and condensed from Leonxlnx's taste-skill:
 https://github.com/Leonxlnx/taste-skill/blob/edb8d32401f5ecb444798fa630641e67462bd8c3/skills/imagegen-frontend-mobile/SKILL.md
 Copyright (c) 2026 Leonxlnx. Distributed under the MIT License included in that skill's directory.
 
@@ -42,8 +42,7 @@ Copyright (c) 2026 Kitze. Distributed under the MIT License included in that ski
 Local modifications include capability-checked read-only adapters, privacy and session bounds,
 unsupported-member handling, and explicit advisory rather than verification semantics.
 
-The full-stop, takeover, modernize, babysit-pr and leaving-pr-comments skills, and the council
-skill's review mode, are adapted from tstack:
+The full-stop, takeover, modernize, babysit-pr and leaving-pr-comments skills are adapted from tstack:
 https://github.com/t3dotgg/tstack/tree/1085050f3baed1ac724caa4a8166145fb2ac88af
 Copyright (c) 2026 Theo Browne. Distributed under the MIT License included in each skill's directory.
 Local modifications include Agent Skills metadata, fallbacks for sibling skills, full-stop absorbing
@@ -68,6 +67,15 @@ Local modifications include portable metadata, bounded scope and authorization, 
 baselines, caller/behavior evidence, contract and safety preservation, opt-in comment/test
 cleanup with assertion-level replacement proof, and independent review/acceptance gates.
 The upstream pin and adaptation details are recorded in skills/untangle-codebase/UPSTREAM.md.
+
+The chaos-engineering skill is adapted from samsantosb/ship-it:
+https://github.com/samsantosb/ship-it/tree/546a94594fc1de8f96ac7c89f60638d9e196a725/skills/chaos-engineering
+Copyright (c) 2026 Samuel Santos. Distributed under the MIT License preserved in that skill's
+directory. Local modifications make it standalone (removing ship-it shared contracts, project
+config, tracker modes, and automode coupling), use portable Agent Skills metadata, preserve
+host authorization and test-weakening boundaries, and extract the vector catalog and report
+template into references/vectors-and-report.md. The upstream pin and adaptation details are
+recorded in skills/chaos-engineering/UPSTREAM.md.
 
 Original repository work is licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.

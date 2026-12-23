@@ -7,16 +7,17 @@
 		"url": "git+https://github.com/mneves75/skills.git",
 		"directory": "tools"
 	},
-	"packageManager": "bun@1.4.4",
+	"packageManager": "bun@1.5.0",
 	"engines": {
-		"bun": ">=1.4.4"
+		"bun": ">=1.5.0"
 	},
 	"type": "module",
 	"bin": {
-		"readiness-check": "./readiness-check.ts"
+		"readiness-check": "./readiness-check.sh"
 	},
 	"scripts": {
-		"readiness-check": "bun --bun readiness-check.ts",
+		"readiness-check": "./readiness-check.sh",
+		"compile": "bun compile ./readiness-check.ts --outfile dist/readiness-check",
 		"typecheck": "tsc --noEmit",
 		"lint": "biome check . --formatter-enabled=false",
 		"test": "bun test",
@@ -25,7 +26,7 @@
 	"devDependencies": {
 		"@ast-grep/cli": "0.45.2",
 		"@biomejs/biome": "^2.6.4",
-		"bun-types": "^1.3.5",
+		"bun-types": "1.5.0",
 		"marked": "18.0.13",
 		"typescript": "^5.9.3"
 	}

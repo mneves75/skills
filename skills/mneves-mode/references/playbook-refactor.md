@@ -13,3 +13,9 @@
    - Preserve public contracts and safety checks.
    - Rerun the baseline after each coherent unit.
    - Then run the review and verify steps of the build playbook.
+4. **Periodic coherence and mistake promotion.** Every ~20-30 merged PRs in high-velocity
+   workflows, run a bounded coherence pass with `untangle-codebase` and `deslop` on high-churn
+   modules. Promote mistake classes seen at least twice via `correct` (architecture, types,
+   lint or CI check, test, then docs last, proved against a past failure) rather than churning
+   rules after every ticket. Fallback if missing: review high-churn modules manually for
+   duplication or sprawl and turn repeated failures into types, lint, CI checks, or tests.

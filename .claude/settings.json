@@ -10,10 +10,31 @@
     "ask": [
       "Bash(gh pr merge*)",
       "Bash(git push origin main*)",
-      "Bash(tools/scripts/deploy.sh*)"
+      "Bash(tools/scripts/deploy.sh*)",
+      "Edit(.github/workflows/**)",
+      "Write(.github/workflows/**)",
+      "Edit(.github/CODEOWNERS)",
+      "Write(.github/CODEOWNERS)",
+      "Edit(.githooks/**)",
+      "Write(.githooks/**)",
+      "Edit(.claude/skill-triggers.json)",
+      "Write(.claude/skill-triggers.json)",
+      "Edit(.github/pr-risk-policy.json)",
+      "Write(.github/pr-risk-policy.json)"
     ]
   },
   "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PROJECT_DIR:-.}/tools/scripts/skill-route-hook.py\" --config \"${CLAUDE_PROJECT_DIR:-.}/.claude/skill-triggers.json\" --repo \"${CLAUDE_PROJECT_DIR:-.}\""
+          }
+        ]
+      }
+    ],
     "SessionStart": [
       {
         "hooks": [

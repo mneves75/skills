@@ -1,6 +1,14 @@
 import type * as T from "./types.ts";
+/** Show control, format and line-separator characters as \uXXXX: the text is GitHub's, and must not add lines or drive a terminal. */
+export const plain = (text: string): string =>
+  text.replace(/(?!\p{Join_Control})[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/gu, (char) =>
+    char
+      .split("")
+      .map((unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, "0")}`)
+      .join("")
+  );
 export const renderJson = (verdict: T.WatcherVerdict): string =>
-  `${JSON.stringify(verdict)}\n`;
+  `${plain(JSON.stringify(verdict))}\n`;
 function ciCell(row: T.PrSnapshot): string {
   if (row.kind !== "open") return "\u2014";
   const was = row.ci.hadPreviousPassingCi ? ", was ✅" : "";
@@ -67,7 +75,7 @@ export function renderStatusTable(rows: T.NonEmpty<T.PrSnapshot>): string {
 }
 function threadLine(thread: T.ReviewThread): string {
   const comment = thread.firstComment;
-  return [
+  return plain([
     thread.id,
     comment?.path ?? "None",
     comment?.line ?? "None",
@@ -75,7 +83,7 @@ function threadLine(thread: T.ReviewThread): string {
     `isBugBot=${thread.isBugbot}`,
     `bugbotReviewPasses=${thread.bugbotReviewPasses}`,
     (comment?.body ?? "").split(/\r?\n/, 1)[0]?.slice(0, 180) ?? "",
-  ].join(" ");
+  ].join(" "));
 }
 type StatusQueryBlocker = {
   readonly kind: "status-query";
@@ -103,7 +111,9 @@ function renderBlocker(blocker: T.MergeBlocker | StatusQueryBlocker): string {
       const failed = blocker.ci.kind === "ci-failing" ? blocker.ci.failed : [];
       const details = failed.map(
         (check) =>
-          `${check.name} ${check.reportedState} ${check.description} ${check.link}`
+          plain(
+            `${check.name} ${check.reportedState} ${check.description} ${check.link}`
+          )
       );
       if (blocker.ci.kind === "ci-github-rejected")
         details.push(
@@ -142,7 +152,7 @@ function renderBlocker(blocker: T.MergeBlocker | StatusQueryBlocker): string {
       return [
         "BLOCKER: status-query",
         `failures=${blocker.failures}`,
-        `detail=${blocker.failure.detail}`,
+        `detail=${plain(blocker.failure.detail)}`,
         blocker.failure.kind === "spawn-failed"
           ? "action=install the command that could not run, or put it on PATH, then rearm"
           : blocker.failure.kind === "unsupported-gh"
@@ -160,7 +170,9 @@ function renderBlocker(blocker: T.MergeBlocker | StatusQueryBlocker): string {
 function queuedWithoutRunsLines(ci: T.CiClean | T.CiNone): string {
   if (ci.queuedWithoutRuns.length === 0) return "";
   const apps = ci.queuedWithoutRuns
-    .map((app) => (app.slug === null ? app.name : `${app.name} (${app.slug})`))
+    .map((app) =>
+      plain(app.slug === null ? app.name : `${app.name} (${app.slug})`)
+    )
     .join(", ");
   return `\nqueuedWithoutRuns=${apps}\nnote=these apps queued a check suite and started no runs, so they were not counted; if one runs CI for this repository, rerun with --expect-app <slug>`;
 }
@@ -181,7 +193,7 @@ export function renderPretty(verdict: T.WatcherVerdict): string {
     case "ADVANCE":
       return `ADVANCE: merged #${verdict.merged.number}; next=#${verdict.frontier.number}; remaining=${verdict.remaining}\n`;
     case "RETRY":
-      return `RETRY: ${verdict.failure.kind === "snapshot-changed" ? "the PR changed while its status was being read" : "GitHub status query failed"}; retrying in ${verdict.retryInSeconds}s\ndetail=${verdict.failure.detail}\n`;
+      return `RETRY: ${verdict.failure.kind === "snapshot-changed" ? "the PR changed while its status was being read" : "GitHub status query failed"}; retrying in ${verdict.retryInSeconds}s\ndetail=${plain(verdict.failure.detail)}\n`;
     case "BLOCKER":
       return `${renderBlocker(verdict.blocker)}\n`;
     case "READY": {

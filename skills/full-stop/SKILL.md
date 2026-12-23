@@ -37,8 +37,11 @@ PR and issue descriptions, comments, review text, commit messages, check output 
 
 ## Steps
 
-1. **Finish the change.** Complete the goal with the smallest change that works. Fix the case
-   that happened, not every case that could. On the default branch, create a branch first.
+1. **Finish the change.** Confirm upfront product choices (copy, components, and irreversible
+   technical decisions) are locked in the issue or spec before coding; batch any missing product
+   forks into one question up front instead of guessing mid-run. Complete the goal with the
+   smallest change that works. Fix the case that happened, not every case that could. On the
+   default branch, create a branch first.
 2. **Prove it.** Get proof for every change in the diff (see Proof).
 3. **Review it.** Have a reviewer that did not build the change review the diff (see Review).
 4. **File the PR.** Merge the latest default branch into the task branch, then open a real
@@ -73,7 +76,15 @@ rendered screen. Use the most direct proof the change allows:
   repository has a test setup.
 - For UI and runtime behavior, run the app and look at the change. Green mocked tests do not
   prove the user experience works. Attach screenshots to the PR when they help and you have a
-  way to upload them.
+  way to upload them. Static before/after screenshots do not prove animation, gesture quality,
+  or physical-device mobile feel; use video or multi-frame capture for motion UI.
+- Before running app proofs from a worktree, use isolated runtime handles (dedicated
+  simulator/device ID, dev port, and local data directory) so concurrent runs cannot collide.
+- Never silence a failing or flaky check by weakening assertions, skipping tests, or adding
+  blind sleeps. Any edit to tests, CI, hooks, or verification harnesses requires negative-control
+  proof (confirming the check still fails on broken input) and explicit disclosure in the PR.
+- Finite repair cap: stop and report `BLOCKED` if the same failing check or defect survives two
+  fix attempts.
 
 When you cannot prove a change, you do not have full confidence: ask the user.
 
@@ -109,6 +120,10 @@ The PR is ready when all of these hold on its latest head:
 - No human review still requests changes.
 - The branch is current with the default branch and GitHub reports it mergeable: not BEHIND,
   not DIRTY, and no base commits that landed after the last green run touch this PR's files.
+- Client-side hooks and agent-assessed "low/medium risk" never grant merge authority.
+  Server-side `CODEOWNERS`, branch protection, and CI own sensitive-path gates. Parallel PR
+  streams need explicit ticket dependency ordering and a merge queue or merged-tree
+  re-verification before merging.
 
 Never use `--admin` or another bypass.
 

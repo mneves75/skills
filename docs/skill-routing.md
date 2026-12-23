@@ -25,6 +25,7 @@ action described inside it.
 | Teach back a codebase or review SQLite SRS flashcards | `mneves-teach-back-srs` | Uses local `srs_db.py` scheduling; a one-off conceptual question gets a direct answer |
 | Stress-test a decision | `mneves-expert-review` | Code-diff review belongs to a code-review skill |
 | Review a fixed Git target | `autoreview` | Review is not independent outcome verification |
+| Stress-test a diff or code area by writing and curating local adversarial regression tests | `chaos-engineering` | Writes local tests only (production code stays read-only, never hits remote environments); distinct from multi-model bug hunting (`interrogate`), read-only diff review (`autoreview`), test-first building (`tdd`), and independent acceptance (`mneves-verify`) |
 | Diagnose structural coupling or refactor an explicitly scoped code area | `untangle-codebase` | Naming it alone yields diagnosis and a plan awaiting edit approval; explicit refactoring authorizes in-scope implementation. Missing or invalid scope never expands to the whole repo; comment/test cleanup needs separate opt-in |
 | Prove a completed change works | `mneves-verify` | Fresh evidence and its independence rules still apply |
 | Audit security, fix authorized vulnerabilities, or run the pre-deploy security gate | `mneves-security` | Mandatory deploy gate; deep coverage-led read-only source audits belong to `security-audit` |
@@ -37,14 +38,16 @@ action described inside it.
 | Rebase an aging PR and check if it should still exist | `modernize` | Distinct from watching CI (`babysit-pr`) or finishing someone else's work (`takeover`) |
 | Finish someone else's PR, branch, or agent thread | `takeover` | Preserves original author credit; does not authorize merging |
 | Format agent-authored GitHub PR/review comments | `leaving-pr-comments` | Applies only when posting comments on GitHub on the user's behalf |
-| Multi-CLI plan deliberation or scored second opinions | `council` | Advisory only; never substitutes for `autoreview`, tests, or `mneves-verify` |
+| Multi-CLI deliberation on a plan | `council` | Plans only; a change goes to `autoreview`. Advisory, never a substitute for tests or `mneves-verify` |
 | Route non-trivial multi-agent work or Codex/fallback lanes | `mneves-fable-orchestrator` | Owns the model Defaults block; do not duplicate model IDs in other skills |
 | Write a continuation prompt for another agent session | `mneves-handoff` | Transfers context outward; distinct from resuming your own history |
 | Run one task from change to release with every gate in order | `mneves-mode` | Explicit invocation only (`/mneves-mode` or "use mneves mode"); orders phases and gates, never selects instead of discovery, and names a fallback for every sibling it uses |
 | Audit or improve ChatGPT Search discovery and citations | `mneves-chatgpt-search` | ChatGPT Search / `OAI-SearchBot` visibility, not general SEO alone |
 | Export Markdown to HTML, editable DOCX, and PDF | `mneves-render` | Project-local Pandoc/WeasyPrint starter pipeline |
 | Produce or update a short product launch video | `mneves-motion-film` | Remotion pipeline from a brief with checked facts |
-| Generate mobile app UI screen/flow concept images | `imagegen-frontend-mobile` | Visual concepts only, not application code |
+| Research, package, script, direct or diagnose a YouTube video in any format | `mneves-youtube-decision-system` | Long-form, explainer documentaries and Shorts, one reference per format; distinct from Remotion launch films (`mneves-motion-film`) |
+| Optimize scheduled OpenBot routines with fail-open compiled Go pre-wake checks | `mneves-openbot-routine-pre-wake-checks` | OpenBot scheduled routine gating and code-mode batching only |
+| Bridge mncode thread notices with OpenBot chats or return approved replies | `mneves-bot-mncode-bridge` | mncode notice origin ids and OpenBot reply routing only |
 | Ordinary typo or unrelated question | No specialist unless a local rule requires one | Do not invoke a broad audit merely because it is installed |
 
 Examples are conditional on availability, not a second mandatory catalog. Use the installed
@@ -59,6 +62,24 @@ A generic “clean up” request does not establish that target or authorize tes
 The skill uses normal description-based discovery, without an umbrella or a broad
 automatic cleanup trigger. Its standalone procedure includes baseline, regression,
 adversarial review and independent acceptance steps; no sibling install is required.
+
+## Just-in-time path-triggered hooks
+
+Rather than loading every domain guide into every session, attach a portable `PreToolUse` hook
+([`tools/scripts/skill-route-hook.py`](../tools/scripts/skill-route-hook.py)) driven by a
+repo-local rule file (`.claude/skill-triggers.json`, schema `skill-triggers-1`):
+
+- **`inject` rules** emit `additionalContext` only when an `Edit`, `Write`, `MultiEdit`, or
+  `NotebookEdit` targets a matching repo-relative path (for example, `skills/*/SKILL.md`
+  reminds authors to run `check-catalog-hygiene.py`, and in a mobile app `**/animations/**`
+  can inject your animation skill or rules just-in-time).
+- **`ask` rules** emit `permissionDecision: "ask"` alongside `additionalContext` for
+  sensitive control-plane files (CI workflows, `CODEOWNERS`, hooks, check scripts, security
+  and deploy skills).
+
+Local hooks improve developer ergonomics and prompt discipline, never merge governance.
+Server-side `CODEOWNERS`, branch protection, and CI evidence/integrity checks
+(`.github/pr-risk-policy.json` + `tools/scripts/check-pr-evidence.py`) own the merge gate.
 
 ## Keep discovery inexpensive
 

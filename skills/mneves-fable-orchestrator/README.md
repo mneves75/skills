@@ -4,21 +4,24 @@ Model-routing policy for sessions that can use a main agent, Codex, and subagent
 
 ## The idea
 
-Delegate only when the work is independent, substantial, and objectively verifiable:
+Keep one coordinator for every task. Finish small work directly. Delegate only independent,
+checkable work or a required review. Use the [T3 Code guide](references/t3-dispatch.md)
+for provider selection, worktree isolation, child limits and usage accounting. A policy
+denial stops the action. An authorized fallback can cover a quota outage.
 
 | Role | Who | What |
 |------|-----|------|
 | Main session | The orchestrating session (Claude or Codex; model per the skill's Defaults block) | Planning, advice and review: repo understanding, architecture decisions, task decomposition, spec writing, acceptance. Dispatches implementation; may keep the hardest part |
 | Frontend subagent | Frontend subagents (model per the Defaults block) | UI components, styling, layout, visual polish |
 | Ordinary worker | A scoped worker (model per the Defaults block) | Routine implementation with checkable acceptance |
-| Bounded worker | A scoped worker (model per the Defaults block) | Search, writing, and mechanical changes with a narrow result |
+| Bounded worker | A read-only helper (model per the Defaults block) | Search and summarize logs or test output |
 | Heavy executor | A Claude subagent, or Codex via `codex exec` / `codex-lane` (model per the Defaults block) | Difficult debugging, architecture, and refactors |
 | Coding fallback | Antigravity CLI (`agy-yolo` strictly inside an enclosing container/VM when authorized; blocked otherwise; model per the Defaults block) | Fallback coding executor when no Codex account can run; never for client, personal, regulated, or unapproved-provider repos |
 | Planner | A read-only Claude subagent or Codex run (model per the Defaults block) | The plan, before implementation |
 | Plan advisor | Claude's native advisor or a read-only Codex run (model per the Defaults block) | Review of the main session's plan before a decision with real downside |
 | Reviewer | A read-only Claude subagent, `autoreview` (Codex or `--engine agy`), or a read-only Codex run (model per the Defaults block) | Independent review of a fixed Git target, never by the model that built it |
 | Specialist | A deliberately chosen model (model per the Defaults block) | Comparison or capability-specific work |
-| Economy executor | A low-cost model through `pi` (model per the Defaults block) | Bounded tickets whose proof is a test written first; never a repository that declares client, personal or regulated data |
+| Economy executor | A low-cost model through `pi`, OpenCode Go CLI, or T3 delegation (model per the Defaults block) | Bounded tickets whose proof is a test written first; never a repository that declares client, personal or regulated data |
 
 User-requested multi-phase work needs a driver that survives context loss: a lane, a checked-in plan file, or your harness's long-task mechanism.
 
@@ -102,7 +105,7 @@ the full model transcript for the job.
 - **[Codex CLI](https://github.com/openai/codex)** installed and authenticated, for the Codex
   paths (heavy executor, planner, plan advisor, reviewer), plus `bash` and `python3` for
   `codex-lane`. Without Codex, the Claude seats of the Defaults block cover every role except the
-  specialist (Codex-only) and economy executor (`pi`-only). The `/codex:rescue` command
+  specialist (Codex-only) and economy executor (`pi`, OpenCode Go CLI, or T3 delegation). The `/codex:rescue` command
   from the openai-codex plugin is an equivalent front-end if you have that plugin; the routing
   rules apply either way. Set the shared Codex default from the skill's Defaults block. Preserve
   deliberate per-call specialist overrides. See `references/codex-dispatch.md` for flag

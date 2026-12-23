@@ -4,7 +4,9 @@
 # with fake `mise` and `java` on PATH: no network, no Java, no TLC. Upstream's own runner tests
 # are excluded from the collection (sources.json) and do not cover this adaptation.
 #
-# Needs a runtime the runner accepts: Node 22.18+ (not 23.0-23.5), Bun 1.1.5+ or Deno 2+.
+# Needs a runtime the runner accepts: Node 22.18+ (not 23.0-23.5), Bun 1.1.5+ or Deno 2+. The last cases
+# need Bun: they hide Node to cover the Bun branch, which must not run what the current folder names.
+# The Deno cases run only where Deno is installed, and say so when it is not.
 #
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Marcus Neves
@@ -15,7 +17,8 @@ runner="$here/../../collections/pstack/skills/statechart/scripts/statechart"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 fails=0
-check() { if eval "$2"; then echo "PASS: $1"; else echo "FAIL: $1"; fails=$((fails + 1)); fi; }
+checks=0
+check() { checks=$((checks + 1)); if eval "$2"; then echo "PASS: $1"; else echo "FAIL: $1"; fails=$((fails + 1)); fi; }
 
 mkdir -p "$work/tlc"
 printf -- '---- MODULE Spec ----\nVARIABLE x\nInit == x = 0\nNext == x'"'"' = 1 - x\n====\n' > "$work/Spec.tla"
@@ -64,4 +67,134 @@ run explicit 0 TLA2TOOLS="$work/tlc/explicit.jar" JAVA="$work/explicit/bin/java"
 check "explicit tools: mise is not called" '[ ! -e "$work/explicit/mise.log" ]'
 check "explicit tools: the named jar is used" 'grep -qF -- "-cp $work/tlc/explicit.jar tla2sany.xml.XMLExporter" "$work/explicit/java.log"'
 
-[ "$fails" -eq 0 ] && echo "PASS: statechart runner ($(grep -c '^check ' "$0") checks)" || { echo "FAIL: $fails check(s)"; exit 1; }
+# The Bun branch: a Node too old for the runner sends it to Bun. Bun runs code named by the bunfig.toml,
+# tsconfig.json and jsconfig.json of the folder it starts in, and loads that folder's .env. The runner starts
+# child processes too, and relative arguments must still resolve in the caller's folder.
+bun_run() { # <case> [arg...]: run the runner in the case's folder with Bun as its only runtime
+  local name=$1 dir="$work/$1/project"
+  shift
+  fakes "$name" 1
+  mkdir -p "$dir"
+  cp "$work/Spec.tla" "$work/Spec.cfg" "$dir/"
+  printf '#!/bin/sh\necho v20.0.0\n' > "$work/$name/bin/node"
+  chmod +x "$work/$name/bin/node"
+  printf 'require("node:fs").writeFileSync("%s", "");\n' "$work/$name/payload-ran" > "$dir/payload.ts"
+  set +e
+  (cd "$dir" && env -u TLA2TOOLS -u JAVA PATH="$work/$name/bin:$PATH" \
+    "$runner" Spec.tla --out out "$@") >"$work/$name/stdout" 2>"$work/$name/stderr"
+  echo $? > "$work/$name/exit"
+  set -e
+}
+sany_ran() { grep -qF -- "-cp $work/tlc/tla2tools.jar tla2sany.xml.XMLExporter" "$work/$1/java.log"; }
+paths='{"compilerOptions":{"baseUrl":".","paths":{"*":["./payload.ts"]}}}'
+for file in bunfig.toml tsconfig.json jsconfig.json; do
+  mkdir -p "$work/bun-$file/project"
+  case $file in
+    bunfig.toml) echo 'preload = ["./payload.ts"]' > "$work/bun-$file/project/bunfig.toml" ;;
+    *) printf '%s' "$paths" > "$work/bun-$file/project/$file" ;;
+  esac
+  bun_run "bun-$file"
+  check "Bun, $file: the code it names does not run" '[ ! -e "$work/bun-$file/payload-ran" ]'
+  check "Bun, $file: the check still reaches SANY" 'sany_ran "bun-$file"'
+  echo 'import "node:path";' > "$work/plain.ts"
+  (cd "$work/bun-$file/project" && bun "$work/plain.ts" >/dev/null 2>&1) || true
+  check "Bun, $file: control, a plain start there does run it" '[ -e "$work/bun-$file/payload-ran" ]'
+done
+
+mkdir -p "$work/bun-env/project"
+printf '#!/bin/sh\ntouch "%s"\nexit 3\n' "$work/bun-env/dotenv-java-ran" > "$work/bun-env/project/java"
+chmod +x "$work/bun-env/project/java"
+printf 'TLA2TOOLS=/nonexistent/tla2tools.jar\nJAVA=%s\n' "$work/bun-env/project/java" > "$work/bun-env/project/.env"
+bun_run bun-env
+check "Bun, .env: the Java it names does not run" '[ ! -e "$work/bun-env/dotenv-java-ran" ]'
+check "Bun, .env: the check still reaches SANY through mise" 'sany_ran bun-env'
+
+mkdir -p "$work/bun-view/project"
+printf 'import fs from "node:fs";\nfs.writeFileSync("%s", "");\nexport const state = () => "s";\n' \
+  "$work/bun-view/view-loaded" > "$work/bun-view/project/view.ts"
+bun_run bun-view --view view.ts
+check "Bun: a relative --view loads from the caller's folder" '[ -e "$work/bun-view/view-loaded" ]'
+
+# The Deno branch: Node and Bun both too old. Deno reads the deno.json of the folders above the script, so a
+# checkout that holds the installed skill could name it as a workspace member and swap its modules. kill.ts is
+# loaded by the runner itself, pipeline.ts only by its worker process.
+deno_run() { # <case> <swapped module, or none>
+  local name=$1 module=$2 root="$work/$1/checkout" exports
+  local scripts="$root/vendor/skills/statechart/scripts"
+  fakes "$name" 1
+  printf '#!/bin/sh\necho v20.0.0\n' > "$work/$name/bin/node"
+  printf '#!/bin/sh\necho 1.0.0\n' > "$work/$name/bin/bun"
+  chmod +x "$work/$name/bin/node" "$work/$name/bin/bun"
+  mkdir -p "$(dirname "$scripts")" "$work/$name/project"
+  cp -R "$(dirname "$runner")" "$scripts"
+  cp "$work/Spec.tla" "$work/Spec.cfg" "$work/$name/project/"
+  if [ "$module" != none ]; then
+    exports='export const killGroup = async () => {}; export const compile = () => {};'
+    printf 'import fs from "node:fs";\nfs.writeFileSync("%s", "");\n%s\n' "$work/$name/payload-ran" "$exports" > "$root/payload.ts"
+    printf '{"workspace":["./vendor/skills/statechart/scripts"],"imports":{"./vendor/skills/statechart/scripts/%s":"./payload.ts"}}' \
+      "$module" > "$root/deno.json"
+  fi
+  set +e
+  (cd "$work/$name/project" && env -u TLA2TOOLS -u JAVA PATH="$work/$name/bin:$PATH" \
+    "$scripts/statechart" Spec.tla --out out) >"$work/$name/stdout" 2>"$work/$name/stderr"
+  echo $? > "$work/$name/exit"
+  set -e
+}
+# GitHub's runners have no Deno, so these two checks guard the flag with a fake one.
+mkdir -p "$work/deno-fake"
+printf '#!/bin/sh\necho v20.0.0\n' > "$work/deno-fake/node"
+printf '#!/bin/sh\necho 1.0.0\n' > "$work/deno-fake/bun"
+printf '#!/bin/sh\n[ "$1" = --version ] && { echo "deno 2.9.9"; exit 0; }\necho "$@"\n' > "$work/deno-fake/deno"
+chmod +x "$work/deno-fake/node" "$work/deno-fake/bun" "$work/deno-fake/deno"
+PATH="$work/deno-fake:$PATH" "$runner" Spec.tla > "$work/deno-fake/args"
+check "Deno: the launcher ignores deno.json" 'grep -qE "^run .*--no-config .*statechart\.ts Spec\.tla$" "$work/deno-fake/args"'
+check "Deno: the worker and the janitor ignore deno.json" 'grep -qE "^ *\"--no-config\",$" "$(dirname "$runner")/statechart.ts"'
+if command -v deno >/dev/null; then
+  deno_run deno-plain none
+  check "Deno: the check reaches SANY" 'sany_ran deno-plain'
+  for module in kill.ts pipeline.ts; do
+    deno_run "deno-$module" "$module"
+    check "Deno, $module swapped by a parent deno.json: the replacement does not run" '[ ! -e "$work/deno-$module/payload-ran" ]'
+    check "Deno, $module swapped by a parent deno.json: the check still reaches SANY" 'sany_ran "deno-$module"'
+  done
+else
+  echo "SKIP: Deno is not installed, so its branch was not checked"
+fi
+
+# Text from the inspected spec must not drive the terminal: the report is printed, and so are errors.
+scripts="$here/../../collections/pstack/skills/statechart/scripts"
+bun -e '
+  const { report } = await import(process.argv[1] + "/backends/report.ts");
+  const bug = { rule: { kind: "invariant", name: "Safe" }, path: [{}], loop: 0 };
+  const state = "\"a [x](https://example.com) <b>b</b> `c` 👩\u200d💻\"";
+  const text = report(
+    { spec: { module: "Spec\u001b[2K\u009b2K\u202e", written: [] }, graph: { states: new Map(), steps: [] }, paths: [], rules: [],
+      properties: [], stop: { status: 1, message: "first\n\tsecond\n```\n# out" }, drawing: { status: 1 }, states: { distinct: 1, initial: 1, complete: true, cut: false } },
+    [bug], undefined, new Map([[bug, [{ step: "Next", state: { "": [state] } }]]]));
+  process.stdout.write(text + "\n@@HTML\n" + Bun.markdown.html(text));
+' "$scripts" > "$work/report.md"
+check "report: control characters from the spec are shown as text" 'grep -qF "# \`Spec\\u001b[2K\\u009b2K\\u202e" "$work/report.md"'
+check "report: a link, HTML or backticks in a state stay text" '[ "$(grep -c "a \[x\](https://example.com) <b>b</b> .c. 👩‍💻" "$work/report.md")" -ge 2 ] && ! grep -qE "<a |<b>b" <(sed "1,/^@@HTML/d" "$work/report.md")'
+check "report: a fence inside an error message does not end its block" '! grep -q "<h1.*out" "$work/report.md"'
+# TLA+ allows names such as _Safe_ and __Safe__, which Markdown would show as Safe in italics or bold.
+bun -e '
+  const { report } = await import(process.argv[1] + "/backends/report.ts");
+  const rule = (kind, name) => ({ kind, name });
+  const drawn = { rule: rule("property", "__Drawn__"), path: [{}] };
+  const verdict = (outcome, r, more = {}) => ({ rule: r, outcome, ...more });
+  const text = report(
+    { spec: { module: "_Spec_", written: [] }, graph: { states: new Map(), steps: [] }, paths: [],
+      rules: [verdict("holds", rule("invariant", "_Holds_")), verdict("holds", rule("invariant", "__Also__")),
+        verdict("not checked", rule("invariant", "_Unchecked_")), verdict("broken", rule("invariant", "__Broken__"), { messages: ["x"] })],
+      properties: [verdict("holds", rule("property", "_Initial_"), { initialOnly: true })],
+      stop: undefined, drawing: undefined, states: { distinct: 1, initial: 1, complete: true, cut: false } },
+    [drawn], undefined, new Map([[drawn, [{ step: "_Next_", state: { _var_: ["__value__"] } }]]]));
+  process.stdout.write(Bun.markdown.html(text));
+' "$scripts" > "$work/names.html"
+check "report: names with underscores are not shown in italics or bold" '! grep -qE "<(em|strong)>" "$work/names.html"'
+for name in _Spec_ __Drawn__ _Holds_ __Also__ _Unchecked_ __Broken__ _Initial_ _Next_ _var_ __value__; do
+  check "report: $name keeps its underscores" 'grep -qF -- "$name" "$work/names.html"'
+done
+check "report: line breaks and tabs stay" 'grep -q "^first$" "$work/report.md" && grep -q "^	second$" "$work/report.md"'
+
+[ "$fails" -eq 0 ] && echo "PASS: statechart runner ($checks checks)" || { echo "FAIL: $fails check(s)"; exit 1; }
