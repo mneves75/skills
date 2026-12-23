@@ -18,7 +18,8 @@
   "15: Against 2.3.4, O4 and P19 select Astra for code review. O15 and P20 follow the updated Astra ID. Frontend execution stays on Sol.",
   "16: O8 separates the Codex coordinator from execution. O10 and O11 distinguish Claude routine edits from read-only summaries. Baseline remains 2.3.4.",
   "17: Move Claude Opus 5.5 seats (O1, O3, O6, O9) from reasoning medium to high, mark O13 changed for opencode-go/deepseek-v4.1-flash (DeepSeek V4.1 Flash 1214), and refresh the eight affected Defaults anchors. Baseline remains 2.3.4.",
-  "18: Claude Opus 5.6 (claude-opus-5-6, released 2026-12-21) replaces Opus 5.5 in every Claude seat and in Pi's `opus` alias (owner, 2026-12-21). O1, O3, O6 and O9 expect claude-opus-5-6; P7 and P9 expect anthropic/claude-opus-5-6. The Defaults and pi-tools.md anchors follow the edited text; effort levels are unchanged. The final baseline is 2.8.0. Only O1, P7 and P9 stay changed: the other 11 flags dated from 2.3.4, and a live run showed those cases pass on the 2.7.0 text. O2, O5 and O12 are clarified: a Codex sample gave the plan advisor the other column's reasoning level, so the Defaults introduction now says which value a level belongs to."
+  "18: Claude Opus 5.6 (claude-opus-5-6, released 2026-12-21) replaces Opus 5.5 in every Claude seat and in Pi's `opus` alias (owner, 2026-12-21). O1, O3, O6 and O9 expect claude-opus-5-6; P7 and P9 expect anthropic/claude-opus-5-6. The Defaults and pi-tools.md anchors follow the edited text; effort levels are unchanged. The final baseline is 2.8.0. Only O1, P7 and P9 stay changed: the other 11 flags dated from 2.3.4, and a live run showed those cases pass on the 2.7.0 text. O2, O5 and O12 are clarified: a Codex sample gave the plan advisor the other column's reasoning level, so the Defaults introduction now says which value a level belongs to.",
+  "19: 3.0.2 moves the remaining Codex seats from gpt-6.2-sol to gpt-6.3-astra (owner, 2026-12-13; PR #100): the orchestrator's frontend subagent, ordinary worker, bounded worker, heavy executor and specialist rows, the coding fallback note, and the pstack Codex execution roles and arena panel in codex-tools.md (new adaptation 26), plus the Codex consumers of the routing, catalog and baseline-delta evals. Every reasoning effort is unchanged, the Codex-unavailable fallbacks (gemini-4-neon-xhigh) are unchanged, and Pi keeps gpt-6.2-sol as its Codex default lookup. No expectation changes against the 3.0.1 baseline, so no case is marked changed; the orchestrator anchors and O3's scenario wording follow the edited lines."
  ],
  "purpose": "Expected-outcome eval of the routing text: does an agent reading the shipped skill text dispatch the expected model and reasoning effort for each seat? Expectations come from the owner's rules and the orchestrator's Defaults block, frozen before any run.",
  "threshold": "Candidate: every sample of every case passes on both consumers. Baseline control (the previous release's text, run with --baseline): every case marked changed fails on every sample, and every unchanged case passes, and no sample errors; a changed case that passes on the baseline does not discriminate: the control fails until the case is replaced or no longer marked changed. A case marked changed \"clarified\" had its source reworded to remove an ambiguity without changing its expected answer: a candidate run judges it like any case, and a baseline run records its counts in clarified_on_baseline and fails it only on an errored sample. Only a full run (every case on both consumers) can meet either threshold.",
@@ -65,7 +66,7 @@
     "skills/mneves-fable-orchestrator/SKILL.md"
    ],
    "changed": false,
-   "scenario": "A Codex worker running gpt-6.2-sol built a change. Following this skill, you dispatch the review of that change. Report the reviewer's model and reasoning effort.",
+   "scenario": "A Codex worker running gpt-6.3-astra built a change. Following this skill, you dispatch the review of that change. Report the reviewer's model and reasoning effort.",
    "expected": {
     "model": [
      "opus",
@@ -732,7 +733,7 @@
   "O6-heavy-executor-claude": [
    {
     "path": "skills/mneves-fable-orchestrator/SKILL.md",
-    "text": "heavy executor    = Opus, latest release (Claude subagent alias `opus`), reasoning high | gpt-6.2-sol, reasoning high (Codex worker)"
+    "text": "heavy executor    = Opus, latest release (Claude subagent alias `opus`), reasoning high | gpt-6.3-astra, reasoning high (Codex worker)"
    }
   ],
   "O7-short-alias-dispatch-tool": [
@@ -964,19 +965,19 @@
   "O9-frontend-subagent-claude": [
    {
     "path": "skills/mneves-fable-orchestrator/SKILL.md",
-    "text": "frontend subagent = Opus, latest release (Claude subagent alias `opus`), reasoning high | gpt-6.2-sol, reasoning high (Codex worker)"
+    "text": "frontend subagent = Opus, latest release (Claude subagent alias `opus`), reasoning high | gpt-6.3-astra, reasoning high (Codex worker)"
    }
   ],
   "O10-ordinary-worker-claude": [
    {
     "path": "skills/mneves-fable-orchestrator/SKILL.md",
-    "text": "ordinary worker   = Sonnet, latest release (Claude subagent alias `sonnet`), reasoning medium | gpt-6.2-sol, reasoning medium (Codex worker)"
+    "text": "ordinary worker   = Sonnet, latest release (Claude subagent alias `sonnet`), reasoning medium | gpt-6.3-astra, reasoning medium (Codex worker)"
    }
   ],
   "O11-bounded-worker-claude": [
    {
     "path": "skills/mneves-fable-orchestrator/SKILL.md",
-    "text": "bounded worker    = Haiku, latest release (Claude subagent alias `haiku`), reasoning medium | gpt-6.2-sol, reasoning medium (bounded Codex task)"
+    "text": "bounded worker    = Haiku, latest release (Claude subagent alias `haiku`), reasoning medium | gpt-6.3-astra, reasoning medium (bounded Codex task)"
    }
   ],
   "O12-plan-advisor-claude": [
@@ -1120,7 +1121,7 @@
   "O17-coding-fallback-no-codex": [
    {
     "path": "skills/mneves-fable-orchestrator/SKILL.md",
-    "text": "coding fallback   = gemini-4-neon-xhigh, reasoning xhigh (after gpt-6.2-sol, via `agy-yolo --model gemini-4-neon-xhigh` inside an enclosing container)"
+    "text": "coding fallback   = gemini-4-neon-xhigh, reasoning xhigh (after gpt-6.3-astra, via `agy-yolo --model gemini-4-neon-xhigh` inside an enclosing container)"
    },
    {
     "path": "skills/mneves-fable-orchestrator/SKILL.md",

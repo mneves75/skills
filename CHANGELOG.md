@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.2] - 2026-12-23
+
+### Changed
+- Codex seats move to `gpt-6.3-astra` (owner, 2026-12-13; PR #100). On top of 3.0.1, where the Codex main session, reviewer, planner and plan advisor and autoreview's default Codex model already used `gpt-6.3-astra`, the remaining Codex seats now use it too: the `mneves-fable-orchestrator` Defaults rows for the frontend subagent, ordinary worker, bounded worker, heavy executor and specialist, its coding-fallback note ("after `gpt-6.3-astra`"), the pstack Codex execution roles and `arena` panel in `poteto-mode/references/codex-tools.md` (new adaptation 26), and the Codex consumers of the routing, catalog and baseline-delta evals. Every reasoning effort stays as in 3.0.1, the Codex-unavailable fallbacks (`gemini-4-neon-xhigh` through Agy) are unchanged, and Pi keeps `gpt-6.2-sol` as its Codex default lookup.
+- Routing eval revision 19 follows the edited lines in the anchors and in O3's scenario wording. No expectation changes against the 3.0.1 baseline, so no case is marked changed. Orchestrator Defaults re-verified against the vendor model lists on 2026-12-23.
+
 ## [3.0.1] - 2026-12-22
 
 Fixes the partial-execution verdict gap (`LOW-01`) reported in the `v2.8.0` cross-model review of `chaos-engineering`.

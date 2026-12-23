@@ -32,6 +32,7 @@ adaptation: 22-start-bun-outside-caller-folder.patch sha256:dc94fe29a7974e071129
 adaptation: 23-statechart-deno-no-config.patch sha256:d232e7dc8353e3b2291196798ff255fac50fc2832f032dd7234b30508b488938
 adaptation: 24-watch-pr-verified-install.patch sha256:90705c8da4a62a742e9325556cdf4e650b2bca2f8d39ab48131c7d3223c459f6
 adaptation: 25-plain-text-output.patch sha256:15b4df13e879de8616955db12fb8d9f5062c85d19f70f3c2c601826b67f0b5a6
+adaptation: 26-codex-execution-astra.patch sha256:1a72bb3fb78e28a6720ed0cd03df4f279247b7ccb868f5f1cf82f91c3098a84e
 excluded: poteto-mode/references/dsh-tools.md
 excluded: principle-attack-the-premise
 excluded: principle-boundary-discipline

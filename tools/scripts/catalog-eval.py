@@ -47,7 +47,7 @@ CASES_SCHEMA = "catalog-eval-1"
 SAFE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 
 CLAUDE_MODEL, CLAUDE_EFFORT = "claude-opus-5-6", "medium"
-CODEX_MODEL, CODEX_EFFORT = "gpt-6.2-sol", "high"
+CODEX_MODEL, CODEX_EFFORT = "gpt-6.3-astra", "high"
 CALL_TIMEOUT = float(os.environ.get("CATALOG_EVAL_CALL_TIMEOUT", "300"))
 
 PROMPT_TEMPLATE = """You are an AI coding agent choosing whether to activate a skill from your installed catalog before acting on a user's request.

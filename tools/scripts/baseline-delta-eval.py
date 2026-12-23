@@ -35,7 +35,7 @@ SCHEMA_ID = "baseline-delta-1"
 SAFE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 
 GEN_MODEL, GEN_EFFORT = "claude-opus-5-6", "medium"
-JUDGE_MODEL, JUDGE_EFFORT = "gpt-6.2-sol", "high"
+JUDGE_MODEL, JUDGE_EFFORT = "gpt-6.3-astra", "high"
 CALL_TIMEOUT = float(os.environ.get("BASELINE_DELTA_TIMEOUT", "300"))
 
 JUDGE_SCHEMA = {

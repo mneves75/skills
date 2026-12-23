@@ -73,10 +73,10 @@ to retain reasoning continuity. See [OpenAI's prefix guidance](https://developer
 
 Skills name Claude defaults (a single-role default for code/prose/judgment, a worker model for feature and refactoring code, plus a panel; each model-consuming skill lists its own in a Models section). These slugs do not resolve on Codex. Substitute your configured Codex models:
 
-- Single-model execution roles: `gpt-6.2-sol` at `high` reasoning.
-- Roles that default to the Claude worker model (`feature, refactoring`): `gpt-6.2-sol` at `high` reasoning.
-- Roles that default to the strongest Claude model (`strongest judgment`): `gpt-6.2-sol` at `high` reasoning.
-- Execution panels (`arena`): use `gpt-6.2-sol` at `high` reasoning. Note reduced model diversity when every participant uses the same model or the spawn schema exposes no `model` field; independent contexts do not provide cross-model independence.
+- Single-model execution roles: `gpt-6.3-astra` at `high` reasoning.
+- Roles that default to the Claude worker model (`feature, refactoring`): `gpt-6.3-astra` at `high` reasoning.
+- Roles that default to the strongest Claude model (`strongest judgment`): `gpt-6.3-astra` at `high` reasoning.
+- Execution panels (`arena`): use `gpt-6.3-astra` at `high` reasoning. Note reduced model diversity when every participant uses the same model or the spawn schema exposes no `model` field; independent contexts do not provide cross-model independence.
 - Planning (including `architect`), advice, code and frontend review (including `thermos` and `interrogate`): `gpt-6.3-astra` at `high` reasoning. Use fresh, read-only reviewers. If the builder used the same model, choose a different permitted reviewer or report the gate blocked. Disclose reduced diversity on same-model panels. For frontend review, inspect desktop and narrow-screen captures, flag missing views and report the width, impact and reproduction of any clipping.
 
 These substitutes are not Opus models, so the `medium` rule for a value that resolves to an Opus model does not apply to them on Codex. On Codex the level listed above for each substitute takes the place of the sheet's `default effort` line; a level the role value names with `@` still applies.

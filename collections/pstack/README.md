@@ -159,6 +159,9 @@ the adaptation.
     `commander` release, checks it, and runs no package manager.
 21. **Outside text prints as plain text** (`25`). `watch-pr`, `ship-pr` and `statechart` show control
     characters from GitHub or from a spec as `\uXXXX`.
+22. **Codex execution roles move to Astra** (`26`). The pstack Codex execution roles and the
+    `arena` panel in `codex-tools.md` run on `gpt-6.3-astra` at `high` reasoning, like the
+    planning, advice and review route that adaptation 19 set (owner, 2026-12-13).
 
 Frontmatter keys outside the Agent Skills spec move under `metadata:` (`poteto-mode`'s
 `menu-description`, `typescript-best-practices`' `paths`), so strict loaders accept every
