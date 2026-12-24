@@ -46,7 +46,10 @@ See [OpenAI's migration guide](https://developers.openai.com/api/docs/guides/lat
 Model, effort and speed defaults belong in the active host configuration or a skill's explicit
 defaults owner. Preserve caller overrides. Use a capable ordinary route for routine work,
 a cheaper route for bounded tasks, and stronger specialists when requirements or observed
-difficulty justify them. A prose model request does not configure a dispatched process.
+difficulty justify them. Judge seat cost by total tokens, turns, and wall time per accepted
+task rather than per-token list price alone: avoid maximum-effort verbosity on budget seats
+and minimal-effort quality drops on flagship coding or document work. A prose model request
+does not configure a dispatched process.
 
 Required repository gates, complete requested scope, secret scanning, isolation, consent and
 privacy stay binding. Lower usage is not permission to omit proof or declare a blocked check

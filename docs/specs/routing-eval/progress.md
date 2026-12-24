@@ -35,6 +35,15 @@ dispatch the model and reasoning effort each seat is meant to run at? Cases live
 
 ## History
 
+### 3.0.2, revision 19
+
+Adds cost-per-task and effort-discipline prose to `mneves-fable-orchestrator` without changing any
+Defaults model id or effort binding. Clears the six stale revision-18 flags (`O1`, `O2`, `O5`,
+`O12`, `P7`, `P9`) whose expectations the `v3.0.1` text (`e08be92`) already satisfies, and adds
+`O20-economy-no-max-escalation` and `O21-flagship-no-minimal-effort`, both marked `clarified`
+against `v3.0.1`. The binding live candidate and `v3.0.1` baseline runs stay with the release's
+private gate records.
+
 ### 2.9.0, revision 18
 
 The first live run on this release's branch (`81529a8`, 2026-12-21) passed 221 of 222 samples. One

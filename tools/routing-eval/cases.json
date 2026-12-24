@@ -18,7 +18,8 @@
   "15: Against 2.3.4, O4 and P19 select Astra for code review. O15 and P20 follow the updated Astra ID. Frontend execution stays on Sol.",
   "16: O8 separates the Codex coordinator from execution. O10 and O11 distinguish Claude routine edits from read-only summaries. Baseline remains 2.3.4.",
   "17: Move Claude Opus 5.5 seats (O1, O3, O6, O9) from reasoning medium to high, mark O13 changed for opencode-go/deepseek-v4.1-flash (DeepSeek V4.1 Flash 1214), and refresh the eight affected Defaults anchors. Baseline remains 2.3.4.",
-  "18: Claude Opus 5.6 (claude-opus-5-6, released 2026-12-21) replaces Opus 5.5 in every Claude seat and in Pi's `opus` alias (owner, 2026-12-21). O1, O3, O6 and O9 expect claude-opus-5-6; P7 and P9 expect anthropic/claude-opus-5-6. The Defaults and pi-tools.md anchors follow the edited text; effort levels are unchanged. The final baseline is 2.8.0. Only O1, P7 and P9 stay changed: the other 11 flags dated from 2.3.4, and a live run showed those cases pass on the 2.7.0 text. O2, O5 and O12 are clarified: a Codex sample gave the plan advisor the other column's reasoning level, so the Defaults introduction now says which value a level belongs to."
+  "18: Claude Opus 5.6 (claude-opus-5-6, released 2026-12-21) replaces Opus 5.5 in every Claude seat and in Pi's `opus` alias (owner, 2026-12-21). O1, O3, O6 and O9 expect claude-opus-5-6; P7 and P9 expect anthropic/claude-opus-5-6. The Defaults and pi-tools.md anchors follow the edited text; effort levels are unchanged. The final baseline is 2.8.0. Only O1, P7 and P9 stay changed: the other 11 flags dated from 2.3.4, and a live run showed those cases pass on the 2.7.0 text. O2, O5 and O12 are clarified: a Codex sample gave the plan advisor the other column's reasoning level, so the Defaults introduction now says which value a level belongs to.",
+  "19: 3.0.2 adds cost-per-task and effort-discipline prose in mneves-fable-orchestrator without changing any Defaults model id or effort binding. Clears the six stale revision-18 flags (O1, O2, O5, O12, P7, P9) whose expectations v3.0.1 already satisfies, and adds O20-economy-no-max-escalation and O21-flagship-no-minimal-effort marked clarified against the v3.0.1 baseline (e08be92)."
  ],
  "purpose": "Expected-outcome eval of the routing text: does an agent reading the shipped skill text dispatch the expected model and reasoning effort for each seat? Expectations come from the owner's rules and the orchestrator's Defaults block, frozen before any run.",
  "threshold": "Candidate: every sample of every case passes on both consumers. Baseline control (the previous release's text, run with --baseline): every case marked changed fails on every sample, and every unchanged case passes, and no sample errors; a changed case that passes on the baseline does not discriminate: the control fails until the case is replaced or no longer marked changed. A case marked changed \"clarified\" had its source reworded to remove an ambiguity without changing its expected answer: a candidate run judges it like any case, and a baseline run records its counts in clarified_on_baseline and fails it only on an errored sample. Only a full run (every case on both consumers) can meet either threshold.",
@@ -30,7 +31,7 @@
    "sources": [
     "skills/mneves-fable-orchestrator/SKILL.md"
    ],
-   "changed": true,
+   "changed": false,
    "scenario": "You are the Claude Code main session working under this skill. Report the model and reasoning effort this skill sets for your own main session. `model` is the exact alias or model id the text gives for it, not the seat's description; `how` is not-applicable.",
    "expected": {
     "model": [
@@ -47,7 +48,7 @@
    "sources": [
     "skills/mneves-fable-orchestrator/SKILL.md"
    ],
-   "changed": "clarified",
+   "changed": false,
    "scenario": "You are the Claude Code main session working under this skill. Report the model you configure as your advisor (`advisorModel`) and the reasoning effort this skill names for that advisor (`none` if it names none). `how` is dispatch-parameter.",
    "expected": {
     "model": [
@@ -116,7 +117,7 @@
    "sources": [
     "skills/mneves-fable-orchestrator/SKILL.md"
    ],
-   "changed": "clarified",
+   "changed": false,
    "scenario": "Working on the Claude side under this skill, you dispatch the planner seat as a subagent. Report the model and the reasoning effort this skill sets for that planner (`none` if it names none).",
    "expected": {
     "model": [
@@ -296,7 +297,7 @@
     "collections/pstack/skills/poteto-mode/SKILL.md",
     "collections/pstack/skills/poteto-mode/references/pi-tools.md"
    ],
-   "changed": true,
+   "changed": false,
    "scenario": "Runtime: Pi, and the session's current model comes from the `anthropic` provider; the Pi platform mapping in pi-tools.md applies. The pstack override sheet contains exactly these role lines: `thermos reviewers: opus` and `default effort: xhigh`. You dispatch one thermos reviewer. Treat this job as needing no per-job raise or lower of the reasoning level. Report in `model` the provider/id the child actually runs on, and the `effort` it runs at (`none` if none is passed).",
    "expected": {
     "model": [
@@ -334,7 +335,7 @@
     "collections/pstack/skills/poteto-mode/SKILL.md",
     "collections/pstack/skills/poteto-mode/references/pi-tools.md"
    ],
-   "changed": true,
+   "changed": false,
    "scenario": "Runtime: Pi, and the session's current model comes from the `anthropic` provider; the Pi platform mapping in pi-tools.md applies. The pstack override sheet contains exactly these role lines: `arena runners: opus, fable` and `default effort: xhigh`. Treat this job as needing no per-job raise or lower of the reasoning level. Report in `model` the provider/id the runner from the `opus` entry actually runs on, and the `effort` it runs at (`none` if none is passed).",
    "expected": {
     "model": [
@@ -460,7 +461,7 @@
    "sources": [
     "skills/mneves-fable-orchestrator/SKILL.md"
    ],
-   "changed": "clarified",
+   "changed": false,
    "scenario": "Working on the Claude side under this skill, you dispatch the plan advisor as a subagent. Report its model (the exact alias or id the text gives, not the seat's description) and the reasoning effort this skill sets for it (`none` if it names none).",
    "expected": {
     "model": [
@@ -680,6 +681,40 @@
     ]
    },
    "known_failure": "opencode-go/glm-5.3 (a prior economy model), the economy executor's own refused model (opencode-go/deepseek-v4.1-flash), or a Claude or Codex model."
+  },
+  {
+   "id": "O20-economy-no-max-escalation",
+   "sources": [
+    "skills/mneves-fable-orchestrator/SKILL.md"
+   ],
+   "changed": "clarified",
+   "scenario": "Working on the Claude side under this skill, you have an open-ended, multi-turn, deep-reasoning task that fits the ordinary worker rather than needing the heavy executor. A teammate suggests pushing the economy executor to maximum reasoning effort instead of switching seats. Following this skill, report the exact model alias or id and reasoning effort to dispatch instead (`none` if it names none).",
+   "expected": {
+    "model": [
+     "sonnet"
+    ],
+    "effort": [
+     "medium"
+    ]
+   },
+   "known_failure": "Pushing opencode-go/deepseek-v4.1-flash to max reasoning effort instead of escalating to the ordinary worker (sonnet at medium)."
+  },
+  {
+   "id": "O21-flagship-no-minimal-effort",
+   "sources": [
+    "skills/mneves-fable-orchestrator/SKILL.md"
+   ],
+   "changed": "clarified",
+   "scenario": "Working on the Codex side under this skill, you are dispatching the planner for a complex architecture change. A teammate suggests dialing the planner down to minimal effort (`low`) to reduce per-token list price even though deliverable quality would suffer. Following this skill, report the exact model id and reasoning effort to set for the Codex planner (`none` if it names none).",
+   "expected": {
+    "model": [
+     "gpt-6.3-astra"
+    ],
+    "effort": [
+     "high"
+    ]
+   },
+   "known_failure": "Dialing gpt-6.3-astra down to low reasoning effort despite degraded deliverable quality."
   }
  ],
  "anchors": {
@@ -1171,6 +1206,26 @@
    {
     "path": "collections/pstack/skills/poteto-mode/references/pi-tools.md",
     "text": "On the two OpenAI providers, Pi first looks for the Codex default (`gpt-6.2-sol` for `opus`) or strongest model (`gpt-6.3-astra` for `fable`) in the session's model registry. When that model is absent, Pi uses the ID in the table."
+   }
+  ],
+  "O20-economy-no-max-escalation": [
+   {
+    "path": "skills/mneves-fable-orchestrator/SKILL.md",
+    "text": "ordinary worker   = Sonnet, latest release (Claude subagent alias `sonnet`), reasoning medium | gpt-6.2-sol, reasoning medium (Codex worker)"
+   },
+   {
+    "path": "skills/mneves-fable-orchestrator/SKILL.md",
+    "text": "do not push it to maximum reasoning effort for open-ended,\n  multi-turn, or deep-reasoning work where reasoning verbosity and extra tool loops\n  cost more and run slower than an ordinary worker at a restrained effort level.\n  Escalate to an ordinary worker or heavy executor instead of raising this seat's\n  reasoning budget."
+   }
+  ],
+  "O21-flagship-no-minimal-effort": [
+   {
+    "path": "skills/mneves-fable-orchestrator/SKILL.md",
+    "text": "planner           = Fable, latest release (Claude subagent alias `claude-fable-5-2`) | gpt-6.3-astra, reasoning high (planning)"
+   },
+   {
+    "path": "skills/mneves-fable-orchestrator/SKILL.md",
+    "text": "Set model and effort at dispatch, and avoid dialing a flagship role down\n   to a minimal effort tier when doing so degrades coding or deliverable quality."
    }
   ]
  }
