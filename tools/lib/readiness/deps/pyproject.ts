@@ -262,7 +262,7 @@ function parsePep508(spec: string): Dependency | null {
 	}
 
 	// Remove extras
-	const extrasMatch = name.match(/^([a-zA-Z0-9_-]+)\[/);
+	const extrasMatch = name.match(/^([a-zA-Z0-9_.-]+)\[/);
 	if (extrasMatch) {
 		name = extrasMatch[1] ?? name;
 		const bracketEnd = spec.indexOf("]");
@@ -276,7 +276,7 @@ function parsePep508(spec: string): Dependency | null {
 		}
 	} else {
 		// Parse version constraint
-		const versionMatch = name.match(/^([a-zA-Z0-9_-]+)([><=!~].+)$/);
+		const versionMatch = name.match(/^([a-zA-Z0-9_.-]+)([><=!~].+)$/);
 		if (versionMatch) {
 			name = versionMatch[1] ?? name;
 			version = versionMatch[2] ?? version;
@@ -289,7 +289,7 @@ function parsePep508(spec: string): Dependency | null {
 	if (!name) return null;
 
 	return {
-		name: name.toLowerCase().replace(/_/g, "-"),
+		name: name.toLowerCase().replace(/[_.]+/g, "-"),
 		version,
 		type: "production",
 	};
@@ -318,6 +318,85 @@ function parsePoetryDep(
 	};
 }
 
+/** Strip a TOML `#` comment outside single- or double-quoted strings. */
+function stripTomlComment(line: string): string {
+	let inQuote = "";
+	for (let i = 0; i < line.length; i++) {
+		const ch = line[i];
+		if (inQuote === '"' && ch === "\\" && i + 1 < line.length) {
+			i++;
+			continue;
+		}
+		if (!inQuote && (ch === '"' || ch === "'")) {
+			inQuote = ch;
+		} else if (inQuote && ch === inQuote) {
+			inQuote = "";
+		} else if (!inQuote && ch === "#") {
+			return line.slice(0, i);
+		}
+	}
+	return line;
+}
+
+/** Net `[` minus `]` balance outside quoted strings. */
+function tomlBracketBalance(text: string): number {
+	let inQuote = "";
+	let balance = 0;
+	for (let i = 0; i < text.length; i++) {
+		const ch = text[i];
+		if (inQuote === '"' && ch === "\\" && i + 1 < text.length) {
+			i++;
+			continue;
+		}
+		if (!inQuote && (ch === '"' || ch === "'")) {
+			inQuote = ch;
+		} else if (inQuote && ch === inQuote) {
+			inQuote = "";
+		} else if (!inQuote && ch === "[") {
+			balance++;
+		} else if (!inQuote && ch === "]") {
+			balance--;
+		}
+	}
+	return balance;
+}
+
+/** Split comma-separated TOML elements outside quotes and nested brackets/braces. */
+function splitTomlTopLevel(content: string): string[] {
+	const items: string[] = [];
+	let current = "";
+	let inQuote = "";
+	let depth = 0;
+	for (let i = 0; i < content.length; i++) {
+		const ch = content[i] ?? "";
+		if (inQuote === '"' && ch === "\\" && i + 1 < content.length) {
+			current += ch + (content[i + 1] ?? "");
+			i++;
+			continue;
+		}
+		if (!inQuote && (ch === '"' || ch === "'")) {
+			inQuote = ch;
+			current += ch;
+		} else if (inQuote && ch === inQuote) {
+			inQuote = "";
+			current += ch;
+		} else if (!inQuote && (ch === "[" || ch === "{")) {
+			depth++;
+			current += ch;
+		} else if (!inQuote && (ch === "]" || ch === "}")) {
+			depth--;
+			current += ch;
+		} else if (!inQuote && depth === 0 && ch === ",") {
+			if (current.trim()) items.push(current.trim());
+			current = "";
+		} else {
+			current += ch;
+		}
+	}
+	if (current.trim()) items.push(current.trim());
+	return items;
+}
+
 /**
  * Simple TOML parser for pyproject.toml
  * Handles the common cases without external dependencies
@@ -331,36 +410,30 @@ function parseToml(content: string): PyProject | null {
 		let inMultilineArray = false;
 		let multilineArrayContent = "";
 		let multilineArrayKey = "";
+		let multilineBalance = 0;
 
 		for (let line of lines) {
-
 			// Handle multiline arrays
 			if (inMultilineArray) {
-				multilineArrayContent += line;
-				if (line.includes("]")) {
+				const stripped = stripTomlComment(line).trim();
+				if (!stripped) continue;
+				multilineArrayContent += ` ${stripped}`;
+				multilineBalance += tomlBracketBalance(stripped);
+				if (multilineBalance <= 0) {
 					inMultilineArray = false;
-					// Parse the complete array
-					const arrayContent = multilineArrayContent
-						.replace(/^\[/, "")
-						.replace(/\]$/, "")
-						.trim();
-					const items = arrayContent
-						.split(",")
-						.map((s) => s.trim())
-						.filter(Boolean)
-						.map((s) => s.replace(/^["']|["']$/g, ""));
-
-					setNestedValue(currentObject, multilineArrayKey, items);
+					const parsed = parseTomlValue(multilineArrayContent.trim());
+					setNestedValue(currentObject, multilineArrayKey, parsed);
 					multilineArrayContent = "";
 					multilineArrayKey = "";
+					multilineBalance = 0;
 				}
 				continue;
 			}
 
-			line = line.trim();
+			line = stripTomlComment(line).trim();
 
 			// Skip empty lines and comments
-			if (!line || line.startsWith("#")) continue;
+			if (!line) continue;
 
 			// Section header
 			if (line.startsWith("[")) {
@@ -381,11 +454,15 @@ function parseToml(content: string): PyProject | null {
 				const value = rawValue.trim();
 
 				// Start of multiline array
-				if (value.startsWith("[") && !value.includes("]")) {
-					inMultilineArray = true;
-					multilineArrayContent = value;
-					multilineArrayKey = key;
-					continue;
+				if (value.startsWith("[")) {
+					const balance = tomlBracketBalance(value);
+					if (balance > 0) {
+						inMultilineArray = true;
+						multilineArrayContent = value;
+						multilineArrayKey = key;
+						multilineBalance = balance;
+						continue;
+					}
 				}
 
 				// Parse value
@@ -417,46 +494,20 @@ function parseTomlValue(value: string): unknown {
 	if (value.startsWith("[") && value.endsWith("]")) {
 		const arrayContent = value.slice(1, -1).trim();
 		if (!arrayContent) return [];
-
-		// Split by comma, handling quoted strings
-		const items: string[] = [];
-		let current = "";
-		let inQuotes = false;
-		let quoteChar = "";
-
-		for (const char of arrayContent) {
-			if ((char === '"' || char === "'") && !inQuotes) {
-				inQuotes = true;
-				quoteChar = char;
-			} else if (char === quoteChar && inQuotes) {
-				inQuotes = false;
-			} else if (char === "," && !inQuotes) {
-				items.push(current.trim());
-				current = "";
-				continue;
-			}
-			current += char;
-		}
-		if (current.trim()) {
-			items.push(current.trim());
-		}
-
-		return items.map(parseTomlValue);
+		return splitTomlTopLevel(arrayContent).map(parseTomlValue);
 	}
 
 	// Inline table
 	if (value.startsWith("{") && value.endsWith("}")) {
 		const tableContent = value.slice(1, -1).trim();
 		const result: Record<string, unknown> = Object.create(null);
-		// Simple inline table parsing
-		const pairs = tableContent.split(",");
-		for (const pair of pairs) {
-			const kv = pair.split("=");
-			if (kv.length === 2) {
-				const [rawK = "", rawV = ""] = kv;
-				const k = rawK.trim();
+		if (!tableContent) return result;
+		for (const pair of splitTomlTopLevel(tableContent)) {
+			const eqIdx = pair.indexOf("=");
+			if (eqIdx !== -1) {
+				const k = pair.slice(0, eqIdx).trim();
 				validatePath(k.split("."));
-				const v = parseTomlValue(rawV.trim());
+				const v = parseTomlValue(pair.slice(eqIdx + 1).trim());
 				result[k] = v;
 			}
 		}

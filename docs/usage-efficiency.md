@@ -48,7 +48,7 @@ defaults owner. Preserve caller overrides. Use a capable ordinary route for rout
 a cheaper route for bounded tasks, and stronger specialists when requirements or observed
 difficulty justify them. Judge seat cost by total tokens, turns, and wall time per accepted
 task rather than per-token list price alone: avoid maximum-effort verbosity on budget seats
-and minimal-effort quality drops on flagship coding or document work. A prose model request
+and minimal-effort quality drops on heavy-executor, planning, or review work. A prose model request
 does not configure a dispatched process.
 
 Required repository gates, complete requested scope, secret scanning, isolation, consent and

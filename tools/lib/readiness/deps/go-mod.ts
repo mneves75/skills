@@ -57,8 +57,21 @@ export async function parseGoMod(
 				continue;
 			}
 
-			// Require block start
+			// Require block start (or single-line `require ( mod v1.0.0 )`)
 			if (line === "require (" || line.startsWith("require (")) {
+				const closeIdx = line.indexOf(")");
+				if (closeIdx !== -1) {
+					const inner = line.slice(line.indexOf("(") + 1, closeIdx).trim();
+					const dep = parseRequireLine(inner);
+					if (dep) {
+						if (dep.type === "development") {
+							devDependencies.push(dep);
+						} else {
+							dependencies.push(dep);
+						}
+					}
+					continue;
+				}
 				inRequireBlock = true;
 				continue;
 			}

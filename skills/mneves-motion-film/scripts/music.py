@@ -140,7 +140,7 @@ def hit() -> list[float]:
 
 
 def peak_normalize(track: Track, dbfs: float) -> None:
-    peak = max(max(map(abs, track.left)), max(map(abs, track.right)), 1e-9)
+    peak = max(max(map(abs, track.left), default=0.0), max(map(abs, track.right), default=0.0), 1e-9)
     gain = 10 ** (dbfs / 20) / peak
     track.left = [s * gain for s in track.left]
     track.right = [s * gain for s in track.right]

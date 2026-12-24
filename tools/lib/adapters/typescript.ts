@@ -14,7 +14,7 @@ import path from "node:path";
 import type { CheckContext, CheckResult, CheckRunner } from "../check-registry.js";
 import { runCommand } from "../command.js";
 import { dirExists, fileExists, readJson, readText } from "../files.js";
-import { countSourceMatches, createLanguageAdapter } from "./base.js";
+import { countSourceMatches, createLanguageAdapter, hasMatchingFile } from "./base.js";
 
 // ============================================================================
 // Types
@@ -285,8 +285,9 @@ const tsSpecificRunners: Record<string, CheckRunner> = {
 
 	"tests-exist": async (ctx: CheckContext): Promise<CheckResult> => {
 		try {
-			const result = await runCommand()`find ${ctx.app.path} -name "*.test.ts" -o -name "*.test.tsx" -o -name "*.spec.ts" -o -name "*.spec.tsx" -o -name "*.test.js" 2>/dev/null | head -1`;
-			const found = result.text().trim().length > 0;
+			const found = await hasMatchingFile(ctx.app.path, (name) =>
+				/\.(?:test|spec)\.(?:ts|tsx)$|\.test\.js$/.test(name),
+			);
 			return {
 				pass: found,
 				details: found ? "Test files found" : "No test files",
@@ -637,6 +638,7 @@ const tsSpecificRunners: Record<string, CheckRunner> = {
 		// Check for c8 or nyc configs
 		if (
 			(await fileExists(path.join(ctx.app.path, ".c8rc"))) ||
+			(await fileExists(path.join(ctx.app.path, ".c8rc.json"))) ||
 			(await fileExists(path.join(ctx.app.path, ".nycrc"))) ||
 			(await fileExists(path.join(ctx.app.path, ".nycrc.json")))
 		) {
@@ -651,6 +653,7 @@ const tsSpecificRunners: Record<string, CheckRunner> = {
 		// Check for lockfile (primary indicator of reproducibility)
 		const hasLockfile =
 			(await fileExists(path.join(ctx.app.path, "bun.lockb"))) ||
+			(await fileExists(path.join(ctx.app.path, "bun.lock"))) ||
 			(await fileExists(path.join(ctx.app.path, "package-lock.json"))) ||
 			(await fileExists(path.join(ctx.app.path, "pnpm-lock.yaml"))) ||
 			(await fileExists(path.join(ctx.app.path, "yarn.lock")));

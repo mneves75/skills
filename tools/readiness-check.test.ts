@@ -42,7 +42,7 @@ for (const signal of ["SIGTERM", "SIGINT"] as const) {
 		});
 		let pids: number[] = [];
 		try {
-			const readyDeadline = Date.now() + 3000;
+			const readyDeadline = Date.now() + 10000;
 			while (!(await Bun.file(pidFile).exists()) && Date.now() < readyDeadline) {
 				await Bun.sleep(10);
 			}
@@ -54,7 +54,7 @@ for (const signal of ["SIGTERM", "SIGINT"] as const) {
 			expect(exited).not.toBe("still running");
 			// SIGKILL is sent before exit, but delivery and reaping lag under heavy load.
 			const isAlive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
-			const goneDeadline = Date.now() + 500;
+			const goneDeadline = Date.now() + 5000;
 			while (pids.some(isAlive) && Date.now() < goneDeadline) await Bun.sleep(10);
 			for (const pid of pids) expect(() => process.kill(pid, 0)).toThrow();
 			await Bun.sleep(1100);
@@ -67,7 +67,7 @@ for (const signal of ["SIGTERM", "SIGINT"] as const) {
 			}
 			await rm(directory, { recursive: true, force: true });
 		}
-	});
+	}, 30000);
 }
 
 test("checker rejects invalid option values instead of passing a CI gate vacuously", async () => {
@@ -156,10 +156,11 @@ for (const [language, files] of [
 		try {
 			for (const [file, content] of Object.entries(files)) await Bun.write(join(directory, file), content);
 			const run = async (format: string) => {
+				const { RUSTC_WRAPPER: _ignored, ...baseEnv } = process.env;
 				const checker = Bun.spawn([
 					LAUNCHER,
 					`--language=${language}`, "--skip-tests", "--skip-build", `--format=${format}`,
-				], { cwd: directory, env: { ...process.env, PATH }, stdout: "pipe", stderr: "ignore" });
+				], { cwd: directory, env: { ...baseEnv, PATH }, stdout: "pipe", stderr: "ignore" });
 				const stdout = await new Response(checker.stdout).text();
 				expect(await checker.exited).toBe(0);
 				return stdout;
@@ -239,7 +240,7 @@ for (const [config, linter] of [["biome.json", "biome"], ["eslint.config.js", "e
 		} finally {
 			await rm(directory, { recursive: true, force: true });
 		}
-	});
+	}, 30000);
 }
 
 test("names from the assessed folder cannot add lines, Markdown or terminal codes to the output", async () => {

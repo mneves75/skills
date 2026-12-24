@@ -164,6 +164,49 @@ function parseCargoDep(
 // TOML Parser (Simplified for Cargo.toml)
 // ============================================================================
 
+/** Strip a TOML `#` comment outside single-, double-, or triple-quoted strings. */
+function stripCargoComment(line: string): string {
+	let inQuote = "";
+	for (let i = 0; i < line.length; i++) {
+		const ch = line[i];
+		if (inQuote === '"' && ch === "\\" && i + 1 < line.length) {
+			i++;
+			continue;
+		}
+		if (!inQuote && (ch === '"' || ch === "'")) {
+			inQuote = ch;
+		} else if (inQuote && ch === inQuote) {
+			inQuote = "";
+		} else if (!inQuote && ch === "#") {
+			return line.slice(0, i);
+		}
+	}
+	return line;
+}
+
+/** Net bracket and brace balance outside quoted strings. */
+function cargoDelimiterBalance(text: string): number {
+	let inQuote = "";
+	let balance = 0;
+	for (let i = 0; i < text.length; i++) {
+		const ch = text[i];
+		if (inQuote === '"' && ch === "\\" && i + 1 < text.length) {
+			i++;
+			continue;
+		}
+		if (!inQuote && (ch === '"' || ch === "'")) {
+			inQuote = ch;
+		} else if (inQuote && ch === inQuote) {
+			inQuote = "";
+		} else if (!inQuote && (ch === "[" || ch === "{")) {
+			balance++;
+		} else if (!inQuote && (ch === "]" || ch === "}")) {
+			balance--;
+		}
+	}
+	return balance;
+}
+
 function parseToml(content: string): CargoToml | null {
 	try {
 		const result: Record<string, unknown> = Object.create(null);
@@ -173,31 +216,44 @@ function parseToml(content: string): CargoToml | null {
 		let inMultilineValue = false;
 		let multilineKey = "";
 		let multilineValue = "";
+		let multilineDelim = "";
+		let multilineBalance = 0;
 
 		for (let line of lines) {
-
-			// Handle multiline strings/arrays
+			// Handle multiline strings/arrays/inline tables
 			if (inMultilineValue) {
-				multilineValue += "\n" + line;
-				if (
-					(multilineValue.startsWith("[") && line.trim().endsWith("]")) ||
-					(multilineValue.startsWith("{") && line.trim().endsWith("}")) ||
-					line.includes('"""') ||
-					line.includes("'''")
-				) {
+				if (multilineDelim === '"""' || multilineDelim === "'''") {
+					multilineValue += "\n" + line;
+					if (line.includes(multilineDelim)) {
+						inMultilineValue = false;
+						const parsed = parseTomlValue(multilineValue.trim());
+						setNestedValue(currentObject, multilineKey, parsed);
+						multilineValue = "";
+						multilineKey = "";
+						multilineDelim = "";
+					}
+					continue;
+				}
+				const stripped = stripCargoComment(line).trim();
+				if (!stripped) continue;
+				multilineValue += " " + stripped;
+				multilineBalance += cargoDelimiterBalance(stripped);
+				if (multilineBalance <= 0) {
 					inMultilineValue = false;
 					const parsed = parseTomlValue(multilineValue.trim());
 					setNestedValue(currentObject, multilineKey, parsed);
 					multilineValue = "";
 					multilineKey = "";
+					multilineDelim = "";
+					multilineBalance = 0;
 				}
 				continue;
 			}
 
-			line = line.trim();
+			line = stripCargoComment(line).trim();
 
 			// Skip empty lines and comments
-			if (!line || line.startsWith("#")) continue;
+			if (!line) continue;
 
 			// Array of tables: [[section]]
 			if (line.startsWith("[[") && line.endsWith("]]")) {
@@ -224,16 +280,23 @@ function parseToml(content: string): CargoToml | null {
 				const value = rawValue.trim();
 
 				// Check for multiline values
-				if (
-					(value.startsWith("[") && !value.includes("]")) ||
-					(value.startsWith("{") && !value.includes("}")) ||
-					value === '"""' ||
-					value === "'''"
-				) {
+				if (value === '"""' || value === "'''") {
 					inMultilineValue = true;
 					multilineKey = key;
 					multilineValue = value;
+					multilineDelim = value;
 					continue;
+				}
+				if (value.startsWith("[") || value.startsWith("{")) {
+					const balance = cargoDelimiterBalance(value);
+					if (balance > 0) {
+						inMultilineValue = true;
+						multilineKey = key;
+						multilineValue = value;
+						multilineDelim = value[0] ?? "";
+						multilineBalance = balance;
+						continue;
+					}
 				}
 
 				const parsedValue = parseTomlValue(value);

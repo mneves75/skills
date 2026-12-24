@@ -135,6 +135,24 @@ def main() -> int:
         ffmpeg("-i", str(root / "picture.mp4"), "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", *mux, "-t", "4", str(root / "hush.mp4"))
         run("sync refuses a frame-0 kick over silence",
             PY + [str(SCRIPTS / "check_sync.py"), str(write_json(root / "kick0.json", only_kick)), str(root / "hush.mp4")], False)
+        # Truncated audio and silent WAV fail cleanly without tracebacks.
+        ffmpeg("-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-t", "0.5", str(root / "short.wav"))
+        ffmpeg("-i", str(root / "picture.mp4"), "-i", str(root / "short.wav"), "-map", "0:v:0", "-map", "1:a:0",
+               "-c:v", "copy", "-c:a", "aac", "-ar", "48000", "-movflags", "+faststart", str(root / "short.mp4"))
+        trunc = subprocess.run(PY + [str(SCRIPTS / "check_sync.py"), str(timing), str(root / "short.mp4")],
+                               capture_output=True, text=True, timeout=300)
+        ok = trunc.returncode == 1 and "Traceback" not in (trunc.stdout + trunc.stderr)
+        print(f"{'PASS' if ok else 'FAIL'} sync reports truncated audio cleanly without traceback: exit {trunc.returncode}")
+        if not ok:
+            failures.append("sync reports truncated audio cleanly without traceback")
+            print((trunc.stdout + trunc.stderr)[-800:])
+        silent_res = subprocess.run(PY + [str(SCRIPTS / "loudness.py"), str(root / "short.wav"), str(root / "short-norm.wav")],
+                                    capture_output=True, text=True, timeout=300)
+        ok = silent_res.returncode != 0 and "Traceback" not in (silent_res.stdout + silent_res.stderr)
+        print(f"{'PASS' if ok else 'FAIL'} loudness refuses silent audio without traceback: exit {silent_res.returncode}")
+        if not ok:
+            failures.append("loudness refuses silent audio without traceback")
+            print((silent_res.stdout + silent_res.stderr)[-800:])
         # Frame 0 alone is white: the first tile of the sheet, stamped 0 s, must be that frame.
         ffmpeg("-f", "lavfi", "-i", "color=black:size=320x180:rate=60:duration=2",
                "-vf", "drawbox=c=white:t=fill:enable='eq(n,0)'", "-pix_fmt", "yuv420p", "-c:v", "libx264", str(root / "first.mp4"))

@@ -94,3 +94,27 @@ test("a long run of brackets in a section header parses in linear time", async (
 	await parse(`${"[".repeat(100_000)}x\n[project]\nname = "a"\n`);
 	expect(performance.now() - started).toBeLessThan(1000);
 });
+
+test("parses multiline PEP 621 arrays with extras, comments, commas, dotted names, and inline table markers", async () => {
+	const result = await parse(`
+[project]
+name = "complex-python"
+dependencies = [
+	"numpy[all]>=1.24", # extras contain ]
+	"requests>=2.28,<3.0",
+	"zope.interface>=6.0",
+]
+[tool.poetry.dependencies]
+python = "^3.11"
+tomli = { version = "^2.0", markers = "python_version < '3.11', sys_platform != 'win32'", optional = true }
+`);
+	expect(result).toMatchObject({
+		name: "complex-python",
+		dependencies: [
+			{ name: "numpy", version: ">=1.24" },
+			{ name: "requests", version: ">=2.28,<3.0" },
+			{ name: "zope-interface", version: ">=6.0" },
+			{ name: "tomli", version: "^2.0", optional: true },
+		],
+	});
+});

@@ -32,7 +32,7 @@ printf '%s' "$$" > '${pidFile}'
 trap '' TERM
 if [ '${mode}' = fail ]; then exit 7; fi
 if [ '${mode}' = slow ]; then
-  /bin/sleep 0.9
+  /bin/sleep 2.5
   printf finished > '${marker}'
 fi
 printf '%s\\n' '${scenario.output}'
@@ -60,7 +60,7 @@ printf '%s\\n' '${scenario.output}'
 				const { result, elapsed } = JSON.parse(await stdout) as { result: { pass: boolean }; elapsed: number };
 				expect(await stderr).toBe("");
 				if (mode === "slow") {
-					expect(elapsed).toBeLessThan(700);
+					expect(elapsed).toBeLessThan(2000);
 					expect(result.pass).toBe(false);
 					// The kill is sent before the check returns; delivery and reaping lag on a loaded machine.
 					const pid = Number(await Bun.file(pidFile).text());

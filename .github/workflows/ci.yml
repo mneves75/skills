@@ -129,6 +129,8 @@ jobs:
         run: bash tools/scripts/check-readiness-catalog.test
       - name: pr-wait watcher (fake gh, no network)
         run: python3 skills/babysit-pr/tests/test_pr_wait.py
+      - name: council agy member (fake agy, no provider calls)
+        run: python3 skills/council/tests/test_agy_member.py
       - name: SRS helper (concurrent reviews, temporary SQLite)
         run: python3 skills/mneves-teach-back-srs/tests/test_srs_db.py
 
@@ -161,7 +163,7 @@ jobs:
           python3 tools/scripts/skill-route-hook.test.py
 
       - name: Python syntax
-        run: python3 -m py_compile tools/scripts/frontmatter.py tools/scripts/routing-eval.py tools/scripts/routing-eval.test.py tools/scripts/check-catalog-hygiene.py tools/scripts/check-catalog-hygiene.test.py tools/scripts/check-pr-evidence.py tools/scripts/check-pr-evidence.test.py tools/scripts/skill-route-hook.py tools/scripts/skill-route-hook.test.py tools/scripts/catalog-eval.py tools/scripts/catalog-eval.test.py tools/scripts/baseline-delta-eval.py tools/scripts/baseline-delta-eval.test.py tools/scripts/install-skills.py tools/scripts/install-skills.test.py skills/mneves-teach-back-srs/scripts/srs_db.py tools/scripts/check-html-active.py tools/scripts/changelog-rows.py skills/mneves-ship-deploy/scripts/release-contract-check.py skills/mneves-ship-deploy/scripts/run-tests.py skills/mneves-ship-deploy/tests/test_release_contract_check.py tools/scripts/check-readiness-catalog.py tools/scripts/sync-pstack.py skills/autoreview/scripts/test-review-harness.py skills/babysit-pr/scripts/pr-wait skills/babysit-pr/tests/test_pr_wait.py skills/council/scripts/agy_member.py skills/mneves-motion-film/scripts/*.py skills/mneves-motion-film/tests/test_pipeline.py
+        run: python3 -m py_compile tools/scripts/frontmatter.py tools/scripts/eval_cli.py tools/scripts/routing-eval.py tools/scripts/routing-eval.test.py tools/scripts/check-catalog-hygiene.py tools/scripts/check-catalog-hygiene.test.py tools/scripts/check-pr-evidence.py tools/scripts/check-pr-evidence.test.py tools/scripts/skill-route-hook.py tools/scripts/skill-route-hook.test.py tools/scripts/catalog-eval.py tools/scripts/catalog-eval.test.py tools/scripts/baseline-delta-eval.py tools/scripts/baseline-delta-eval.test.py tools/scripts/install-skills.py tools/scripts/install-skills.test.py skills/mneves-teach-back-srs/scripts/srs_db.py tools/scripts/check-html-active.py tools/scripts/changelog-rows.py skills/mneves-ship-deploy/scripts/release-contract-check.py skills/mneves-ship-deploy/scripts/run-tests.py skills/mneves-ship-deploy/tests/test_release_contract_check.py tools/scripts/check-readiness-catalog.py tools/scripts/sync-pstack.py skills/autoreview/scripts/test-review-harness.py skills/babysit-pr/scripts/pr-wait skills/babysit-pr/tests/test_pr_wait.py skills/council/scripts/agy_member.py skills/council/tests/test_agy_member.py skills/mneves-motion-film/scripts/*.py skills/mneves-motion-film/tests/test_pipeline.py
 
       - name: Security audit validator suites and syntax
         run: |

@@ -138,6 +138,7 @@ ledgers, commits, pushes, or a new workstream unless requested.
 Adapted from [OpenClaw Autoreview at revision `711711b8`](https://github.com/openclaw/agent-skills/tree/711711b86294673feced9d1cb636b539daf3c218/skills/autoreview), except the
 scanner removal (upstream #240, #244): this adaptation keeps TruffleHog scanning of every outgoing pack.
 Copyright (c) 2026 openclaw; distributed under the [MIT License](LICENSE).
-This adaptation changes the default Codex model and per-attempt reasoning, retains the
-access-only retry policy, and adds portable maintenance and release verification.
+This adaptation changes the default Codex model and per-attempt reasoning, disables automatic
+Codex model fallback by default (`references/engine-selection.md`), and adds portable maintenance
+and release verification.
 See [README.md](README.md) for testing, installation, and upstream update boundaries.

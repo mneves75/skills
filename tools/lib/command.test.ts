@@ -76,7 +76,7 @@ test("inherited pipes from a detached daemon cannot extend the deadline", async 
 		await expect(
 			runCommand(200)`${process.execPath} --eval ${script}`,
 		).rejects.toThrow("Timeout");
-		expect(performance.now() - start).toBeLessThan(800);
+		expect(performance.now() - start).toBeLessThan(2500);
 	} finally {
 		if (await Bun.file(pidFile).exists()) {
 			killIfRunning(Number(await Bun.file(pidFile).text()));

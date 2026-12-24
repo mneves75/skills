@@ -167,15 +167,21 @@ async function detectWorkspaceConfig(
 			let inPackages = false;
 			for (const line of lines) {
 				if (line.length > MAX_WORKSPACE_LINE_LENGTH) continue;
-				if (line.trim().startsWith("packages:")) {
+				const trimmed = line.trim();
+				if (trimmed.startsWith("packages:")) {
 					inPackages = true;
 					continue;
 				}
-				if (inPackages && line.trim().startsWith("-")) {
-					const pattern = line.replace(/^\s*-\s*['"]?/, "").trimEnd().replace(/['"]$/, "");
-					if (pattern) patterns.push(pattern);
-				} else if (inPackages && !line.match(/^\s/)) {
-					inPackages = false;
+				if (inPackages) {
+					if (!trimmed || trimmed.startsWith("#")) continue;
+					if (trimmed.startsWith("-")) {
+						const raw = trimmed.slice(1).trim();
+						const commentFree = stripInlineHashComment(raw).trim();
+						const pattern = commentFree.replace(/^['"]|['"]$/g, "");
+						if (pattern) patterns.push(pattern);
+					} else if (!/^\s/.test(line)) {
+						inPackages = false;
+					}
 				}
 			}
 			return {
@@ -257,28 +263,35 @@ async function detectWorkspaceConfig(
 		if (content?.includes("[workspace]")) {
 			const patterns: string[] = [];
 			const lines = content.split("\n");
+			let inWorkspaceSection = false;
 			let inMembers = false;
-			for (const line of lines) {
-				if (line.includes("members")) {
-					inMembers = true;
-					// Handle inline array: members = ["crate1", "crate2"]
-					const inlineMatch = line.match(/members\s*=\s*\[(.*)\]/);
-					if (inlineMatch?.[1]) {
+			for (const rawLine of lines) {
+				const line = stripInlineHashComment(rawLine).trim();
+				if (!line) continue;
+				if (line.startsWith("[") && line.endsWith("]")) {
+					inWorkspaceSection = line === "[workspace]";
+					inMembers = false;
+					continue;
+				}
+				if (!inWorkspaceSection) continue;
+				if (!inMembers && /^members\s*=/.test(line)) {
+					const inlineMatch = line.match(/^members\s*=\s*\[(.*)\]/);
+					if (inlineMatch?.[1] !== undefined) {
 						const members = inlineMatch[1].match(/"([^"]+)"/g);
-						if (members) {
-							patterns.push(...members.map((m) => m.replace(/"/g, "")));
-						}
-						inMembers = false;
+						if (members) patterns.push(...members.map((m) => m.slice(1, -1)));
+					} else if (line.includes("[")) {
+						inMembers = true;
+						const members = line.match(/"([^"]+)"/g);
+						if (members) patterns.push(...members.map((m) => m.slice(1, -1)));
 					}
 					continue;
 				}
 				if (inMembers) {
-					if (line.includes("]")) {
-						inMembers = false;
-					} else {
-						const match = line.match(/"([^"]+)"/);
-						if (match?.[1]) patterns.push(match[1]);
-					}
+					const closing = line.indexOf("]");
+					const segment = closing === -1 ? line : line.slice(0, closing);
+					const members = segment.match(/"([^"]+)"/g);
+					if (members) patterns.push(...members.map((m) => m.slice(1, -1)));
+					if (closing !== -1) inMembers = false;
 				}
 			}
 			return { type: "cargo", patterns, configPath: cargoPath };
@@ -286,6 +299,26 @@ async function detectWorkspaceConfig(
 	}
 
 	return undefined;
+}
+
+/** Strip an inline `#` comment outside single- or double-quoted strings. */
+function stripInlineHashComment(line: string): string {
+	let inQuote = "";
+	for (let i = 0; i < line.length; i++) {
+		const ch = line[i];
+		if (inQuote === '"' && ch === "\\" && i + 1 < line.length) {
+			i++;
+			continue;
+		}
+		if (!inQuote && (ch === '"' || ch === "'")) {
+			inQuote = ch;
+		} else if (inQuote && ch === inQuote) {
+			inQuote = "";
+		} else if (!inQuote && ch === "#") {
+			return line.slice(0, i);
+		}
+	}
+	return line;
 }
 
 // ============================================================================

@@ -228,6 +228,51 @@ class CatalogEvalTest(unittest.TestCase):
             self.assertNotEqual(p.returncode, 0)
             self.assertIn("not in the catalog", p.stderr)
 
+    def test_codex_warning_error_ignored_and_claude_bad_json_preserves_output(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "repo"
+            out = Path(tmp) / "out"
+            cases = make_repo(root)
+
+            fake_claude = Path(tmp) / "fake-claude"
+            make_executable(
+                fake_claude,
+                "#!/usr/bin/env python3\n"
+                "import sys\n"
+                "print('catalog-bad-json-stdout')\n"
+                "print('catalog-stderr-info', file=sys.stderr)\n",
+            )
+            fake_codex = Path(tmp) / "fake-codex"
+            make_executable(
+                fake_codex,
+                "#!/usr/bin/env python3\n"
+                "import json, sys\n"
+                "req = sys.stdin.read().split('User request:', 1)[-1]\n"
+                "assert any(sys.argv[i:i + 2] == ['-c', 'project_doc_max_bytes=0'] for i in range(len(sys.argv)))\n"
+                "out_path = sys.argv[sys.argv.index('-o') + 1]\n"
+                "sel = 'alpha-sec' if 'deploy gate' in req else 'none'\n"
+                "open(out_path, 'w').write(json.dumps({'selected': sel, 'reason': 'fake'}))\n"
+                "print(json.dumps({'type': 'item.completed', 'item': {'type': 'error', 'severity': 'warning', 'message': 'warn'}}))\n"
+                "print(json.dumps({'item': {'type': 'agent_message'}}))\n",
+            )
+
+            p = subprocess.run(
+                [
+                    sys.executable, str(SCRIPT), "run", "--root", str(root), "--cases", str(cases),
+                    "--out", str(out), "--samples", "1",
+                    "--claude-cmd", str(fake_claude), "--codex-cmd", str(fake_codex),
+                ],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+            summary = json.loads((out / "summary.json").read_text(encoding="utf-8"))
+            self.assertEqual(summary["by_provider"]["codex"]["pass"], 2)
+            self.assertEqual(summary["by_provider"]["codex"]["error"], 0)
+            self.assertEqual(summary["by_provider"]["claude"]["error"], 2)
+            raw = (out / "c1-claude-1.raw.txt").read_text(encoding="utf-8")
+            self.assertIn("catalog-bad-json-stdout", raw)
+            self.assertIn("catalog-stderr-info", raw)
+
 
 if __name__ == "__main__":
     unittest.main()

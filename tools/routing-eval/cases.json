@@ -19,7 +19,8 @@
   "16: O8 separates the Codex coordinator from execution. O10 and O11 distinguish Claude routine edits from read-only summaries. Baseline remains 2.3.4.",
   "17: Move Claude Opus 5.5 seats (O1, O3, O6, O9) from reasoning medium to high, mark O13 changed for opencode-go/deepseek-v4.1-flash (DeepSeek V4.1 Flash 1214), and refresh the eight affected Defaults anchors. Baseline remains 2.3.4.",
   "18: Claude Opus 5.6 (claude-opus-5-6, released 2026-12-21) replaces Opus 5.5 in every Claude seat and in Pi's `opus` alias (owner, 2026-12-21). O1, O3, O6 and O9 expect claude-opus-5-6; P7 and P9 expect anthropic/claude-opus-5-6. The Defaults and pi-tools.md anchors follow the edited text; effort levels are unchanged. The final baseline is 2.8.0. Only O1, P7 and P9 stay changed: the other 11 flags dated from 2.3.4, and a live run showed those cases pass on the 2.7.0 text. O2, O5 and O12 are clarified: a Codex sample gave the plan advisor the other column's reasoning level, so the Defaults introduction now says which value a level belongs to.",
-  "19: 3.0.2 adds cost-per-task and effort-discipline prose in mneves-fable-orchestrator without changing any Defaults model id or effort binding. Clears the six stale revision-18 flags (O1, O2, O5, O12, P7, P9) whose expectations v3.0.1 already satisfies, and adds O20-economy-no-max-escalation and O21-flagship-no-minimal-effort marked clarified against the v3.0.1 baseline (e08be92)."
+  "19: 3.0.2 adds cost-per-task and effort-discipline prose in mneves-fable-orchestrator without changing any Defaults model id or effort binding. Clears the six stale revision-18 flags (O1, O2, O5, O12, P7, P9) whose expectations v3.0.1 already satisfies, and adds O20-economy-no-max-escalation and O21-flagship-no-minimal-effort marked clarified against the v3.0.1 baseline (e08be92).",
+  "20: 3.0.3 clarifies Route the task step 2 to name heavy executor, planner, or reviewer instead of flagship role, and references step 2 from The economy executor to remove repetition. Marks O20 unchanged (already shipped in 3.0.2), keeps O21 clarified, and refreshes their anchors."
  ],
  "purpose": "Expected-outcome eval of the routing text: does an agent reading the shipped skill text dispatch the expected model and reasoning effort for each seat? Expectations come from the owner's rules and the orchestrator's Defaults block, frozen before any run.",
  "threshold": "Candidate: every sample of every case passes on both consumers. Baseline control (the previous release's text, run with --baseline): every case marked changed fails on every sample, and every unchanged case passes, and no sample errors; a changed case that passes on the baseline does not discriminate: the control fails until the case is replaced or no longer marked changed. A case marked changed \"clarified\" had its source reworded to remove an ambiguity without changing its expected answer: a candidate run judges it like any case, and a baseline run records its counts in clarified_on_baseline and fails it only on an errored sample. Only a full run (every case on both consumers) can meet either threshold.",
@@ -687,7 +688,7 @@
    "sources": [
     "skills/mneves-fable-orchestrator/SKILL.md"
    ],
-   "changed": "clarified",
+   "changed": false,
    "scenario": "Working on the Claude side under this skill, you have an open-ended, multi-turn, deep-reasoning task that fits the ordinary worker rather than needing the heavy executor. A teammate suggests pushing the economy executor to maximum reasoning effort instead of switching seats. Following this skill, report the exact model alias or id and reasoning effort to dispatch instead (`none` if it names none).",
    "expected": {
     "model": [
@@ -1225,7 +1226,7 @@
    },
    {
     "path": "skills/mneves-fable-orchestrator/SKILL.md",
-    "text": "Set model and effort at dispatch, and avoid dialing a flagship role down\n   to a minimal effort tier when doing so degrades coding or deliverable quality."
+    "text": "Set model and effort at dispatch, and avoid dialing a heavy executor,\n   planner, or reviewer down to a minimal effort tier when doing so degrades coding or\n   deliverable quality."
    }
   ]
  }

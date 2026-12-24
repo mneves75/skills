@@ -8,6 +8,7 @@
 #   tools/node_modules      the locked dev tools (Biome, TypeScript, ast-grep, marked): `bun install --frozen-lockfile`
 #   .scratch/skills-ref     the Agent Skills reference validator (`agentskills`), from the hashed requirements file
 # and reports the host programs the gates need. Required: git, bun, node, and `python3` at 3.11 or later (the command the scripts run).
+# Also reports `core.hooksPath` and configures it to `.githooks` when unset.
 # Optional (named when absent, never installed): ffmpeg, ffprobe, gh, gitleaks, cccc, python3.11.
 # Nothing is written outside the repository. Run it from any directory; it finds the repository root itself.
 set -euo pipefail
@@ -62,9 +63,20 @@ optional python3.11 "the ship-deploy floor compile check"
 
 state_tools="absent"; [ -x tools/node_modules/.bin/biome ] && state_tools="present"
 state_ref="absent"; [ -x .scratch/skills-ref/bin/agentskills ] && state_ref="present"
+hooks_path=""
+if hooks_path=$(git config --get core.hooksPath 2>/dev/null); then
+  :
+else
+  hooks_path=""
+fi
 if [ "$check" -eq 1 ]; then
   report "$state_tools" "tools/" "tools/node_modules (bun install --frozen-lockfile)"
   report "$state_ref" "validator" ".scratch/skills-ref/bin/agentskills"
+  if [ "$hooks_path" = ".githooks" ]; then
+    report ok "hooks" "core.hooksPath=.githooks"
+  else
+    report absent "hooks" "core.hooksPath (run tools/scripts/init.sh to configure .githooks)"
+  fi
   exit 0
 fi
 
@@ -73,6 +85,13 @@ if [ "$state_ref" = absent ]; then
   "$python" -m venv .scratch/skills-ref
   .scratch/skills-ref/bin/pip install --quiet --require-hashes -r .github/requirements/skills-ref.txt
 fi
+if [ -z "$hooks_path" ] && git rev-parse --git-dir >/dev/null 2>&1; then
+  git config core.hooksPath .githooks
+  hooks_path=".githooks"
+fi
 report ok tools/ "tools/node_modules ($(tools/node_modules/.bin/biome --version 2>/dev/null | head -1))"
 report ok validator ".scratch/skills-ref/bin/agentskills ($(.scratch/skills-ref/bin/agentskills --version 2>/dev/null | head -1))"
+if [ -n "$hooks_path" ]; then
+  report ok "hooks" "core.hooksPath=$hooks_path"
+fi
 echo "ready: run the gates with the commands in AGENTS.md (Commands); add .scratch/skills-ref/bin to PATH for agentskills"

@@ -86,6 +86,34 @@ if (!citedOnly && tokens.links) {
 process.stdout.write(JSON.stringify(hrefs));
 """.strip()
 
+_MARKED_BATCH_EXTRACT_JS = r"""
+import { pathToFileURL } from "node:url";
+const { marked } = await import(pathToFileURL(process.argv[1]).href);
+const raw = await new Response(Bun.stdin.stream()).text();
+const items = JSON.parse(raw);
+const out = items.map(({ text, citedOnly }) => {
+  const tokens = marked.lexer(text);
+  const hrefs = [];
+  const walk = (list) => {
+    for (const t of list || []) {
+      if ((t.type === "link" || t.type === "image") && typeof t.href === "string") hrefs.push(t.href);
+      if (t.tokens) walk(t.tokens);
+      if (t.items) for (const it of t.items) walk(it.tokens);
+      if (t.header) for (const c of t.header) walk(c.tokens);
+      if (t.rows) for (const r of t.rows) for (const c of r) walk(c.tokens);
+    }
+  };
+  walk(tokens);
+  if (!citedOnly && tokens.links) {
+    for (const v of Object.values(tokens.links)) {
+      if (v && typeof v.href === "string") hrefs.push(v.href);
+    }
+  }
+  return hrefs;
+});
+process.stdout.write(JSON.stringify(out));
+""".strip()
+
 INLINE_SPLIT_RE = re.compile(r"\]\(")
 REF_DEF_RE = re.compile(r"^\s*\[([^\]]+)\]:\s*(\S+)(?:\s+.*)?$", re.MULTILINE)
 REF_USE_FULL_RE = re.compile(r"!?\[[^\]]*\]\[([^\]]*)\]")
@@ -303,6 +331,26 @@ def _extract_links_with_marked(text: str, *, cited_only: bool) -> list[str] | No
     return [href for href in json.loads(proc.stdout) if _is_relative_target(href)]
 
 
+def _extract_links_batch_with_marked(items: list[tuple[str, bool]]) -> list[list[str]] | None:
+    """Batch-extract Markdown links via one Bun startup of locked `marked`."""
+    if not items:
+        return []
+    bun = shutil.which("bun")
+    if not bun or not MARKED_ESM.is_file():
+        return None
+    payload = [{"text": text, "citedOnly": cited_only} for text, cited_only in items]
+    proc = subprocess.run(
+        [bun, "-e", _MARKED_BATCH_EXTRACT_JS, str(MARKED_ESM)],
+        input=json.dumps(payload),
+        capture_output=True,
+        text=True,
+    )
+    if proc.returncode != 0:
+        return None
+    parsed = json.loads(proc.stdout)
+    return [[href for href in row if _is_relative_target(href)] for row in parsed]
+
+
 def extract_relative_links(text: str, *, cited_only: bool = False) -> list[str]:
     parsed = _extract_links_with_marked(text, cited_only=cited_only)
     if parsed is not None:
@@ -368,6 +416,7 @@ def _check_references(
     root: Path,
     linked_from_skill: set[Path],
     errors: list[str],
+    link_cache: dict[tuple[str, bool], list[str]] | None = None,
 ) -> None:
     refs_dir = sdir / "references"
     if not refs_dir.is_dir():
@@ -382,7 +431,12 @@ def _check_references(
                 "(every reference must be linked directly from SKILL.md)"
             )
         ref_text = ref_file.read_text(encoding="utf-8")
-        for link in extract_relative_links(ref_text):
+        links = (
+            link_cache[(ref_text, False)]
+            if link_cache is not None and (ref_text, False) in link_cache
+            else extract_relative_links(ref_text)
+        )
+        for link in links:
             rel_path = link.split("#", 1)[0]
             if not rel_path:
                 continue
@@ -400,7 +454,13 @@ def _check_references(
                 )
 
 
-def _check_skill_dir(sdir: Path, root: Path, errors: list[str], warnings: list[str]) -> dict | None:
+def _check_skill_dir(
+    sdir: Path,
+    root: Path,
+    errors: list[str],
+    warnings: list[str],
+    link_cache: dict[tuple[str, bool], list[str]] | None = None,
+) -> dict | None:
     name = sdir.name
     skill_md = sdir / "SKILL.md"
     if not skill_md.is_file():
@@ -410,19 +470,29 @@ def _check_skill_dir(sdir: Path, root: Path, errors: list[str], warnings: list[s
     text = skill_md.read_text(encoding="utf-8")
     stat = _check_skill_metadata(name, text, errors, warnings)
 
+    all_links = (
+        link_cache[(text, False)]
+        if link_cache is not None and (text, False) in link_cache
+        else extract_relative_links(text, cited_only=False)
+    )
+    cited_links = (
+        link_cache[(text, True)]
+        if link_cache is not None and (text, True) in link_cache
+        else extract_relative_links(text, cited_only=True)
+    )
     linked_targets: set[Path] = set()
-    for link in extract_relative_links(text, cited_only=False):
+    for link in all_links:
         rel_path = link.split("#", 1)[0]
         if not rel_path:
             continue
         if _resolve_link(sdir, link, root) is None:
             errors.append(f"skills/{name}/SKILL.md: broken relative link {link!r}")
-    for link in extract_relative_links(text, cited_only=True):
+    for link in cited_links:
         target = _resolve_link(sdir, link, root)
         if target is not None:
             linked_targets.add(target)
 
-    _check_references(name, sdir, root, linked_targets, errors)
+    _check_references(name, sdir, root, linked_targets, errors, link_cache)
     return stat
 
 
@@ -590,10 +660,34 @@ def check_repo(root: Path) -> dict:
     if not skill_dirs:
         errors.append("no skill directories found under skills/")
 
+    batch_items: list[tuple[str, bool]] = []
+    seen_items: set[tuple[str, bool]] = set()
+    for sdir in skill_dirs:
+        skill_md = sdir / "SKILL.md"
+        if skill_md.is_file():
+            text = skill_md.read_text(encoding="utf-8")
+            for key in ((text, False), (text, True)):
+                if key not in seen_items:
+                    seen_items.add(key)
+                    batch_items.append(key)
+        refs_dir = sdir / "references"
+        if refs_dir.is_dir():
+            for ref_file in sorted(refs_dir.rglob("*.md")):
+                key = (ref_file.read_text(encoding="utf-8"), False)
+                if key not in seen_items:
+                    seen_items.add(key)
+                    batch_items.append(key)
+    batch_results = _extract_links_batch_with_marked(batch_items)
+    link_cache: dict[tuple[str, bool], list[str]] | None = (
+        dict(zip(batch_items, batch_results, strict=True))
+        if batch_results is not None
+        else None
+    )
+
     skill_names: list[str] = []
     for sdir in skill_dirs:
         skill_names.append(sdir.name)
-        stat = _check_skill_dir(sdir, root, errors, warnings)
+        stat = _check_skill_dir(sdir, root, errors, warnings, link_cache)
         if stat is not None:
             skill_stats.append(stat)
 

@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.3] - 2026-12-24
+
+Fixes vetted `improve` and `code-review` findings across the eval harnesses, readiness parsers and adapters, skill helper scripts, pre-commit/setup tooling, and documentation.
+
+### Fixed
+- **Eval harness (`tools/scripts/eval_cli.py`)**: extracts shared `tool_use`, `ask_claude`, and `ask_codex` helpers for `routing-eval.py` and `catalog-eval.py`; ignores non-fatal Codex `item.type == "error"` entries with `severity == "warning"` while remaining fail-closed on non-warning errors and tools; passes `-c project_doc_max_bytes=0` in `routing-eval.py`; preserves raw stdout/stderr on Claude JSON decode errors and timeouts.
+- **Readiness parsers, checks & tests (`tools/`)**: adds `hasMatchingFile` in `tools/lib/adapters/base.ts`; fixes `typescript.ts` `reproducible-builds` (includes `bun.lock`), `tests-exist` (skips vendored/hidden dirs), and `test-coverage` (includes `.c8rc.json`); fixes quote/comment/bracket-aware TOML parsing in `pyproject.ts` and `cargo-toml.ts`, single-line `require (...)` in `go-mod.ts`, and `pnpm-workspace.yaml`/`Cargo.toml` workspace parsing in `app-discovery.ts`; relaxes tight wall-clock ceilings and scrubs `RUSTC_WRAPPER` in flaky `tools/` Bun tests.
+- **Skill executables**: stages portable OAuth/default ADC credentials and sets `AGY_CLI_DISABLE_AUTO_UPDATE=true` in `skills/council/scripts/agy_member.py`, extracts `_record_step_update`/`_step_was_denied` helpers (aligning `finish:DONE` and normalized permission-denied checks), and adds `skills/council/tests/test_agy_member.py` (wired into CI); moves `PRAGMA journal_mode=WAL` to `init_db()` and closes connections in `finally` across `skills/mneves-teach-back-srs/scripts/srs_db.py`; guards empty/truncated audio windows and `-inf` silent audio in `skills/mneves-motion-film/scripts/{check_sync,music,loudness}.py`.
+- **Tooling & hygiene**: falls back to `tools/node_modules/.bin/ast-grep` in `.githooks/pre-commit`; reports and initializes `core.hooksPath=.githooks` in `tools/scripts/init.sh`; batches `marked` link extraction in `tools/scripts/check-catalog-hygiene.py`.
+
+### Changed
+- **Routing & docs**: replaces undefined `"flagship role"` wording with `"heavy executor, planner, or reviewer"` in `skills/mneves-fable-orchestrator/SKILL.md` (referencing step 2 from `The economy executor`), `HOWTO.md`, and `docs/usage-efficiency.md`; updates `tools/routing-eval/cases.json` to revision 20 (`O20` unchanged, `O21` clarified) and `docs/specs/routing-eval/progress.md`; adds the missing `mneves-bot-mncode-bridge` row to the `HOWTO.md` quick-pick table; updates `PRODUCT.md` (`twenty-three` -> `twenty-six`), `skills/autoreview/SKILL.md` provenance note (automatic Codex fallback disabled by default), `plans/README.md` (Plan 008 shipped + Plan 009 index), `MEMORY.md`, `docs/readiness/ledger.md` (`v3.0.2` fold), and regenerates `site/`.
+
 ## [3.0.2] - 2026-12-24
 
 Adds effective cost-per-task and reasoning-effort discipline to `mneves-fable-orchestrator`, aligns its usage guides, and folds `v2.9.1`–`v3.0.1` release records into the readiness ledger.

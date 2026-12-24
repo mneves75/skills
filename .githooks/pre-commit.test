@@ -75,4 +75,18 @@ printf 'hello\n' > notes.txt
 git add notes.txt
 "$HOOK"
 
+# 6. ast-grep absent from PATH falls back to tools/node_modules/.bin/ast-grep.
+mk s6
+printf 'const x = foo as any;\n' > fallback.ts
+git add fallback.ts
+NO_AST_BIN="$TMP/no-ast-bin"
+mkdir -p "$NO_AST_BIN"
+ln -sf "$(command -v git)" "$NO_AST_BIN/git"
+PATH="$NO_AST_BIN:/usr/bin:/bin" run_hook
+[ "$rc" -ne 0 ] || fail "fallback ast-grep exited 0, expected rejection; got: $out"
+case "$out" in
+  *"as any"*) ;;
+  *) fail "fallback ast-grep did not reject 'as any', got: $out" ;;
+esac
+
 echo "test PASS"

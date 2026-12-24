@@ -45,6 +45,12 @@ import subprocess
 import sys
 import time
 
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+
+import eval_cli  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[2]
 CASES = ROOT / "tools/routing-eval/cases.json"
 CASES_SCHEMA = "routing-eval-5"
@@ -221,60 +227,22 @@ def threshold(per_case: dict[str, dict], samples: int, baseline: bool,
 
 
 def tool_use(events: str) -> list[str]:
-    """Item types in a Codex --json event stream other than a message or reasoning, in order seen."""
-    seen: list[str] = []
-    for line in events.splitlines():
-        try:
-            event = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        item = event.get("item") if isinstance(event, dict) else None
-        if isinstance(item, dict):
-            kind = str(item.get("type", "unknown"))
-            if kind not in ("agent_message", "reasoning") and kind not in seen:
-                seen.append(kind)
-    return seen
+    """Item types in a Codex --json event stream other than messages, reasoning, or warnings."""
+    return eval_cli.tool_use(events)
 
 
 def ask_claude(cmd: list[str], prompt: str, work: Path) -> tuple[int, str, dict | None, list[str]]:
-    argv = [*cmd, "--safe-mode", "--setting-sources", "user", "--strict-mcp-config",
-            "--disallowedTools", "mcp__*", "--print", "--no-session-persistence",
-            "--output-format", "json", "--json-schema", json.dumps(SCHEMA), "--tools", "",
-            "--model", CLAUDE_MODEL, "--effort", CLAUDE_EFFORT]
-    p = subprocess.run(argv, cwd=work, input=prompt, capture_output=True, text=True, timeout=CALL_TIMEOUT)
-    answer = None
-    if p.returncode == 0:
-        parsed = json.loads(p.stdout)
-        if isinstance(parsed, dict) and parsed.get("is_error") is False \
-                and isinstance(parsed.get("structured_output"), dict):
-            answer = parsed["structured_output"]
-    return p.returncode, p.stdout + p.stderr[-2000:], answer, []
+    return eval_cli.ask_claude(
+        cmd, prompt, work,
+        model=CLAUDE_MODEL, effort=CLAUDE_EFFORT, timeout=CALL_TIMEOUT, schema=SCHEMA,
+    )
 
 
 def ask_codex(cmd: list[str], prompt: str, work: Path) -> tuple[int, str, dict | None, list[str]]:
-    schema, out = work / "schema.json", work / "answer.json"
-    schema.write_text(json.dumps(SCHEMA))
-    out.unlink(missing_ok=True)
-    argv = [*cmd, "exec", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check",
-            "--ephemeral", "-s", "read-only", "--disable", "shell_tool", "--json",
-            "-m", CODEX_MODEL, "-c", f"model_reasoning_effort={CODEX_EFFORT}",
-            "-C", str(work), "--output-schema", str(schema), "-o", str(out), "-"]
-    try:
-        p = subprocess.run(argv, cwd=work, input=prompt, capture_output=True, text=True, timeout=CALL_TIMEOUT)
-        code, events, stderr = p.returncode, p.stdout, p.stderr
-    except subprocess.TimeoutExpired as exc:
-        partial = exc.stdout or ""
-        events = partial.decode(errors="replace") if isinstance(partial, bytes) else partial
-        code, stderr = -1, f"timed out after {exc.timeout} seconds"
-    used = tool_use(events)
-    try:
-        final = out.read_text()
-        parsed = json.loads(final)
-    except (OSError, ValueError) as exc:  # missing, a directory, not UTF-8, not JSON
-        final, parsed = f"unreadable answer: {exc!r}", None
-    answer = parsed if code == 0 and not used and isinstance(parsed, dict) else None
-    raw = events + "\n--- answer (-o) ---\n" + final + "\n--- stderr tail ---\n" + stderr[-2000:]
-    return code, raw, answer, used
+    return eval_cli.ask_codex(
+        cmd, prompt, work,
+        model=CODEX_MODEL, effort=CODEX_EFFORT, timeout=CALL_TIMEOUT, schema=SCHEMA,
+    )
 
 
 def run_one(job: tuple, out_dir: Path, commands: dict[str, list[str]]) -> dict:

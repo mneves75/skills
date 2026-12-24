@@ -73,3 +73,26 @@ name = "safe-project"
 	});
 	expect(Reflect.get({}, marker)).toBeUndefined();
 });
+
+test("handles trailing comments on single-line and multiline arrays and inline tables", async () => {
+	const result = await parse(`
+[package]
+name = "commented"
+version = "0.2.0" # inline comment
+[dependencies]
+serde = { version = "1.0", features = [
+	"derive", # macro feature
+] } # closing table with comment
+axum = { version = "0.7", features = ["json"] } # single-line with comment
+anyhow = "1.0"
+`);
+	expect(result).toMatchObject({
+		name: "commented",
+		version: "0.2.0",
+		dependencies: [
+			{ name: "serde", version: "1.0" },
+			{ name: "axum", version: "0.7" },
+			{ name: "anyhow", version: "1.0" },
+		],
+	});
+});

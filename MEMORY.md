@@ -14,10 +14,19 @@ measure whether a *target* codebase is ready for agents.
 
 ## Where things stand
 
-- **3.0.2 candidate** (after 3.0.1 `e08be92`): adds effective cost-per-task and reasoning-effort
-  discipline to `mneves-fable-orchestrator`, aligns `HOWTO.md` and `docs/usage-efficiency.md`,
-  folds `v2.9.1`–`v3.0.1` binding records into `docs/readiness/ledger.md`, and rebuilds `site/`.
-  Defaults re-verified on `2026-12-24` with no model id change.
+- **3.0.3 candidate** (after 3.0.2 `9d19638`): hardens the eval harness (`tools/scripts/eval_cli.py`),
+  readiness TOML/workspace/TS-adapter checks, flaky Bun test deadlines, `council` `agy_member.py`
+  credential staging and complexity (+ `skills/council/tests/test_agy_member.py`), `srs_db.py` WAL
+  and connection lifecycle, `mneves-motion-film` empty/silent-audio guards, `.githooks/pre-commit`
+  and `init.sh` hook wiring, batched `marked` link extraction in `check-catalog-hygiene.py`,
+  `routing-eval` rev 20, and doc/review alignment (`HOWTO.md`, `PRODUCT.md`, `plans/`, `autoreview`,
+  `mneves-fable-orchestrator`). Binding results live in private gate records and the `v3.0.3` tag message.
+- **3.0.2** (PR #117, merge `9d19638`, tag `v3.0.2`, tree `58d0712`, CI `51593891451`, Pages
+  `51597062904`): adds effective cost-per-task and reasoning-effort discipline to
+  `mneves-fable-orchestrator`, aligns `HOWTO.md` and `docs/usage-efficiency.md`, updates
+  `tools/routing-eval/cases.json` to revision 19 (`O20`, `O21`), folds `v2.9.1`–`v3.0.1` binding
+  records into `docs/readiness/ledger.md`, and rebuilds `site/`. Binding results live in private
+  gate records and the `v3.0.2` tag message.
 - **3.0.1** (PR #116, merge `e08be92`, tag `v3.0.1`, tree `d4fa9d5`, CI `51177980328`, Pages
   `51181053836`): fixes `LOW-01` in `chaos-engineering` so partial test execution reports
   `incomplete` instead of `passed` (while preserving `found-bugs` precedence), with aligned report
