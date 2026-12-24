@@ -68,3 +68,24 @@ test("cargo workspace ignores comments and default-members and reads multiple me
 		"crates/c",
 	]);
 });
+
+test("pnpm workspace preserves unquoted '#' inside paths and cargo preserves quoted ']' in members", async () => {
+	const pnpmDir = await mkdtemp(join(tmpdir(), "readiness-pnpm-hash-"));
+	directories.push(pnpmDir);
+	await Bun.write(join(pnpmDir, "pnpm-workspace.yaml"), [
+		"packages:",
+		"  - packages/a#1 # trailing comment",
+	].join("\n"));
+	expect((await discoverApps(pnpmDir)).workspaceConfig?.patterns).toEqual(["packages/a#1"]);
+
+	const cargoDir = await mkdtemp(join(tmpdir(), "readiness-cargo-bracket-"));
+	directories.push(cargoDir);
+	await Bun.write(join(cargoDir, "Cargo.toml"), [
+		"[workspace]",
+		'members = ["crates/[a]", "crates/b"]',
+	].join("\n"));
+	expect((await discoverApps(cargoDir)).workspaceConfig?.patterns).toEqual([
+		"crates/[a]",
+		"crates/b",
+	]);
+});

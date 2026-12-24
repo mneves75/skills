@@ -62,3 +62,21 @@ require ( // tools (dev)
 		],
 	});
 });
+
+test("handles quoted module names, single-line require comments, and commented closing parens", async () => {
+	const result = await parse(`
+module example.com/edge
+go 1.22
+
+require example.com/single v1.0.0 // tools (dev)
+
+require (
+	"example.com/quoted" v2.0.0
+) // dev
+replace example.com/quoted => ./local
+`);
+	expect(result?.dependencies).toEqual([
+		{ name: "example.com/single", version: "v1.0.0", type: "production" },
+		{ name: "example.com/quoted", version: "v2.0.0", type: "production" },
+	]);
+});

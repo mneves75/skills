@@ -338,7 +338,7 @@ function stripTomlComment(line: string): string {
 	return line;
 }
 
-/** Net `[` minus `]` balance outside quoted strings. */
+/** Net `[`/`{` minus `]`/`}` balance outside quoted strings. */
 function tomlBracketBalance(text: string): number {
 	let inQuote = "";
 	let balance = 0;
@@ -352,9 +352,9 @@ function tomlBracketBalance(text: string): number {
 			inQuote = ch;
 		} else if (inQuote && ch === inQuote) {
 			inQuote = "";
-		} else if (!inQuote && ch === "[") {
+		} else if (!inQuote && (ch === "[" || ch === "{")) {
 			balance++;
-		} else if (!inQuote && ch === "]") {
+		} else if (!inQuote && (ch === "]" || ch === "}")) {
 			balance--;
 		}
 	}
@@ -453,8 +453,8 @@ function parseToml(content: string): PyProject | null {
 				const key = rawKey.trim();
 				const value = rawValue.trim();
 
-				// Start of multiline array
-				if (value.startsWith("[")) {
+				// Start of multiline array or inline table
+				if (value.startsWith("[") || value.startsWith("{")) {
 					const balance = tomlBracketBalance(value);
 					if (balance > 0) {
 						inMultilineArray = true;

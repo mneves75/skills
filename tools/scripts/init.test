@@ -81,5 +81,42 @@ out=$(PATH="$tmp/floor" bash "$root/tools/scripts/init.sh" --check 2>&1) && code
 if [ "$code" -eq 0 ] && grep -q '^ok *python3.11' <<<"$out"; then ok "--check reports the ship-deploy floor binary python3.11 as present"
 else bad "python3.11 present (exit $code): $out"; fi
 
+# 7. --check reports unset, .githooks, and custom core.hooksPath accurately when git top-level matches root.
+make_git_fake() {
+  local dir=$1 mode=$2
+  fakes "$dir" bun node python3
+  cat > "$dir/git" <<EOF
+#!/bin/sh
+if [ "\$1" = "rev-parse" ] && [ "\$2" = "--show-toplevel" ]; then
+  printf '%s\n' "$root"
+  exit 0
+fi
+if [ "\$1" = "config" ] && [ "\$2" = "--get" ] && [ "\$3" = "core.hooksPath" ]; then
+  case "$mode" in
+    unset) exit 1 ;;
+    repo) printf '.githooks\n'; exit 0 ;;
+    custom) printf 'custom-hooks\n'; exit 0 ;;
+    *) exit 1 ;;
+  esac
+fi
+exit 1
+EOF
+  chmod +x "$dir/git"
+}
+make_git_fake "$tmp/hooks-unset" unset
+out=$(PATH="$tmp/hooks-unset" bash "$root/tools/scripts/init.sh" --check 2>&1) && code=0 || code=$?
+if [ "$code" -eq 0 ] && grep -q '^absent *hooks *core\.hooksPath' <<<"$out"; then ok "--check reports unset core.hooksPath as absent"
+else bad "hooks unset (exit $code): $out"; fi
+
+make_git_fake "$tmp/hooks-repo" repo
+out=$(PATH="$tmp/hooks-repo" bash "$root/tools/scripts/init.sh" --check 2>&1) && code=0 || code=$?
+if [ "$code" -eq 0 ] && grep -q '^ok *hooks *core\.hooksPath=\.githooks$' <<<"$out"; then ok "--check reports .githooks as ok"
+else bad "hooks .githooks (exit $code): $out"; fi
+
+make_git_fake "$tmp/hooks-custom" custom
+out=$(PATH="$tmp/hooks-custom" bash "$root/tools/scripts/init.sh" --check 2>&1) && code=0 || code=$?
+if [ "$code" -eq 0 ] && grep -q '^ok *hooks *core\.hooksPath=custom-hooks (custom, kept)$' <<<"$out"; then ok "--check reports custom core.hooksPath as ok (kept)"
+else bad "hooks custom (exit $code): $out"; fi
+
 echo "init.test: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

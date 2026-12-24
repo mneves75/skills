@@ -331,9 +331,13 @@ def main():
                 cmd += ["--effort", a.effort]
             cmd += ["--print", ""]
             try:
-                proc = subprocess.Popen(cmd, cwd=ws, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                        stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
-                                        start_new_session=True)
+                try:
+                    proc = subprocess.Popen(cmd, cwd=ws, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                            stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
+                                            start_new_session=True)
+                except OSError as exc:
+                    print(f"agy: falha ao iniciar '{a.agy}': {exc}", file=sys.stderr)
+                    return 3
                 pgid = proc.pid
                 rem_after_launch = deadline - time.monotonic()
                 if rem_after_launch <= 0:

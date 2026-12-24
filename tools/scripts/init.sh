@@ -63,11 +63,18 @@ optional python3.11 "the ship-deploy floor compile check"
 
 state_tools="absent"; [ -x tools/node_modules/.bin/biome ] && state_tools="present"
 state_ref="absent"; [ -x .scratch/skills-ref/bin/agentskills ] && state_ref="present"
+git_top=$(git rev-parse --show-toplevel 2>/dev/null || true)
+in_repo_git=0
+if [ -n "$git_top" ] && [ "$(cd "$git_top" && pwd -P)" = "$root" ]; then
+  in_repo_git=1
+fi
 hooks_path=""
-if hooks_path=$(git config --get core.hooksPath 2>/dev/null); then
-  :
-else
-  hooks_path=""
+if [ "$in_repo_git" -eq 1 ]; then
+  if hooks_path=$(git config --get core.hooksPath 2>/dev/null); then
+    :
+  else
+    hooks_path=""
+  fi
 fi
 if [ "$check" -eq 1 ]; then
   report "$state_tools" "tools/" "tools/node_modules (bun install --frozen-lockfile)"
@@ -87,7 +94,7 @@ if [ "$state_ref" = absent ]; then
   "$python" -m venv .scratch/skills-ref
   .scratch/skills-ref/bin/pip install --quiet --require-hashes -r .github/requirements/skills-ref.txt
 fi
-if [ -z "$hooks_path" ] && git rev-parse --git-dir >/dev/null 2>&1; then
+if [ -z "$hooks_path" ] && [ "$in_repo_git" -eq 1 ]; then
   git config core.hooksPath .githooks
   hooks_path=".githooks"
 fi

@@ -163,6 +163,28 @@ class AgyMemberTest(unittest.TestCase):
         self.assertNotEqual(proc.returncode, 0)
         self.assertFalse(self.runtime.exists())
 
+    def test_launch_failure_exits_3_and_cleans_up(self) -> None:
+        oauth_dir = self.fake_home / ".gemini" / "antigravity-cli"
+        oauth_dir.mkdir(parents=True)
+        (oauth_dir / "antigravity-oauth-token").write_text("tok", encoding="utf-8")
+        proc = subprocess.run(
+            [
+                sys.executable, str(SCRIPT),
+                "--model", "test-model",
+                "--runtime", str(self.runtime),
+                "--prompt", str(self.prompt),
+                "--reply", str(self.reply),
+                "--log", str(self.log),
+                "--agy", "/nonexistent/agy",
+            ],
+            env={"PATH": os.environ.get("PATH", ""), "HOME": str(self.fake_home)},
+            capture_output=True, text=True,
+        )
+        self.assertEqual(proc.returncode, 3, proc.stderr)
+        self.assertIn("falha ao iniciar", proc.stderr)
+        self.assertNotIn("Traceback", proc.stderr)
+        self.assertEqual(list(self.runtime.iterdir()), [])
+
 
 if __name__ == "__main__":
     unittest.main()

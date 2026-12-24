@@ -44,6 +44,7 @@ export async function parseGoMod(
 
 			// Skip empty lines and comments
 			if (!line || line.startsWith("//")) continue;
+			const code = line.includes("//") ? line.slice(0, line.indexOf("//")).trim() : line;
 
 			// Module name
 			if (line.startsWith("module ")) {
@@ -58,8 +59,7 @@ export async function parseGoMod(
 			}
 
 			// Require block start (or single-line `require ( mod v1.0.0 )`)
-			if (line === "require (" || line.startsWith("require (")) {
-				const code = line.includes("//") ? line.slice(0, line.indexOf("//")).trim() : line;
+			if (code === "require (" || code.startsWith("require (")) {
 				const closeIdx = code.indexOf(")");
 				if (closeIdx !== -1) {
 					const inner = code.slice(code.indexOf("(") + 1, closeIdx).trim();
@@ -78,13 +78,13 @@ export async function parseGoMod(
 			}
 
 			// Require block end
-			if (line === ")" && inRequireBlock) {
+			if (code === ")" && inRequireBlock) {
 				inRequireBlock = false;
 				continue;
 			}
 
 			// Single-line require
-			if (line.startsWith("require ") && !line.includes("(")) {
+			if (code.startsWith("require ") && !code.includes("(")) {
 				const dep = parseRequireLine(line.substring(8).trim());
 				if (dep) {
 					if (dep.type === "development") {
@@ -145,8 +145,15 @@ function parseRequireLine(line: string): Dependency | null {
 	const parts = cleanLine.split(/\s+/);
 	if (parts.length < 2) return null;
 
-	const [modulePath, version] = parts;
-	if (!modulePath || !version) return null;
+	const [rawModulePath, version] = parts;
+	if (!rawModulePath || !version) return null;
+	const modulePath =
+		rawModulePath.length >= 2 &&
+		((rawModulePath.startsWith('"') && rawModulePath.endsWith('"')) ||
+			(rawModulePath.startsWith("`") && rawModulePath.endsWith("`")))
+			? rawModulePath.slice(1, -1)
+			: rawModulePath;
+	if (!modulePath) return null;
 
 	return {
 		name: modulePath,

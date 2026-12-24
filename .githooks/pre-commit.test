@@ -35,7 +35,7 @@ git add a.ts
 run_hook
 [ "$rc" -ne 0 ] || fail "staged as-any exited 0, expected rejection; got: $out"
 case "$out" in
-  *"as any"*) ;;
+  *"pre-commit: 'a.ts' contains 'as any'"*) ;;
   *) fail "staged as-any was not rejected by the scan, got: $out" ;;
 esac
 
@@ -46,7 +46,7 @@ git add a.tsx
 run_hook
 [ "$rc" -ne 0 ] || fail "staged .tsx as-any exited 0, expected rejection; got: $out"
 case "$out" in
-  *"as any"*) ;;
+  *"pre-commit: 'a.tsx' contains 'as any'"*) ;;
   *) fail "staged .tsx as-any was not rejected by the scan, got: $out" ;;
 esac
 
@@ -92,8 +92,27 @@ git add fallback.ts
 PATH="$NO_AST_BIN:/usr/bin:/bin" run_hook
 [ "$rc" -ne 0 ] || fail "fallback ast-grep exited 0, expected rejection; got: $out"
 case "$out" in
-  *"as any"*) ;;
+  *"pre-commit: 'fallback.ts' contains 'as any'"*) ;;
   *) fail "fallback ast-grep did not reject 'as any', got: $out" ;;
+esac
+
+# 7. scanner execution error (exit 2, silent) reports its real exit code, not 'as any'.
+mk s7
+ERR_BIN="$TMP/err-bin"
+mkdir -p "$ERR_BIN"
+printf '#!/bin/sh\nexit 2\n' > "$ERR_BIN/ast-grep"
+chmod +x "$ERR_BIN/ast-grep"
+printf 'const ok = 1;\n' > err.ts
+git add err.ts
+PATH="$ERR_BIN:$PATH" run_hook
+[ "$rc" -ne 0 ] || fail "scanner exit 2 unexpectedly passed"
+case "$out" in
+  *"pre-commit: ast-grep failed to run on 'err.ts' (exit 2)."*) ;;
+  *) fail "expected real exit 2 diagnostic, got: $out" ;;
+esac
+case "$out" in
+  *"contains 'as any'"*) fail "scanner exit 2 misreported as 'as any': $out" ;;
+  *) ;;
 esac
 
 echo "test PASS"

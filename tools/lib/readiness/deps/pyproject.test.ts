@@ -118,3 +118,16 @@ tomli = { version = "^2.0", markers = "python_version < '3.11', sys_platform != 
 		],
 	});
 });
+
+test("parses multiline Poetry inline tables without inventing bogus dependencies", async () => {
+	const result = await parse(`
+[tool.poetry.dependencies]
+python = "^3.11"
+foo = { extras = [
+  "x", "y"
+], version = "^1.0" }
+`);
+	expect(result?.dependencies).toEqual([
+		{ name: "foo", version: "^1.0", type: "production", optional: undefined },
+	]);
+});
