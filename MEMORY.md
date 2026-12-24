@@ -14,6 +14,10 @@ measure whether a *target* codebase is ready for agents.
 
 ## Where things stand
 
+- **3.0.3 candidate** (after 3.0.2 `9d19638`): applies Dependabot updates `#109`–`#112`
+  (`actions/upload-pages-artifact` `v5.0.1`, `@biomejs/biome` `^2.6.11`, `typescript` `^7.1.2`,
+  `marked` `18.4.2`), refreshes `tools/bun.lock`, and rebuilds `site/`. Defaults remain verified
+  on `2026-12-24` with no model id change.
 - **3.0.2 candidate** (after 3.0.1 `e08be92`): adds effective cost-per-task and reasoning-effort
   discipline to `mneves-fable-orchestrator`, aligns `HOWTO.md` and `docs/usage-efficiency.md`,
   folds `v2.9.1`–`v3.0.1` binding records into `docs/readiness/ledger.md`, and rebuilds `site/`.
