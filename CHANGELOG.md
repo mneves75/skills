@@ -11,7 +11,7 @@ Adds effective cost-per-task and reasoning-effort discipline to `mneves-fable-or
 
 ### Changed
 - **`mneves-fable-orchestrator` cost-per-task routing**: `skills/mneves-fable-orchestrator/SKILL.md` now instructs coordinators to judge seat cost by expected tokens, turns, and wall time per accepted task rather than per-token list price alone, keep the economy executor off maximum reasoning effort for open-ended/multi-turn/deep-reasoning work (escalating to an ordinary worker or heavy executor instead), and avoid dialing flagship roles down to minimal effort when coding or deliverable quality suffers. Defaults re-verified on `2026-12-24` with no model id change.
-- **Guides & site**: added matching guidance in `HOWTO.md` and `docs/usage-efficiency.md`, folded shipped `v2.9.1`–`v3.0.1` binding records into `docs/readiness/ledger.md` and `MEMORY.md`, and rebuilt `site/howto.html` and `site/index.html`.
+- **Guides & site**: added matching guidance in `HOWTO.md` and `docs/usage-efficiency.md`, updated `tools/routing-eval/cases.json` to revision 19 (`O20`, `O21` and cleared stale revision-18 flags) with notes in `docs/specs/routing-eval/progress.md`, folded shipped `v2.9.1`–`v3.0.1` binding records into `docs/readiness/ledger.md` and `MEMORY.md`, and rebuilt `site/howto.html` and `site/index.html`.
 
 ## [3.0.1] - 2026-12-22
 
