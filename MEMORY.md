@@ -14,16 +14,25 @@ measure whether a *target* codebase is ready for agents.
 
 ## Where things stand
 
-- **3.0.1 candidate** (after 3.0.0 `8aae099`): fixes `LOW-01` in `chaos-engineering` so partial test
-  execution reports `incomplete` instead of `passed` (while preserving `found-bugs` precedence),
-  with aligned report template, `HOWTO.md`, and rebuilt `site/` pages. Binding results live in
-  private gate records and the `v3.0.1` tag message.
-- **3.0.0 candidate** (PR #108, after 2.9.2): one skill per objective, `30 -> 26` root skills. Three
-  YouTube format skills became references of `mneves-youtube-decision-system`, `imagegen-frontend-mobile`
-  is archived and `council` no longer reviews changes. Binding results live in private gate records and
-  the `v3.0.0` tag message.
-- **2.9.2 candidate** corrects readiness help, missing-tool diagnostics and the routing evaluation history.
-- **2.9.1** covers readiness report output, literal release paths and autoreview help.
+- **3.0.2 candidate** (after 3.0.1 `e08be92`): adds effective cost-per-task and reasoning-effort
+  discipline to `mneves-fable-orchestrator`, aligns `HOWTO.md` and `docs/usage-efficiency.md`,
+  folds `v2.9.1`–`v3.0.1` binding records into `docs/readiness/ledger.md`, and rebuilds `site/`.
+  Defaults re-verified on `2026-12-24` with no model id change.
+- **3.0.1** (PR #116, merge `e08be92`, tag `v3.0.1`, tree `d4fa9d5`, CI `51177980328`, Pages
+  `51181053836`): fixes `LOW-01` in `chaos-engineering` so partial test execution reports
+  `incomplete` instead of `passed` (while preserving `found-bugs` precedence), with aligned report
+  template, `HOWTO.md`, and rebuilt `site/` pages. Binding results live in private gate records
+  and the `v3.0.1` tag message.
+- **3.0.0** (PR #108, merge `8aae099`, tag `v3.0.0`, tree `c1c5f10`, CI `51169355254`, Pages
+  `51173372872`): one skill per objective, `30 -> 26` root skills. Three YouTube format skills
+  became references of `mneves-youtube-decision-system`, `imagegen-frontend-mobile` is archived
+  and `council` no longer reviews changes. Binding results live in private gate records and the
+  `v3.0.0` tag message.
+- **2.9.2** (PR #114, merge `c374fb7`, tag `v2.9.2`, tree `95eb9b2`, CI `51158470052`, Pages
+  `51161007497`): corrects readiness help, missing-tool diagnostics and the routing evaluation
+  history.
+- **2.9.1** (PR #115, merge `6add2db`, tag `v2.9.1`, tree `79ea78a`, CI `51155168470`, Pages
+  `51157947263`): covers readiness report output, literal release paths and autoreview help.
   Binding results belong in private records and the release tag.
 - **2.9.0** (PR #107, merge `492257e`, tree `dc9788c`, CI `51133518464`, Pages `51136584485`):
   Claude Opus 5.6 in every Opus seat, `technical-writing` without its

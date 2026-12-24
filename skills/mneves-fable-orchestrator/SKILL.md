@@ -93,7 +93,7 @@ Planning and plan advice run only on their own seats. Crossing means the change 
 other provider: authorize that disclosure as you would for any review provider before dispatching
 it.
 
-Verified against the vendor model lists on 2026-12-22; a release re-verifies every id above and
+Verified against the vendor model lists on 2026-12-24; a release re-verifies every id above and
 updates this date (CI requires it to match the release date, and that the values named above
 appear nowhere else in this file). A seat that names a versioned alias stays on that release
 when the host's short alias moves; check what each short alias resolves to on every release.
@@ -122,6 +122,13 @@ checkable. Dispatching to it sends the code to that row's provider, so:
   review, report the review gate blocked instead of running it.
 - Nothing else relaxes. Effort selection, evidence, acceptance and permission rules are the
   same, and this seat gains no authority another seat lacked.
+- Judge cost by expected tokens, turns, and wall time per accepted task rather than
+  per-token list price alone. Keep this seat on bounded, test-first, bulk, or
+  long-context tickets; do not push it to maximum reasoning effort for open-ended,
+  multi-turn, or deep-reasoning work where reasoning verbosity and extra tool loops
+  cost more and run slower than an ordinary worker at a restrained effort level.
+  Escalate to an ordinary worker or heavy executor instead of raising this seat's
+  reasoning budget.
 
 It is also the only substitute, apart from the coding fallback and the reviewer row's named
 fallbacks, when no authorized primary seat for a role can run: not installed, not signed in or out
@@ -148,8 +155,11 @@ with the coordinator.
 1. Choose one dispatch mechanism. In T3 Code, first read
    [references/t3-dispatch.md](references/t3-dispatch.md). Else use the host's native roles
    or the lane below. Never send the same work through two mechanisms.
-2. Give one substantial, separable task to the least costly authorized role that can prove it.
-   Set model and effort at dispatch. Caller choices and host policy override portable defaults.
+2. Give one substantial, separable task to the least costly authorized role that can prove it,
+   judged by expected tokens, turns, and wall time per accepted task rather than per-token
+   list price alone. Set model and effort at dispatch, and avoid dialing a flagship role down
+   to a minimal effort tier when doing so degrades coding or deliverable quality. Caller
+   choices and host policy override portable defaults.
    Add workers only for independent outputs or required review. Give concurrent writers
    disjoint paths and isolated worktrees. Never disturb another writer's pending changes.
 3. Set a return condition. On a failed assumption, repeated failure or scope change, the worker

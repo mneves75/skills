@@ -905,6 +905,7 @@ fact with <code>codex-lane adopt &lt;lane&gt; &lt;thread-id&gt;</code>.</p>
 <li>One goal per dispatch. A grab-bag spec produces a grab-bag diff.</li>
 <li>Pair every hard &quot;never&quot; in a spec with an exit (&quot;if the gate fails after honest attempts, stop and report&quot;). A cornered executor satisfies the letter of the rule in ways you will not like.</li>
 <li>Keep small direct edits in the current session; delegation costs more than it saves.</li>
+<li>Judge seat cost by total tokens, turns, and wall time per accepted task rather than list price per token: pushing the economy executor to maximum reasoning effort can cost more and finish slower than an ordinary worker, while dialing a flagship down to minimal effort can hurt coding and long-document quality.</li>
 <li>Verify the real diff and focused proof. Add a fresh-context review when task risk or a gate
 requires it.</li>
 <li>A lane is bound to the directory and sandbox flags it started with, on purpose: resuming
