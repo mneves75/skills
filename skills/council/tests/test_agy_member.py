@@ -43,6 +43,10 @@ if mode == "denied_and_finish":
     print(json.dumps({"event": "step_update", "step_update": {"step_index": 1, "step_type": "tool", "tool_name": "read_file", "state": "ACTIVE"}}))
     print(json.dumps({"event": "step_update", "step_update": {"step_index": 1, "step_type": "tool", "tool_name": "read_file", "state": "ERROR", "tool_info": {"error": {"message": "Permission Check Failed: permission denied"}}}}))
     print(json.dumps({"event": "step_update", "step_update": {"step_index": 2, "step_type": "finish", "state": "DONE"}}))
+elif mode == "finish_with_subagent":
+    print(json.dumps({"event": "step_update", "step_update": {"step_index": 2, "step_type": "finish", "state": "DONE", "subagent_info": {"id": "s1"}}}))
+elif mode == "generic_denied":
+    print(json.dumps({"event": "step_update", "step_update": {"step_index": 1, "step_type": "tool", "tool_name": "read_file", "state": "ERROR", "tool_info": {"error": {"message": "permission check failed: access denied"}}}}))
 elif mode == "tool_ran":
     print(json.dumps({"event": "step_update", "step_update": {"step_index": 1, "step_type": "tool", "tool_name": "command", "state": "DONE"}}))
 print(json.dumps({"event": "result", "result": {"status": "SUCCESS", "response": "council answer"}}))
@@ -115,6 +119,7 @@ class AgyMemberTest(unittest.TestCase):
         self.assertEqual(info["oauth_mode"], "0o600")
         self.assertTrue(info["adc_exists"])
         self.assertEqual(info["adc_mode"], "0o600")
+        self.assertEqual(list(self.runtime.iterdir()), [], "staged credentials must be removed on exit")
 
     def test_denied_tool_case_insensitive_and_finish_done_pass(self) -> None:
         proc, _ = self.run_member("denied_and_finish")
@@ -124,12 +129,39 @@ class AgyMemberTest(unittest.TestCase):
     def test_non_strict_init_and_executed_tool_are_rejected(self) -> None:
         proc_ns, _ = self.run_member("non_strict")
         self.assertEqual(proc_ns.returncode, 2, proc_ns.stderr)
+        self.assertEqual(list(self.runtime.iterdir()), [])
         proc_tool, _ = self.run_member("tool_ran")
         self.assertEqual(proc_tool.returncode, 2, proc_tool.stderr)
+        proc_sub, _ = self.run_member("finish_with_subagent")
+        self.assertEqual(proc_sub.returncode, 2, proc_sub.stderr)
+        proc_den, _ = self.run_member("generic_denied")
+        self.assertEqual(proc_den.returncode, 2, proc_den.stderr)
 
     def test_timeout_reaps_child_and_exits_3(self) -> None:
         proc, _ = self.run_member("timeout", timeout=2)
         self.assertEqual(proc.returncode, 3, proc.stderr)
+        self.assertEqual(list(self.runtime.iterdir()), [])
+
+    def test_missing_prompt_leaves_no_runtime_dir_or_credentials(self) -> None:
+        oauth_dir = self.fake_home / ".gemini" / "antigravity-cli"
+        oauth_dir.mkdir(parents=True)
+        (oauth_dir / "antigravity-oauth-token").write_text("tok", encoding="utf-8")
+        missing_prompt = self.base / "does-not-exist.txt"
+        proc = subprocess.run(
+            [
+                sys.executable, str(SCRIPT),
+                "--model", "test-model",
+                "--runtime", str(self.runtime),
+                "--prompt", str(missing_prompt),
+                "--reply", str(self.reply),
+                "--log", str(self.log),
+                "--agy", str(self.fake_agy),
+            ],
+            env={"PATH": os.environ.get("PATH", ""), "HOME": str(self.fake_home)},
+            capture_output=True, text=True,
+        )
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertFalse(self.runtime.exists())
 
 
 if __name__ == "__main__":

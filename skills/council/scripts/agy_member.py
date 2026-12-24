@@ -12,10 +12,10 @@ Boundary (the same one autoreview's agy engine uses):
   `toolPermission: strict` and every tool denied (read_file, command, write_file, read_url,
   search_web, mcp, unsandboxed). Agy 1.5.30 denies read_file even when allowed in strict mode,
   so the prompt must carry every file the member needs;
-- an empty workspace and an isolated HOME holding only explicit auth staging (macOS login Keychains
-  symlink, portable OAuth token file when present, and default gcloud ADC file when `AGY_ADC_AUTH` is
-  enabled without `GOOGLE_APPLICATION_CREDENTIALS`), so no user hooks, plugins, MCP servers, global
-  rules or repository instructions load.
+- an empty workspace and an ephemeral isolated HOME (`TemporaryDirectory`, removed on exit) holding
+  only explicit auth staging (macOS login Keychains symlink, portable OAuth token file when present,
+  and default gcloud ADC file when `AGY_ADC_AUTH` is enabled without `GOOGLE_APPLICATION_CREDENTIALS`),
+  so no user hooks, plugins, MCP servers, global rules or repository instructions load.
 A reply is accepted only if every init is strict, every tool or subagent step ends denied by the
 permission check (anything else, including an execution error, is a breach), no denied
 action cut the turn short, and the final status is SUCCESS with a non-empty response.
@@ -109,7 +109,7 @@ def _step_was_denied(estado: str, msg: str) -> bool:
     if estado == "DENIED":
         return True
     lowered = msg.strip().lower()
-    return estado == "ERROR" and lowered.startswith("permission check failed") and "denied" in lowered
+    return estado == "ERROR" and lowered.startswith("permission check failed") and "permission denied" in lowered
 
 
 def _record_step_update(
@@ -120,32 +120,30 @@ def _record_step_update(
 ) -> tuple[bool, int]:
     """Update tracked tool/subagent step states; return (ok, next_synthetic_index)."""
     step_type = st.get("step_type")
+    e_sub = step_type == "subagent" or st.get("subagent_info") is not None
+    if e_sub or step_type == "tool":
+        nome = "subagent" if e_sub else st.get("tool_name")
+        estado = st.get("state")
+        if not isinstance(nome, str) or not isinstance(estado, str):
+            print("agy: etapa de ferramenta malformada", file=sys.stderr)
+            return False, sintetico
+
+        info = st.get("tool_info") if isinstance(st.get("tool_info"), dict) else {}
+        erro = info.get("error") if isinstance(info.get("error"), dict) else (st.get("error") or {})
+        msg = erro.get("message") if isinstance(erro, dict) else ""
+        idx = st.get("step_index")
+        if not isinstance(idx, int) or isinstance(idx, bool):
+            idx, sintetico = sintetico, sintetico - 1
+        etapas[idx] = (nome, estado, msg if isinstance(msg, str) else "")
+        ferramentas.append(f"{nome}:{estado}")
+        return True, sintetico
+
     if step_type == "finish" and st.get("state") == "DONE":
         raw_idx = st.get("step_index")
         if isinstance(raw_idx, int) and not isinstance(raw_idx, bool):
             prior = etapas.get(raw_idx)
             if prior is not None and prior[0] == "finish" and prior[1] == "ACTIVE":
                 etapas.pop(raw_idx, None)
-        return True, sintetico
-
-    e_sub = step_type == "subagent" or st.get("subagent_info") is not None
-    if not e_sub and step_type != "tool":
-        return True, sintetico
-
-    nome = "subagent" if e_sub else st.get("tool_name")
-    estado = st.get("state")
-    if not isinstance(nome, str) or not isinstance(estado, str):
-        print("agy: etapa de ferramenta malformada", file=sys.stderr)
-        return False, sintetico
-
-    info = st.get("tool_info") if isinstance(st.get("tool_info"), dict) else {}
-    erro = info.get("error") if isinstance(info.get("error"), dict) else (st.get("error") or {})
-    msg = erro.get("message") if isinstance(erro, dict) else ""
-    idx = st.get("step_index")
-    if not isinstance(idx, int) or isinstance(idx, bool):
-        idx, sintetico = sintetico, sintetico - 1
-    etapas[idx] = (nome, estado, msg if isinstance(msg, str) else "")
-    ferramentas.append(f"{nome}:{estado}")
     return True, sintetico
 
 
@@ -231,24 +229,11 @@ def main():
 
     deadline = time.monotonic() + a.timeout
     os.umask(0o077)
-    runtime_dir = Path(a.runtime).resolve()
-    runtime_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
-    raiz = Path(tempfile.mkdtemp(prefix="agy-member.", dir=runtime_dir)).resolve()
-    ws = raiz / "workspace"
-    ws.mkdir()
-    _home, env = _stage_isolated_home(raiz, ws)
-    ajustes = raiz / "settings.json"
-    ajustes.write_text(json.dumps(SETTINGS), encoding="utf-8")
-
     texto = Path(a.prompt).read_text(encoding="utf-8")
     entrada = json.dumps({"event": "user", "message": {"content": texto}}, separators=(",", ":")) + "\n"
+    runtime_dir = Path(a.runtime).resolve()
+    runtime_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
     print_timeout = max(1, a.timeout - 10) if a.timeout > 1 else 1
-    cmd = [a.agy, "--disable-slash-commands", "--sandbox", "--settings", str(ajustes),
-           "--input-format", "stream-json", "--output-format", "stream-json",
-           "--model", a.model, "--print-timeout", f"{print_timeout}s"]
-    if a.effort:
-        cmd += ["--effort", a.effort]
-    cmd += ["--print", ""]
     proc = None
     pgid = None
 
@@ -332,30 +317,45 @@ def main():
         return 3
 
     try:
-        proc = subprocess.Popen(cmd, cwd=ws, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
-                                start_new_session=True)
-        pgid = proc.pid
-        rem_after_launch = deadline - time.monotonic()
-        if rem_after_launch <= 0:
-            return _abort_timeout()
-        reserve = min(2.0, rem_after_launch * 0.35)
-        comm_timeout = max(0.01, rem_after_launch - reserve)
-        try:
-            out, err = proc.communicate(entrada, timeout=comm_timeout)
-        except subprocess.TimeoutExpired as exc:
-            return _abort_timeout(_to_text(exc.stdout), _to_text(exc.stderr))
-        if time.monotonic() > deadline:
-            Path(a.log).write_text(out + "\n--- stderr\n" + err, encoding="utf-8")
-            print("agy: tempo esgotado", file=sys.stderr)
-            return 3
-        Path(a.log).write_text(out + "\n--- stderr\n" + err, encoding="utf-8")
-        if proc.returncode != 0:
-            print(f"agy: saiu com {proc.returncode}", file=sys.stderr)
-            return 3
-        return _validate_and_write_reply(out, Path(a.reply))
+        with tempfile.TemporaryDirectory(prefix="agy-member.", dir=runtime_dir) as raw_raiz:
+            raiz = Path(raw_raiz).resolve()
+            ws = raiz / "workspace"
+            ws.mkdir()
+            _home, env = _stage_isolated_home(raiz, ws)
+            ajustes = raiz / "settings.json"
+            ajustes.write_text(json.dumps(SETTINGS), encoding="utf-8")
+            cmd = [a.agy, "--disable-slash-commands", "--sandbox", "--settings", str(ajustes),
+                   "--input-format", "stream-json", "--output-format", "stream-json",
+                   "--model", a.model, "--print-timeout", f"{print_timeout}s"]
+            if a.effort:
+                cmd += ["--effort", a.effort]
+            cmd += ["--print", ""]
+            try:
+                proc = subprocess.Popen(cmd, cwd=ws, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                        stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
+                                        start_new_session=True)
+                pgid = proc.pid
+                rem_after_launch = deadline - time.monotonic()
+                if rem_after_launch <= 0:
+                    return _abort_timeout()
+                reserve = min(2.0, rem_after_launch * 0.35)
+                comm_timeout = max(0.01, rem_after_launch - reserve)
+                try:
+                    out, err = proc.communicate(entrada, timeout=comm_timeout)
+                except subprocess.TimeoutExpired as exc:
+                    return _abort_timeout(_to_text(exc.stdout), _to_text(exc.stderr))
+                if time.monotonic() > deadline:
+                    Path(a.log).write_text(out + "\n--- stderr\n" + err, encoding="utf-8")
+                    print("agy: tempo esgotado", file=sys.stderr)
+                    return 3
+                Path(a.log).write_text(out + "\n--- stderr\n" + err, encoding="utf-8")
+                if proc.returncode != 0:
+                    print(f"agy: saiu com {proc.returncode}", file=sys.stderr)
+                    return 3
+                return _validate_and_write_reply(out, Path(a.reply))
+            finally:
+                _reap_child()
     finally:
-        _reap_child()
         if prev_term is not None:
             signal.signal(signal.SIGTERM, prev_term)
         if prev_int is not None:

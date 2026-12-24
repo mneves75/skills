@@ -59,9 +59,10 @@ export async function parseGoMod(
 
 			// Require block start (or single-line `require ( mod v1.0.0 )`)
 			if (line === "require (" || line.startsWith("require (")) {
-				const closeIdx = line.indexOf(")");
+				const code = line.includes("//") ? line.slice(0, line.indexOf("//")).trim() : line;
+				const closeIdx = code.indexOf(")");
 				if (closeIdx !== -1) {
-					const inner = line.slice(line.indexOf("(") + 1, closeIdx).trim();
+					const inner = code.slice(code.indexOf("(") + 1, closeIdx).trim();
 					const dep = parseRequireLine(inner);
 					if (dep) {
 						if (dep.type === "development") {

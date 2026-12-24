@@ -34,4 +34,4 @@
 - **Direction options (owner choice)**:
   - **DIR-01**: Complete Rust/Java adapter parity and add `--static-only` / `--no-exec` mode to `tools/readiness-check.sh`.
   - **DIR-02**: Close the 15 remaining `collections/pstack` adaptation and disposition items tracked in `docs/specs/mneves-mode-router/skill-dispositions.md`.
-  - **DIR-03**: Review the 26 standing waivers / 4 `FAIL` rows before `2027-01-25` and evaluate `mneves-mode` v3's 30-day falsifier (`2026-12-27`).
+  - **DIR-03**: Review the 27 standing waivers / 4 `FAIL` rows before `2027-01-25` and evaluate `mneves-mode` v3's 30-day falsifier (`2026-12-27`).

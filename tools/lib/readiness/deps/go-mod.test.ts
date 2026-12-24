@@ -46,3 +46,19 @@ require (
 		],
 	});
 });
+
+test("ignores parentheses in trailing comment on require block header", async () => {
+	const result = await parse(`
+module example.com/commented
+go 1.22
+
+require ( // tools (dev)
+	github.com/stretchr/testify v1.9.0
+)
+`);
+	expect(result).toMatchObject({
+		dependencies: [
+			{ name: "github.com/stretchr/testify", version: "v1.9.0", type: "production" },
+		],
+	});
+});
