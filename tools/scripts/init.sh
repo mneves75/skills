@@ -63,7 +63,12 @@ optional python3.11 "the ship-deploy floor compile check"
 
 state_tools="absent"; [ -x tools/node_modules/.bin/biome ] && state_tools="present"
 state_ref="absent"; [ -x .scratch/skills-ref/bin/agentskills ] && state_ref="present"
-git_top=$(git rev-parse --show-toplevel 2>/dev/null || true)
+git_top=""
+if git_top=$(git rev-parse --show-toplevel 2>/dev/null); then
+  :
+else
+  git_top=""
+fi
 in_repo_git=0
 if [ -n "$git_top" ] && [ "$(cd "$git_top" && pwd -P)" = "$root" ]; then
   in_repo_git=1
