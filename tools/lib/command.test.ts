@@ -61,7 +61,7 @@ test("inherited pipes from a detached daemon cannot extend the deadline", async 
 	const directory = await mkdtemp(join(tmpdir(), "readiness-daemon-"));
 	directories.push(directory);
 	const pidFile = join(directory, "pid");
-	const daemon = 'setTimeout(() => console.log("done"), 1200)';
+	const daemon = 'setTimeout(() => console.log("done"), 4000)';
 	const script = `
 		import { spawn } from "node:child_process";
 		import { writeFileSync } from "node:fs";
@@ -77,6 +77,8 @@ test("inherited pipes from a detached daemon cannot extend the deadline", async 
 			runCommand(200)`${process.execPath} --eval ${script}`,
 		).rejects.toThrow("Timeout");
 		expect(performance.now() - start).toBeLessThan(2500);
+		const daemonPid = Number(await Bun.file(pidFile).text());
+		expect(() => process.kill(daemonPid, 0)).not.toThrow();
 	} finally {
 		if (await Bun.file(pidFile).exists()) {
 			killIfRunning(Number(await Bun.file(pidFile).text()));

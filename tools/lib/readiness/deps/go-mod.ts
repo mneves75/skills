@@ -47,14 +47,14 @@ export async function parseGoMod(
 			const code = line.includes("//") ? line.slice(0, line.indexOf("//")).trim() : line;
 
 			// Module name
-			if (line.startsWith("module ")) {
-				moduleName = line.substring(7).trim();
+			if (code.startsWith("module ")) {
+				moduleName = code.substring(7).trim();
 				continue;
 			}
 
 			// Go version
-			if (line.startsWith("go ")) {
-				goVersion = line.substring(3).trim();
+			if (code.startsWith("go ")) {
+				goVersion = code.substring(3).trim();
 				continue;
 			}
 

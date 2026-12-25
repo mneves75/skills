@@ -2,6 +2,8 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { CheckContext } from "../../check-registry.js";
+import { sharedChecks } from "../../checks/shared.js";
 import { parseCargoToml } from "./cargo-toml.js";
 
 const directories: string[] = [];
@@ -95,4 +97,53 @@ anyhow = "1.0"
 			{ name: "anyhow", version: "1.0" },
 		],
 	});
+});
+
+test("preserves dependencies after multiline triple-quoted strings inside arrays and satisfies sharedChecks", async () => {
+	const directory = await mkdtemp(join(tmpdir(), "readiness-cargo-multi-"));
+	directories.push(directory);
+	const filepath = join(directory, "Cargo.toml");
+	await Bun.write(
+		filepath,
+		`
+[package.metadata]
+notes = ["""
+line
+"""]
+
+[package]
+name = "app"
+version = "0.1.0"
+
+[dependencies]
+tracing = "0.1"
+sentry = "0.34"
+`,
+	);
+	const result = await parseCargoToml(filepath);
+	expect(result).toMatchObject({
+		name: "app",
+		version: "0.1.0",
+		dependencies: [
+			{ name: "tracing", version: "0.1" },
+			{ name: "sentry", version: "0.34" },
+		],
+	});
+	const ctx: CheckContext = {
+		app: {
+			id: "app",
+			name: "app",
+			path: directory,
+			relativePath: ".",
+			type: "app",
+			language: "rust",
+			manifest: "Cargo.toml",
+			manifestPath: filepath,
+			isRoot: true,
+		},
+		repoRoot: directory,
+		options: {},
+	};
+	expect((await sharedChecks["structured-logging"]?.(ctx))?.pass).toBe(true);
+	expect((await sharedChecks["error-tracking"]?.(ctx))?.pass).toBe(true);
 });

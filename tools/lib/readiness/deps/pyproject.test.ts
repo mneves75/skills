@@ -2,6 +2,8 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { CheckContext } from "../../check-registry.js";
+import { sharedChecks } from "../../checks/shared.js";
 import { parsePyProject } from "./pyproject.js";
 
 const directories: string[] = [];
@@ -72,8 +74,8 @@ pytest = "^8.0"
 
 test("preserves PEP 621 dependencies and optional development dependencies", async () => {
 	const result = await parse(`
-project.name = "safe-project"
 [project]
+name = "safe-project"
 dependencies = ["requests>=2.0"]
 [project.optional-dependencies]
 test = ["pytest>=8.0"]
@@ -130,4 +132,51 @@ foo = { extras = [
 	expect(result?.dependencies).toEqual([
 		{ name: "foo", version: "^1.0", type: "production", optional: undefined },
 	]);
+});
+
+test("preserves dependencies after multiline triple-quoted strings, full extras version ranges, and satisfies sharedChecks", async () => {
+	const directory = await mkdtemp(join(tmpdir(), "readiness-py-multi-"));
+	directories.push(directory);
+	const filepath = join(directory, "pyproject.toml");
+	await Bun.write(
+		filepath,
+		`
+[tool.example]
+notes = ["""
+line
+"""]
+
+[project]
+name = "app"
+version = "0.1.0"
+dependencies = ["structlog", "sentry-sdk", "zope.interface[docs]>=6.0,<7"]
+`,
+	);
+	const result = await parsePyProject(filepath);
+	expect(result).toMatchObject({
+		name: "app",
+		version: "0.1.0",
+		dependencies: [
+			{ name: "structlog", version: "*" },
+			{ name: "sentry-sdk", version: "*" },
+			{ name: "zope-interface", version: ">=6.0,<7" },
+		],
+	});
+	const ctx: CheckContext = {
+		app: {
+			id: "app",
+			name: "app",
+			path: directory,
+			relativePath: ".",
+			type: "app",
+			language: "python",
+			manifest: "pyproject.toml",
+			manifestPath: filepath,
+			isRoot: true,
+		},
+		repoRoot: directory,
+		options: {},
+	};
+	expect((await sharedChecks["structured-logging"]?.(ctx))?.pass).toBe(true);
+	expect((await sharedChecks["error-tracking"]?.(ctx))?.pass).toBe(true);
 });

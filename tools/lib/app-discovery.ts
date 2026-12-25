@@ -17,6 +17,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileExists, readJson, readText } from "./files.js";
 import type { Language } from "./language-detection.js";
+import { parseSafeToml } from "./readiness/deps/toml.js";
 
 // ============================================================================
 // Types
@@ -260,76 +261,28 @@ async function detectWorkspaceConfig(
 	const cargoPath = path.join(repoRoot, "Cargo.toml");
 	if (await fileExists(cargoPath)) {
 		const content = await readText(cargoPath);
-		if (content?.includes("[workspace]")) {
-			return {
-				type: "cargo",
-				patterns: extractCargoWorkspaceMembers(content),
-				configPath: cargoPath,
-			};
+		if (content) {
+			const parsed = parseSafeToml(content);
+			const workspace = parsed?.["workspace"];
+			if (
+				typeof workspace === "object" &&
+				workspace !== null &&
+				!Array.isArray(workspace)
+			) {
+				const rawMembers = (workspace as Record<string, unknown>)["members"];
+				const patterns = Array.isArray(rawMembers)
+					? rawMembers.filter((m): m is string => typeof m === "string")
+					: [];
+				return {
+					type: "cargo",
+					patterns,
+					configPath: cargoPath,
+				};
+			}
 		}
 	}
 
 	return undefined;
-}
-
-/** Find the first occurrence of `target` outside single- or double-quoted strings. */
-function findUnquotedChar(line: string, target: string): number {
-	let inQuote = "";
-	for (let i = 0; i < line.length; i++) {
-		const ch = line[i];
-		if (inQuote === '"' && ch === "\\" && i + 1 < line.length) {
-			i++;
-			continue;
-		}
-		if (!inQuote && (ch === '"' || ch === "'")) {
-			inQuote = ch;
-		} else if (inQuote && ch === inQuote) {
-			inQuote = "";
-		} else if (!inQuote && ch === target) {
-			return i;
-		}
-	}
-	return -1;
-}
-
-/** Extract `[workspace] members` entries while ignoring comments and quoted brackets. */
-function extractCargoWorkspaceMembers(content: string): string[] {
-	const patterns: string[] = [];
-	const lines = content.split("\n");
-	let inWorkspaceSection = false;
-	let inMembers = false;
-	for (const rawLine of lines) {
-		const line = stripInlineHashComment(rawLine).trim();
-		if (!line) continue;
-		if (line.startsWith("[") && line.endsWith("]")) {
-			inWorkspaceSection = line === "[workspace]";
-			inMembers = false;
-			continue;
-		}
-		if (!inWorkspaceSection) continue;
-		if (!inMembers && /^members\s*=/.test(line)) {
-			const start = findUnquotedChar(line, "[");
-			if (start !== -1) {
-				const close = findUnquotedChar(line.slice(start + 1), "]");
-				const segment =
-					close !== -1
-						? line.slice(start + 1, start + 1 + close)
-						: line.slice(start + 1);
-				const members = segment.match(/"([^"]+)"/g);
-				if (members) patterns.push(...members.map((m) => m.slice(1, -1)));
-				if (close === -1) inMembers = true;
-			}
-			continue;
-		}
-		if (inMembers) {
-			const closing = findUnquotedChar(line, "]");
-			const segment = closing === -1 ? line : line.slice(0, closing);
-			const members = segment.match(/"([^"]+)"/g);
-			if (members) patterns.push(...members.map((m) => m.slice(1, -1)));
-			if (closing !== -1) inMembers = false;
-		}
-	}
-	return patterns;
 }
 
 /** Strip an inline `#` comment outside single- or double-quoted strings. */

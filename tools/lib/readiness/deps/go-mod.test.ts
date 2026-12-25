@@ -80,3 +80,14 @@ replace example.com/quoted => ./local
 		{ name: "example.com/quoted", version: "v2.0.0", type: "production" },
 	]);
 });
+
+test("strips trailing comments from root module and go version metadata", async () => {
+	const result = await parse(`
+module example.com/meta // root module
+go 1.22 // toolchain floor
+`);
+	expect(result).toMatchObject({
+		name: "example.com/meta",
+		version: "1.22",
+	});
+});

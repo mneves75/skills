@@ -82,7 +82,7 @@ test("pnpm workspace preserves unquoted '#' inside paths and cargo preserves quo
 	directories.push(cargoDir);
 	await Bun.write(join(cargoDir, "Cargo.toml"), [
 		"[workspace]",
-		'members = ["crates/[a]", "crates/b"]',
+		"members = [\"crates/[a]\", 'crates/b']",
 	].join("\n"));
 	expect((await discoverApps(cargoDir)).workspaceConfig?.patterns).toEqual([
 		"crates/[a]",
