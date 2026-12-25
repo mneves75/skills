@@ -14,13 +14,18 @@ measure whether a *target* codebase is ready for agents.
 
 ## Where things stand
 
-- **3.0.3 candidate** (after 3.0.2 `9d19638`): hardens the eval harness (`tools/scripts/eval_cli.py`),
-  readiness TOML/workspace/TS-adapter checks, flaky Bun test deadlines, `council` `agy_member.py`
-  credential staging and complexity (+ `skills/council/tests/test_agy_member.py`), `srs_db.py` WAL
-  and connection lifecycle, `mneves-motion-film` empty/silent-audio guards, `.githooks/pre-commit`
-  and `init.sh` hook wiring, batched `marked` link extraction in `check-catalog-hygiene.py`,
-  `routing-eval` rev 20, and doc/review alignment (`HOWTO.md`, `PRODUCT.md`, `plans/`, `autoreview`,
-  `mneves-fable-orchestrator`). Binding results live in private gate records and the `v3.0.3` tag message.
+- **3.0.4 candidate** (after 3.0.3 `00c78d2`): hardens the eval harness (`tools/scripts/eval_cli.py`),
+  readiness TOML (`parseSafeToml` via `Bun.TOML.parse`)/workspace/TS-adapter checks, flaky Bun test
+  deadlines (`Atomics.wait` daemon check), `council` `agy_member.py` credential staging and complexity
+  (+ `skills/council/tests/test_agy_member.py`), `srs_db.py` WAL and connection lifecycle,
+  `mneves-motion-film` empty/silent-audio guards, `.githooks/pre-commit` and `init.sh` hook wiring,
+  batched `marked` link extraction in `check-catalog-hygiene.py`, `routing-eval` rev 20, and
+  doc/review alignment (`HOWTO.md`, `PRODUCT.md`, `plans/`, `autoreview`, `mneves-fable-orchestrator`).
+  Binding results live in private gate records and the `v3.0.4` tag message.
+- **3.0.3** (PR #118, merge `00c78d2`, tag `v3.0.3`, tree `9348499`, CI `51813031695`, Pages
+  `51815429796`): applies Dependabot updates `#109`–`#112` (`actions/upload-pages-artifact` `v5.0.1`,
+  `@biomejs/biome` `^2.6.11`, `typescript` `^7.1.2`, `marked` `18.4.2`), refreshes `tools/bun.lock`,
+  and rebuilds `site/`. Binding results live in private gate records and the `v3.0.3` tag message.
 - **3.0.2** (PR #117, merge `9d19638`, tag `v3.0.2`, tree `58d0712`, CI `51593891451`, Pages
   `51597062904`): adds effective cost-per-task and reasoning-effort discipline to
   `mneves-fable-orchestrator`, aligns `HOWTO.md` and `docs/usage-efficiency.md`, updates
