@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.3] - 2026-12-24
+
+Applies Dependabot dependency updates `#109`–`#112` across the GitHub Pages workflow and `tools/` dev dependencies, and rebuilds `site/`.
+
+### Changed
+- **GitHub Pages workflow (`#109`)**: updated `actions/upload-pages-artifact` in `.github/workflows/static.yml` from `v3` (`56afc609e74202658d3ffba0e8f6dda462b719fa`) to `v5.0.1` (`184611a949513b20f61dfa428290541c8711cfdf`).
+- **`tools/` dev dependencies (`#110`, `#111`, `#112`)**: updated `@biomejs/biome` from `^2.6.4` to `^2.6.11`, `typescript` from `^5.9.3` to `^7.1.2`, and `marked` from `18.0.13` to `18.4.2`, with refreshed `tools/bun.lock`.
+- **Site & release metadata**: rebuilt `site/howto.html` and `site/index.html` using `marked` `18.4.2` and bumped `VERSION`, `README.md`, and `MEMORY.md` to `3.0.3`.
+
 ## [3.0.2] - 2026-12-24
 
 Adds effective cost-per-task and reasoning-effort discipline to `mneves-fable-orchestrator`, aligns its usage guides, and folds `v2.9.1`–`v3.0.1` release records into the readiness ledger.
