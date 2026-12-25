@@ -64,6 +64,7 @@ collection does not automatically change those instructions in other projects.
 | [`mneves-ship-deploy`](#mneves-ship-deploy) | prepare verified staging, then approve the exact candidate before production | "ship-staging" or "ship-prod" |
 | [`mneves-youtube-decision-system`](#mneves-youtube-decision-system) | research, package, hook, script, and diagnose YouTube long-form or Shorts | "plan and script a YouTube video using revealed-preference research and the 4 Ps hook" |
 | [`mneves-openbot-routine-pre-wake-checks`](#mneves-openbot-routine-pre-wake-checks) | gate scheduled OpenBot routines with fail-open compiled Go pre-wake checks and code-mode batching | "add compiled Go pre-wake checkScripts to my active OpenBot routines" |
+| [`mneves-bot-mncode-bridge`](#mneves-bot-mncode-bridge) | carry the originating mncode thread id on OpenBot notices so approved replies return to the same thread | "wire OpenBot notices to reply back into this mncode thread" |
 
 ---
 
@@ -830,7 +831,7 @@ fact with `codex-lane adopt <lane> <thread-id>`.
 - One goal per dispatch. A grab-bag spec produces a grab-bag diff.
 - Pair every hard "never" in a spec with an exit ("if the gate fails after honest attempts, stop and report"). A cornered executor satisfies the letter of the rule in ways you will not like.
 - Keep small direct edits in the current session; delegation costs more than it saves.
-- Judge seat cost by total tokens, turns, and wall time per accepted task rather than list price per token: pushing the economy executor to maximum reasoning effort can cost more and finish slower than an ordinary worker, while dialing a flagship down to minimal effort can hurt coding and long-document quality.
+- Judge seat cost by total tokens, turns, and wall time per accepted task rather than list price per token: pushing the economy executor to maximum reasoning effort can cost more and finish slower than an ordinary worker, while dialing a heavy executor, planner, or reviewer down to minimal effort can hurt coding and long-document quality.
 - Verify the real diff and focused proof. Add a fresh-context review when task risk or a gate
   requires it.
 - A lane is bound to the directory and sandbox flags it started with, on purpose: resuming

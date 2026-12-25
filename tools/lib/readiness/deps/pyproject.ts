@@ -7,6 +7,7 @@
  * Also supports requirements.txt as fallback.
  */
 
+import { parseSafeToml } from "./toml.js";
 import type {
 	Dependency,
 	DependencyManifest,
@@ -71,7 +72,7 @@ export async function parsePyProject(
 		}
 
 		const content = await file.text();
-		const pyproject = parseToml(content);
+		const pyproject = parseSafeToml(content) as PyProject | null;
 		if (!pyproject) return null;
 
 		const dependencies: Dependency[] = [];
@@ -262,21 +263,21 @@ function parsePep508(spec: string): Dependency | null {
 	}
 
 	// Remove extras
-	const extrasMatch = name.match(/^([a-zA-Z0-9_-]+)\[/);
+	const extrasMatch = name.match(/^([a-zA-Z0-9_.-]+)\[/);
 	if (extrasMatch) {
-		name = extrasMatch[1] ?? name;
-		const bracketEnd = spec.indexOf("]");
+		const bracketEnd = name.indexOf("]");
 		if (bracketEnd !== -1) {
-			const afterBracket = spec.substring(bracketEnd + 1).trim();
-			// Extract version from after extras
-			const versionMatch = afterBracket.match(/^([><=!~]+[\d.]+)/);
+			const afterBracket = name.substring(bracketEnd + 1).trim();
+			// Extract full version specifier after extras
+			const versionMatch = afterBracket.match(/^([><=!~].+)$/);
 			if (versionMatch?.[1]) {
-				version = versionMatch[1];
+				version = versionMatch[1].trim();
 			}
 		}
+		name = extrasMatch[1] ?? name;
 	} else {
 		// Parse version constraint
-		const versionMatch = name.match(/^([a-zA-Z0-9_-]+)([><=!~].+)$/);
+		const versionMatch = name.match(/^([a-zA-Z0-9_.-]+)([><=!~].+)$/);
 		if (versionMatch) {
 			name = versionMatch[1] ?? name;
 			version = versionMatch[2] ?? version;
@@ -289,7 +290,7 @@ function parsePep508(spec: string): Dependency | null {
 	if (!name) return null;
 
 	return {
-		name: name.toLowerCase().replace(/_/g, "-"),
+		name: name.toLowerCase().replace(/[_.]+/g, "-"),
 		version,
 		type: "production",
 	};
@@ -316,208 +317,4 @@ function parsePoetryDep(
 		type: "production",
 		optional: spec.optional,
 	};
-}
-
-/**
- * Simple TOML parser for pyproject.toml
- * Handles the common cases without external dependencies
- */
-function parseToml(content: string): PyProject | null {
-	try {
-		const result: Record<string, unknown> = Object.create(null);
-		const lines = content.split("\n");
-		let currentSection: string[] = [];
-		let currentObject: Record<string, unknown> = result;
-		let inMultilineArray = false;
-		let multilineArrayContent = "";
-		let multilineArrayKey = "";
-
-		for (let line of lines) {
-
-			// Handle multiline arrays
-			if (inMultilineArray) {
-				multilineArrayContent += line;
-				if (line.includes("]")) {
-					inMultilineArray = false;
-					// Parse the complete array
-					const arrayContent = multilineArrayContent
-						.replace(/^\[/, "")
-						.replace(/\]$/, "")
-						.trim();
-					const items = arrayContent
-						.split(",")
-						.map((s) => s.trim())
-						.filter(Boolean)
-						.map((s) => s.replace(/^["']|["']$/g, ""));
-
-					setNestedValue(currentObject, multilineArrayKey, items);
-					multilineArrayContent = "";
-					multilineArrayKey = "";
-				}
-				continue;
-			}
-
-			line = line.trim();
-
-			// Skip empty lines and comments
-			if (!line || line.startsWith("#")) continue;
-
-			// Section header
-			if (line.startsWith("[")) {
-				// The name class excludes both brackets so it cannot overlap `\[+` and backtrack quadratically.
-				const sectionMatch = line.match(/^\[+([^[\]]+)\]+$/);
-				if (sectionMatch) {
-					currentSection = (sectionMatch[1] ?? "").split(".").map((s) => s.trim());
-					currentObject = ensurePath(result, currentSection);
-				}
-				continue;
-			}
-
-			// Key-value pair
-			const kvMatch = line.match(/^([^=]+)=(.*)$/);
-			if (kvMatch) {
-				const [, rawKey = "", rawValue = ""] = kvMatch;
-				const key = rawKey.trim();
-				const value = rawValue.trim();
-
-				// Start of multiline array
-				if (value.startsWith("[") && !value.includes("]")) {
-					inMultilineArray = true;
-					multilineArrayContent = value;
-					multilineArrayKey = key;
-					continue;
-				}
-
-				// Parse value
-				const parsedValue = parseTomlValue(value);
-				setNestedValue(currentObject, key, parsedValue);
-			}
-		}
-
-		return result as PyProject;
-	} catch {
-		return null;
-	}
-}
-
-function parseTomlValue(value: string): unknown {
-	// String
-	if (
-		(value.startsWith('"') && value.endsWith('"')) ||
-		(value.startsWith("'") && value.endsWith("'"))
-	) {
-		return value.slice(1, -1);
-	}
-
-	// Boolean
-	if (value === "true") return true;
-	if (value === "false") return false;
-
-	// Array
-	if (value.startsWith("[") && value.endsWith("]")) {
-		const arrayContent = value.slice(1, -1).trim();
-		if (!arrayContent) return [];
-
-		// Split by comma, handling quoted strings
-		const items: string[] = [];
-		let current = "";
-		let inQuotes = false;
-		let quoteChar = "";
-
-		for (const char of arrayContent) {
-			if ((char === '"' || char === "'") && !inQuotes) {
-				inQuotes = true;
-				quoteChar = char;
-			} else if (char === quoteChar && inQuotes) {
-				inQuotes = false;
-			} else if (char === "," && !inQuotes) {
-				items.push(current.trim());
-				current = "";
-				continue;
-			}
-			current += char;
-		}
-		if (current.trim()) {
-			items.push(current.trim());
-		}
-
-		return items.map(parseTomlValue);
-	}
-
-	// Inline table
-	if (value.startsWith("{") && value.endsWith("}")) {
-		const tableContent = value.slice(1, -1).trim();
-		const result: Record<string, unknown> = Object.create(null);
-		// Simple inline table parsing
-		const pairs = tableContent.split(",");
-		for (const pair of pairs) {
-			const kv = pair.split("=");
-			if (kv.length === 2) {
-				const [rawK = "", rawV = ""] = kv;
-				const k = rawK.trim();
-				validatePath(k.split("."));
-				const v = parseTomlValue(rawV.trim());
-				result[k] = v;
-			}
-		}
-		return result;
-	}
-
-	// Number
-	if (/^-?\d+(\.\d+)?$/.test(value)) {
-		return Number(value);
-	}
-
-	// Return as string
-	return value;
-}
-
-function ensurePath(
-	obj: Record<string, unknown>,
-	path: string[],
-): Record<string, unknown> {
-	validatePath(path);
-	let current = obj;
-	for (const key of path) {
-		if (!Object.hasOwn(current, key)) {
-			current[key] = Object.create(null);
-		}
-		current = current[key] as Record<string, unknown>;
-	}
-	return current;
-}
-
-function setNestedValue(
-	obj: Record<string, unknown>,
-	key: string,
-	value: unknown,
-): void {
-	const parts = key.split(".");
-	const lastKey = validatePath(parts);
-	let current = obj;
-
-	for (const part of parts.slice(0, -1)) {
-		if (!Object.hasOwn(current, part)) {
-			current[part] = Object.create(null);
-		}
-		current = current[part] as Record<string, unknown>;
-	}
-
-	current[lastKey] = value;
-}
-
-/** Reject an empty or prototype-polluting TOML path; return its last key. */
-function validatePath(parts: string[]): string {
-	if (
-		parts.some((part) =>
-			["__proto__", "constructor", "prototype"].includes(
-				part.trim().replace(/^["']|["']$/g, ""),
-			),
-		)
-	) {
-		throw new Error("Unsafe TOML path");
-	}
-	const last = parts.at(-1);
-	if (last === undefined) throw new Error("Empty TOML path");
-	return last;
 }

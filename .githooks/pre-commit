@@ -14,9 +14,16 @@ CONFIG="$SCRIPT_DIR/../sgconfig.yml"
 ROOT="$(git rev-parse --show-toplevel)"
 cd "$ROOT"
 
+AST_GREP=""
+if command -v ast-grep >/dev/null 2>&1; then
+  AST_GREP="$(command -v ast-grep)"
+elif [ -x "$SCRIPT_DIR/../tools/node_modules/.bin/ast-grep" ]; then
+  AST_GREP="$SCRIPT_DIR/../tools/node_modules/.bin/ast-grep"
+fi
+
 status=0
 while IFS= read -r -d '' file; do
-  if ! command -v ast-grep >/dev/null 2>&1; then
+  if [ -z "$AST_GREP" ]; then
     echo "pre-commit: ast-grep not found on PATH; cannot verify. Blocking commit." >&2
     echo "pre-commit: install it — https://ast-grep.github.io/guide/quick-start.html" >&2
     exit 1
@@ -26,8 +33,15 @@ while IFS= read -r -d '' file; do
     status=1
     continue
   fi
-  if ! ast-grep scan --config "$CONFIG" -- "$file"; then
-    echo "pre-commit: '$file' contains 'as any'. Replace with 'unknown' + a narrowing guard." >&2
+  if "$AST_GREP" scan --config "$CONFIG" -- "$file"; then
+    :
+  else
+    ast_rc=$?
+    if [ "$ast_rc" -eq 1 ]; then
+      echo "pre-commit: '$file' contains 'as any'. Replace with 'unknown' + a narrowing guard." >&2
+    else
+      echo "pre-commit: ast-grep failed to run on '$file' (exit $ast_rc)." >&2
+    fi
     status=1
   fi
 done < <(git diff --cached --name-only --diff-filter=ACMR -z -- '*.ts' '*.tsx')

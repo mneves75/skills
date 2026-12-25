@@ -109,6 +109,21 @@ class ErrorsAreExceptions(unittest.TestCase):
             card = self.srs.add_card("Still writable?", "Yes.")
         self.assertEqual(self.srs.record_review(card, 4)["repetitions"], 1)
 
+    def test_init_enables_wal_and_reads_work_without_journal_switch(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            db_path = self.srs.init_db()
+            self.srs.add_card("Read-only check?", "Yes.")
+        conn = sqlite3.connect(str(db_path))
+        try:
+            mode = conn.execute("PRAGMA journal_mode").fetchone()[0]
+        finally:
+            conn.close()
+        self.assertEqual(mode.lower(), "wal")
+        db_path.chmod(0o444)
+        self.addCleanup(db_path.chmod, 0o644)
+        self.assertEqual(self.srs.get_stats()["total_cards"], 1)
+        self.assertEqual(len(self.srs.list_cards()), 1)
+
     def test_cli_reports_errors_with_exit_status_1(self):
         for argv, message in ((["stats"], "Run 'init' first"), (["review", "--card-id", "999", "--quality", "4"], "Card #999 not found")):
             if argv[0] == "review":

@@ -118,10 +118,14 @@ operating-system updates.
   to use (OpenAI unless you changed it), under that account's terms.
 - `council` keeps each deliberation in a private session directory outside your project
   (conventional default `~/.council/`): the task, the plan, and every member's prompt, reply
-  and log. It never prunes them, and it starts other authenticated CLIs (Claude, Codex or
-  pi), each under a read-only or restricted configuration. The task and plan you approve
-  leave your machine to those providers under their own retention terms, and each member CLI
-  keeps its own sessions under its own configuration.
+  and log. It never prunes them, and it starts other authenticated CLIs (Claude, Codex, pi, or
+  `agy` via `agy_member.py`). During an `agy` call only, `agy_member.py` creates an ephemeral
+  `TemporaryDirectory` under `--runtime` with an isolated HOME holding a macOS Keychains symlink
+  and temporary `0600` copies of the portable OAuth token (if present) or default gcloud ADC
+  file (if `AGY_ADC_AUTH` is enabled without `GOOGLE_APPLICATION_CREDENTIALS`); that directory is
+  removed on exit (an abrupt `SIGKILL` could leave an `agy-member.*` folder behind). The task and
+  plan you approve leave your machine to those providers under their own retention terms, and
+  each member CLI keeps its own sessions under its own configuration.
 - `pr-wait` (in `babysit-pr`) keeps one small state file per watched PR in
   `~/.local/state/pr-wait/` (`<owner>__<repo>__<number>.json` and its lock): ids of reported
   events (comment ids, head commits, and the names of failed or billing-blocked checks with the
@@ -150,8 +154,8 @@ keeps no copy. To erase:
 1. **Local files the tools wrote.** Delete the readiness reports you asked for (`--output`),
    autoreview's `--output`, `--json-output` and `--status-output` files, `.ai-learn/srs.db`
    and any SRS exports, the `codex-lane` files listed above, the `pr-wait` state files, the `council` session directory
-   (delete each session whole, after reading it, rather than a wildcard that could match
-   another run), and the `security-audit` output directories. Each lives where you chose or
+   (delete each session whole, after reading it, including any `agy-member.*` folder left by an
+   abrupt `SIGKILL`, rather than a wildcard that could match another run), and the `security-audit` output directories. Each lives where you chose or
    where this file says; the tools shipped here keep no second copy of their own.
 2. **Provider copies.** Review inputs sent by autoreview, and prompts your agent sends while
    following a skill, are kept under that provider's own retention terms. Delete them through

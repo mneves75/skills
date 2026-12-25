@@ -40,6 +40,7 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 from frontmatter import read_skill_frontmatter  # noqa: E402
+import eval_cli  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 CASES = ROOT / "tools/catalog-eval/cases.json"
@@ -189,67 +190,21 @@ def validate_cases(spec: object, skill_names: set[str]) -> list[str]:
 
 
 def tool_use(events: str) -> list[str]:
-    seen: list[str] = []
-    for line in events.splitlines():
-        try:
-            event = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        item = event.get("item") if isinstance(event, dict) else None
-        if isinstance(item, dict):
-            kind = str(item.get("type", "unknown"))
-            if kind not in ("agent_message", "reasoning") and kind not in seen:
-                seen.append(kind)
-    return seen
+    return eval_cli.tool_use(events)
 
 
 def ask_claude(cmd: list[str], prompt: str, schema: dict, work: Path) -> tuple[int, str, dict | None, list[str]]:
-    argv = [
-        *cmd, "--safe-mode", "--setting-sources", "user", "--strict-mcp-config",
-        "--disallowedTools", "mcp__*", "--print", "--no-session-persistence",
-        "--output-format", "json", "--json-schema", json.dumps(schema), "--tools", "",
-        "--model", CLAUDE_MODEL, "--effort", CLAUDE_EFFORT,
-    ]
-    p = subprocess.run(argv, cwd=work, input=prompt, capture_output=True, text=True, timeout=CALL_TIMEOUT)
-    answer = None
-    if p.returncode == 0:
-        parsed = json.loads(p.stdout)
-        if (
-            isinstance(parsed, dict)
-            and parsed.get("is_error") is False
-            and isinstance(parsed.get("structured_output"), dict)
-        ):
-            answer = parsed["structured_output"]
-    return p.returncode, p.stdout + p.stderr[-2000:], answer, []
+    return eval_cli.ask_claude(
+        cmd, prompt, work,
+        model=CLAUDE_MODEL, effort=CLAUDE_EFFORT, timeout=CALL_TIMEOUT, schema=schema,
+    )
 
 
 def ask_codex(cmd: list[str], prompt: str, schema: dict, work: Path) -> tuple[int, str, dict | None, list[str]]:
-    schema_path, out_path = work / "schema.json", work / "answer.json"
-    schema_path.write_text(json.dumps(schema), encoding="utf-8")
-    out_path.unlink(missing_ok=True)
-    argv = [
-        *cmd, "exec", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check",
-        "--ephemeral", "-s", "read-only", "--disable", "shell_tool", "--json",
-        "-m", CODEX_MODEL, "-c", f"model_reasoning_effort={CODEX_EFFORT}",
-        "-c", "project_doc_max_bytes=0",
-        "-C", str(work), "--output-schema", str(schema_path), "-o", str(out_path), "-",
-    ]
-    try:
-        p = subprocess.run(argv, cwd=work, input=prompt, capture_output=True, text=True, timeout=CALL_TIMEOUT)
-        code, events, stderr = p.returncode, p.stdout, p.stderr
-    except subprocess.TimeoutExpired as exc:
-        partial = exc.stdout or ""
-        events = partial.decode(errors="replace") if isinstance(partial, bytes) else partial
-        code, stderr = -1, f"timed out after {exc.timeout} seconds"
-    used = tool_use(events)
-    try:
-        final = out_path.read_text(encoding="utf-8")
-        parsed = json.loads(final)
-    except (OSError, ValueError) as exc:
-        final, parsed = f"unreadable answer: {exc!r}", None
-    answer = parsed if code == 0 and not used and isinstance(parsed, dict) else None
-    raw = events + "\n--- answer (-o) ---\n" + final + "\n--- stderr tail ---\n" + stderr[-2000:]
-    return code, raw, answer, used
+    return eval_cli.ask_codex(
+        cmd, prompt, work,
+        model=CODEX_MODEL, effort=CODEX_EFFORT, timeout=CALL_TIMEOUT, schema=schema,
+    )
 
 
 def normalize_answer(answer: object) -> dict | None:

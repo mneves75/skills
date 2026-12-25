@@ -17,7 +17,7 @@ Users install with `npx skills@latest add mneves75/skills` or a plain `git clone
 │   ├── autoreview/                # Portable AI review CLI + security tests (MIT)
 │   ├── chaos-engineering/         # Local diff-scoped adversarial regression testing, prod code read-only (MIT, adapted)
 │   ├── babysit-pr/                # PR watcher skill + scripts/pr-wait and its fake-gh test (MIT, adapted)
-│   ├── council/                   # Bounded independent CLI plan deliberation (MIT, adapted)
+│   ├── council/                   # Bounded independent CLI plan deliberation (+ scripts/, tests/) (MIT, adapted)
 │   ├── full-stop/                 # Unattended change to a ready, never-merged PR (MIT, adapted)
 │   ├── leaving-pr-comments/       # Attribution and style for agent-posted GitHub comments (MIT, adapted)
 │   ├── modernize/                 # Rebase an aging PR and decide whether it should exist (MIT, adapted)
@@ -75,6 +75,7 @@ python3 tools/scripts/check-readiness-catalog.py  # readiness catalogs, preserva
 bash tools/scripts/check-readiness-catalog.test   # planted-violation controls for the readiness catalog guard
 python3 skills/mneves-teach-back-srs/tests/test_srs_db.py    # SRS helper: concurrent reviews on a temporary database
 python3 skills/babysit-pr/tests/test_pr_wait.py              # pr-wait watcher against a fake gh (no network)
+python3 skills/council/tests/test_agy_member.py              # council agy member against a fake agy (no quota)
 python3 tools/scripts/routing-eval.py check   # routing-eval cases well formed, anchors still in the text: no model call
 python3 tools/scripts/routing-eval.test.py    # routing-eval checks, grader and `run` against fake claude/codex (no quota)
 python3 tools/scripts/t3-usage.test.py         # T3 per-project token coverage, synthetic SQLite only

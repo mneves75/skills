@@ -114,6 +114,27 @@ async function* sourceFiles(dir: string, extensions: ReadonlySet<string>): Async
 }
 
 /**
+ * Return true when any regular file under `root` matches `predicate`.
+ * Hidden directories, SCAN_SKIP_DIRS, and symlinks are skipped.
+ */
+export async function hasMatchingFile(
+	root: string,
+	predicate: (filename: string) => boolean,
+): Promise<boolean> {
+	const entries = await readdir(root, { withFileTypes: true }).catch(() => []);
+	for (const entry of entries) {
+		if (entry.name.startsWith(".") || SCAN_SKIP_DIRS.has(entry.name)) continue;
+		const full = path.join(root, entry.name);
+		if (entry.isDirectory()) {
+			if (await hasMatchingFile(full, predicate)) return true;
+		} else if (entry.isFile() && predicate(entry.name)) {
+			return true;
+		}
+	}
+	return false;
+}
+
+/**
  * Count source lines under `root` matching `pattern` in files with the given extensions.
  * String literals are ignored. Hidden directories (`.git`, `.venv`) and SCAN_SKIP_DIRS are not scanned; unreadable files are skipped.
  */

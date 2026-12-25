@@ -195,6 +195,10 @@ assert "--json-schema" in sys.argv and sys.argv[sys.argv.index("--tools") + 1] =
 answers = json.loads(os.environ["FAKE_ANSWERS"])
 if answers.get("claude") == "error":
     print("boom", file=sys.stderr); sys.exit(1)
+if answers.get("claude") == "bad_json":
+    print("claude-raw-non-json-body")
+    print("claude-stderr-detail", file=sys.stderr)
+    sys.exit(0)
 marker, answer = next((m, a) for m, a in answers["cases"].items() if m in prompt)
 if answers.get("fail_first"):
     try:
@@ -217,8 +221,9 @@ if sys.argv[1:] == ["--version"]:
     print("fake-codex 1.0"); sys.exit(0)
 argv = sys.argv[1:]
 if argv[0] != "exec" or argv[-1] != "-" or "--json" not in argv \\
-        or not any(argv[i:i + 2] == ["--disable", "shell_tool"] for i in range(len(argv))):
-    print("fake codex: expected exec --json --disable shell_tool ... -", file=sys.stderr); sys.exit(3)
+        or not any(argv[i:i + 2] == ["--disable", "shell_tool"] for i in range(len(argv))) \\
+        or not any(argv[i:i + 2] == ["-c", "project_doc_max_bytes=0"] for i in range(len(argv))):
+    print("fake codex: expected exec --json --disable shell_tool -c project_doc_max_bytes=0 ... -", file=sys.stderr); sys.exit(3)
 prompt = sys.stdin.read()
 open(os.path.join(os.environ["FAKE_LOG"], "codex-" + uuid.uuid4().hex), "w").write(prompt)
 answers = json.loads(os.environ["FAKE_ANSWERS"])
@@ -238,6 +243,8 @@ if marker in answers.get("wrong_first", {}):
     except FileExistsError:
         pass
 print(json.dumps({"type": "thread.started", "thread_id": "t"}))
+for n, item in enumerate(answers.get("codex_item_objs", [])):
+    print(json.dumps({"type": "item.completed", "item": {"id": f"item_warn_{n}", **item}}))
 for n, kind in enumerate(answers.get("codex_items", ["reasoning", "agent_message"])):
     for event in ("item.started", "item.completed"):
         print(json.dumps({"type": event, "item": {"id": f"item_{n}", "type": kind}}))
@@ -477,6 +484,33 @@ class RunTests(unittest.TestCase):
         result = self.run_tool({"cases": RIGHT, "codex_items": ["reasoning", "agent_message", "reasoning"]})
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(self.summary()["per_case"]["C2/codex"]["pass"], 3)
+
+    def test_codex_warning_error_item_passes_but_non_warning_error_fails(self):
+        warn_res = self.run_tool({
+            "cases": RIGHT,
+            "codex_item_objs": [{"type": "error", "severity": "warning", "message": "project_doc_max_bytes"}],
+        })
+        self.assertEqual(warn_res.returncode, 0, warn_res.stdout + warn_res.stderr)
+        self.assertEqual(json.loads((self.out / "C1-codex-1.json").read_text())["tool_use"], [])
+
+        err_res = self.run_tool({
+            "cases": RIGHT,
+            "codex_item_objs": [{"type": "error", "message": "fatal item error"}],
+        })
+        self.assertEqual(err_res.returncode, 1, err_res.stdout + err_res.stderr)
+        rec = json.loads((self.out / "C1-codex-1.json").read_text())
+        self.assertEqual(rec["tool_use"], ["error"])
+        self.assertTrue(rec["error"])
+
+    def test_claude_non_json_exit_zero_preserves_stdout_and_stderr(self):
+        result = self.run_tool({"cases": RIGHT, "claude": "bad_json"})
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        rec = json.loads((self.out / "C1-claude-1.json").read_text())
+        self.assertTrue(rec["error"])
+        self.assertEqual(rec["exit"], 0)
+        raw = (self.out / "C1-claude-1.raw.txt").read_text()
+        self.assertIn("claude-raw-non-json-body", raw)
+        self.assertIn("claude-stderr-detail", raw)
 
     def test_case_subset_is_a_partial_run(self):
         result = self.run_tool({"cases": RIGHT}, "--cases-only", "C1")

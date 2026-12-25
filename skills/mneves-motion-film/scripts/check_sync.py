@@ -63,8 +63,12 @@ def flux(samples: array.array) -> list[float]:
 
 def strongest_attack(strength: list[float], t: float, window: float = 0.05) -> tuple[float, float]:
     """Time and strength of the strongest attack within ±window of t."""
+    if not strength:
+        return t, 0.0
     lo = max(1, int((t - window) * RATE / HOP))
     hi = min(len(strength) - 1, int((t + window) * RATE / HOP))
+    if lo > hi:
+        return t, 0.0
     best = max(range(lo, hi + 1), key=lambda i: strength[i])
     # The envelope rises fastest in the hop whose window has just taken the attack in,
     # so the attack sits at that window's end, not its start (measured: start reads 6 ms early).
@@ -92,7 +96,7 @@ def check_cues(timing: dict, sfx_dir: str, failures: list[str]) -> int:
         samples = decode(str(Path(sfx_dir) / f"sfx-{kind}.wav"))
         strength = flux(samples)
         # A stem left silent still has a floor, so a missing cue reads as missing.
-        stems[kind] = (samples, strength, max(max(strength) / 10, 0.05))
+        stems[kind] = (samples, strength, max(max(strength, default=0.0) / 10, 0.05))
     checked = 0
     for cue in timing["cues"]:
         t = cue["frame"] / fps
@@ -105,6 +109,9 @@ def check_cues(timing: dict, sfx_dir: str, failures: list[str]) -> int:
             continue
         lo = max(1, int((t - 0.05) * RATE / HOP))
         hi = min(len(strength) - 1, int((t + 0.05) * RATE / HOP))
+        if lo > hi:
+            failures.append(f"{cue['kind']} at frame {cue['frame']} is missing from the effects")
+            continue
         best = max(range(lo, hi + 1), key=lambda i: strength[i])
         delta = best * HOP / RATE - t
         if strength[best] < floor:

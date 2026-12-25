@@ -95,7 +95,6 @@ def connect() -> sqlite3.Connection:
         raise SrsError(f"Database not found at {path}. Run 'init' first.")
     conn = sqlite3.connect(str(path))
     conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA foreign_keys=ON")
     return conn
 
@@ -111,8 +110,11 @@ def init_db() -> Path:
         gitignore.write_text("*\n!.gitignore\n")
 
     conn = sqlite3.connect(str(db_path))
-    conn.executescript(SCHEMA)
-    conn.close()
+    try:
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.executescript(SCHEMA)
+    finally:
+        conn.close()
     print(f"Initialized SRS database at {db_path}")
     return db_path
 
@@ -157,13 +159,15 @@ def sm2_update(
 def add_session(topic: str, summary: str = "", gaps: int = 0, cards: int = 0) -> int:
     """Record a teach-back session. Returns session ID."""
     conn = connect()
-    cur = conn.execute(
-        "INSERT INTO sessions (topic, summary, gaps_found, cards_generated) VALUES (?, ?, ?, ?)",
-        (topic, summary, gaps, cards),
-    )
-    conn.commit()
-    session_id = cur.lastrowid
-    conn.close()
+    try:
+        cur = conn.execute(
+            "INSERT INTO sessions (topic, summary, gaps_found, cards_generated) VALUES (?, ?, ?, ?)",
+            (topic, summary, gaps, cards),
+        )
+        conn.commit()
+        session_id = cur.lastrowid
+    finally:
+        conn.close()
     show(f"Session #{session_id} recorded: {topic}")
     return session_id
 
@@ -199,50 +203,57 @@ def add_card(
 def get_due_cards(limit: int = 20) -> list[dict]:
     """Get cards due for review (next_review <= now)."""
     conn = connect()
-    rows = conn.execute(
-        """SELECT id, question, answer, context, tags, difficulty,
-                  ease_factor, interval_days, repetitions, next_review
-           FROM cards
-           WHERE deleted_at IS NULL AND next_review <= datetime('now')
-           ORDER BY next_review ASC
-           LIMIT ?""",
-        (limit,),
-    ).fetchall()
-    conn.close()
+    try:
+        rows = conn.execute(
+            """SELECT id, question, answer, context, tags, difficulty,
+                      ease_factor, interval_days, repetitions, next_review
+               FROM cards
+               WHERE deleted_at IS NULL AND next_review <= datetime('now')
+               ORDER BY next_review ASC
+               LIMIT ?""",
+            (limit,),
+        ).fetchall()
+    finally:
+        conn.close()
     return [dict(r) for r in rows]
 
 
 def record_review(card_id: int, quality: int) -> dict:
     """Record a review and update SM-2 scheduling. Returns updated card info."""
     conn = connect()
-    # Take the write lock before reading the schedule: a concurrent review then waits (up to the
-    # connection's busy timeout) and reads this review's result instead of overwriting it.
-    conn.execute("BEGIN IMMEDIATE")
-    card = conn.execute(
-        "SELECT * FROM cards WHERE id = ? AND deleted_at IS NULL", (card_id,)
-    ).fetchone()
-    if not card:
-        conn.rollback()
+    try:
+        # Take the write lock before reading the schedule: a concurrent review then waits (up to the
+        # connection's busy timeout) and reads this review's result instead of overwriting it.
+        conn.execute("BEGIN IMMEDIATE")
+        card = conn.execute(
+            "SELECT * FROM cards WHERE id = ? AND deleted_at IS NULL", (card_id,)
+        ).fetchone()
+        if not card:
+            conn.rollback()
+            raise SrsError(f"Card #{card_id} not found.")
+
+        new_reps, new_ef, new_interval = sm2_update(
+            quality, card["repetitions"], card["ease_factor"], card["interval_days"]
+        )
+        next_dt = datetime.now(timezone.utc) + timedelta(days=new_interval)
+        next_review = next_dt.strftime("%Y-%m-%d %H:%M:%S")
+
+        conn.execute(
+            """UPDATE cards
+               SET repetitions = ?, ease_factor = ?, interval_days = ?, next_review = ?
+               WHERE id = ?""",
+            (new_reps, new_ef, new_interval, next_review, card_id),
+        )
+        conn.execute(
+            "INSERT INTO reviews (card_id, quality) VALUES (?, ?)", (card_id, quality)
+        )
+        conn.commit()
+    except Exception:
+        if conn.in_transaction:
+            conn.rollback()
+        raise
+    finally:
         conn.close()
-        raise SrsError(f"Card #{card_id} not found.")
-
-    new_reps, new_ef, new_interval = sm2_update(
-        quality, card["repetitions"], card["ease_factor"], card["interval_days"]
-    )
-    next_dt = datetime.now(timezone.utc) + timedelta(days=new_interval)
-    next_review = next_dt.strftime("%Y-%m-%d %H:%M:%S")
-
-    conn.execute(
-        """UPDATE cards
-           SET repetitions = ?, ease_factor = ?, interval_days = ?, next_review = ?
-           WHERE id = ?""",
-        (new_reps, new_ef, new_interval, next_review, card_id),
-    )
-    conn.execute(
-        "INSERT INTO reviews (card_id, quality) VALUES (?, ?)", (card_id, quality)
-    )
-    conn.commit()
-    conn.close()
 
     return {
         "card_id": card_id,
@@ -257,45 +268,45 @@ def record_review(card_id: int, quality: int) -> dict:
 def get_stats() -> dict:
     """Get learning statistics."""
     conn = connect()
+    try:
+        total = conn.execute(
+            "SELECT COUNT(*) FROM cards WHERE deleted_at IS NULL"
+        ).fetchone()[0]
+        due = conn.execute(
+            "SELECT COUNT(*) FROM cards WHERE deleted_at IS NULL AND next_review <= datetime('now')"
+        ).fetchone()[0]
+        mastered = conn.execute(
+            "SELECT COUNT(*) FROM cards WHERE deleted_at IS NULL AND repetitions >= 5 AND ease_factor >= 2.5"
+        ).fetchone()[0]
+        struggling = conn.execute(
+            "SELECT COUNT(*) FROM cards WHERE deleted_at IS NULL AND ease_factor < 1.8"
+        ).fetchone()[0]
+        sessions_count = conn.execute("SELECT COUNT(*) FROM sessions").fetchone()[0]
+        reviews_count = conn.execute("SELECT COUNT(*) FROM reviews").fetchone()[0]
 
-    total = conn.execute(
-        "SELECT COUNT(*) FROM cards WHERE deleted_at IS NULL"
-    ).fetchone()[0]
-    due = conn.execute(
-        "SELECT COUNT(*) FROM cards WHERE deleted_at IS NULL AND next_review <= datetime('now')"
-    ).fetchone()[0]
-    mastered = conn.execute(
-        "SELECT COUNT(*) FROM cards WHERE deleted_at IS NULL AND repetitions >= 5 AND ease_factor >= 2.5"
-    ).fetchone()[0]
-    struggling = conn.execute(
-        "SELECT COUNT(*) FROM cards WHERE deleted_at IS NULL AND ease_factor < 1.8"
-    ).fetchone()[0]
-    sessions_count = conn.execute("SELECT COUNT(*) FROM sessions").fetchone()[0]
-    reviews_count = conn.execute("SELECT COUNT(*) FROM reviews").fetchone()[0]
+        avg_ef = conn.execute(
+            "SELECT AVG(ease_factor) FROM cards WHERE deleted_at IS NULL"
+        ).fetchone()[0]
 
-    avg_ef = conn.execute(
-        "SELECT AVG(ease_factor) FROM cards WHERE deleted_at IS NULL"
-    ).fetchone()[0]
+        today_reviews = conn.execute(
+            "SELECT COUNT(*) FROM reviews WHERE date(reviewed_at) = date('now')"
+        ).fetchone()[0]
 
-    today_reviews = conn.execute(
-        "SELECT COUNT(*) FROM reviews WHERE date(reviewed_at) = date('now')"
-    ).fetchone()[0]
+        upcoming_7d = conn.execute(
+            """SELECT COUNT(*) FROM cards
+               WHERE deleted_at IS NULL
+                 AND next_review > datetime('now')
+                 AND next_review <= datetime('now', '+7 days')"""
+        ).fetchone()[0]
 
-    upcoming_7d = conn.execute(
-        """SELECT COUNT(*) FROM cards
-           WHERE deleted_at IS NULL
-             AND next_review > datetime('now')
-             AND next_review <= datetime('now', '+7 days')"""
-    ).fetchone()[0]
-
-    # Next scheduled review
-    next_due = conn.execute(
-        """SELECT next_review FROM cards
-           WHERE deleted_at IS NULL AND next_review > datetime('now')
-           ORDER BY next_review ASC LIMIT 1"""
-    ).fetchone()
-
-    conn.close()
+        # Next scheduled review
+        next_due = conn.execute(
+            """SELECT next_review FROM cards
+               WHERE deleted_at IS NULL AND next_review > datetime('now')
+               ORDER BY next_review ASC LIMIT 1"""
+        ).fetchone()
+    finally:
+        conn.close()
 
     return {
         "total_cards": total,
@@ -316,43 +327,47 @@ def list_cards(
 ) -> list[dict]:
     """List active cards, filtered by topic text or session ID."""
     conn = connect()
-    if session_id is not None:
-        rows = conn.execute(
-            """SELECT id, question, answer, context, tags, difficulty,
-                      ease_factor, interval_days, repetitions, next_review
-               FROM cards
-               WHERE deleted_at IS NULL AND session_id = ?
-               ORDER BY created_at DESC""",
-            (session_id,),
-        ).fetchall()
-    elif topic:
-        rows = conn.execute(
-            """SELECT id, question, answer, context, tags, difficulty,
-                      ease_factor, interval_days, repetitions, next_review
-               FROM cards
-               WHERE deleted_at IS NULL
-                 AND (tags LIKE ? OR context LIKE ? OR question LIKE ?)
-               ORDER BY created_at DESC""",
-            (f"%{topic}%", f"%{topic}%", f"%{topic}%"),
-        ).fetchall()
-    else:
-        rows = conn.execute(
-            """SELECT id, question, answer, context, tags, difficulty,
-                      ease_factor, interval_days, repetitions, next_review
-               FROM cards WHERE deleted_at IS NULL
-               ORDER BY created_at DESC"""
-        ).fetchall()
-    conn.close()
+    try:
+        if session_id is not None:
+            rows = conn.execute(
+                """SELECT id, question, answer, context, tags, difficulty,
+                          ease_factor, interval_days, repetitions, next_review
+                   FROM cards
+                   WHERE deleted_at IS NULL AND session_id = ?
+                   ORDER BY created_at DESC""",
+                (session_id,),
+            ).fetchall()
+        elif topic:
+            rows = conn.execute(
+                """SELECT id, question, answer, context, tags, difficulty,
+                          ease_factor, interval_days, repetitions, next_review
+                   FROM cards
+                   WHERE deleted_at IS NULL
+                     AND (tags LIKE ? OR context LIKE ? OR question LIKE ?)
+                   ORDER BY created_at DESC""",
+                (f"%{topic}%", f"%{topic}%", f"%{topic}%"),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                """SELECT id, question, answer, context, tags, difficulty,
+                          ease_factor, interval_days, repetitions, next_review
+                   FROM cards WHERE deleted_at IS NULL
+                   ORDER BY created_at DESC"""
+            ).fetchall()
+    finally:
+        conn.close()
     return [dict(r) for r in rows]
 
 
 def list_sessions() -> list[dict]:
     """List all teach-back sessions."""
     conn = connect()
-    rows = conn.execute(
-        "SELECT * FROM sessions ORDER BY created_at DESC"
-    ).fetchall()
-    conn.close()
+    try:
+        rows = conn.execute(
+            "SELECT * FROM sessions ORDER BY created_at DESC"
+        ).fetchall()
+    finally:
+        conn.close()
     return [dict(r) for r in rows]
 
 

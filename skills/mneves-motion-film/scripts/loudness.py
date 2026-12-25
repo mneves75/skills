@@ -28,9 +28,11 @@ def measure(path: str) -> tuple[float, float]:
     """Integrated loudness (LUFS) and true peak (dBTP), from ffmpeg's ebur128 summary."""
     log = run(["ffmpeg", "-hide_banner", "-nostats", "-i", path, "-af", "ebur128=peak=true", "-f", "null", "-"])
     summary = log[log.rfind("Summary:") :]
-    integrated = float(re.search(r"I:\s+(-?[\d.]+) LUFS", summary).group(1))
-    peak = float(re.search(r"Peak:\s+(-?[\d.]+) dBFS", summary).group(1))
-    return integrated, peak
+    i_match = re.search(r"I:\s+(-?[\d.]+|-inf)\s+LUFS", summary)
+    p_match = re.search(r"Peak:\s+(-?[\d.]+|-inf)\s+dBFS", summary)
+    if i_match is None or p_match is None:
+        raise SystemExit("loudness.py: could not parse ebur128 summary (silent or invalid audio)")
+    return float(i_match.group(1)), float(p_match.group(1))
 
 
 def main() -> int:

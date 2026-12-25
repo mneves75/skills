@@ -195,3 +195,10 @@ test("npm-scripts: a long non-rule line does not stall Makefile scanning", async
 		await rm(directory, { recursive: true, force: true });
 	}
 });
+
+test("typescript reproducible-builds accepts bun.lock and tests-exist skips vendored dirs", async () => {
+	expect((await run(typescriptAdapter, "reproducible-builds", { "bun.lock": "{}\n" })).pass).toBe(true);
+	expect((await run(typescriptAdapter, "test-coverage", { ".c8rc.json": "{}\n" })).pass).toBe(true);
+	expect((await run(typescriptAdapter, "tests-exist", { "node_modules/pkg/a.test.ts": "test\n" })).pass).toBe(false);
+	expect((await run(typescriptAdapter, "tests-exist", { "src/a.test.ts": "test\n" })).pass).toBe(true);
+});

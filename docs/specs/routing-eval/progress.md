@@ -35,6 +35,14 @@ dispatch the model and reasoning effort each seat is meant to run at? Cases live
 
 ## History
 
+### 3.0.3, revision 20
+
+Clarifies `Route the task` step 2 in `mneves-fable-orchestrator` to name heavy executor, planner,
+or reviewer instead of "flagship role", and references step 2 from `The economy executor` to avoid
+restating the effective-cost metric. Marks `O20-economy-no-max-escalation` unchanged (`false`,
+already shipped in `v3.0.2`), keeps `O21-flagship-no-minimal-effort` marked `clarified`, and
+refreshes its anchor.
+
 ### 3.0.2, revision 19
 
 Adds cost-per-task and effort-discipline prose to `mneves-fable-orchestrator` without changing any

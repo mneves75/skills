@@ -17,6 +17,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileExists, readJson, readText } from "./files.js";
 import type { Language } from "./language-detection.js";
+import { parseSafeToml } from "./readiness/deps/toml.js";
 
 // ============================================================================
 // Types
@@ -167,15 +168,21 @@ async function detectWorkspaceConfig(
 			let inPackages = false;
 			for (const line of lines) {
 				if (line.length > MAX_WORKSPACE_LINE_LENGTH) continue;
-				if (line.trim().startsWith("packages:")) {
+				const trimmed = line.trim();
+				if (trimmed.startsWith("packages:")) {
 					inPackages = true;
 					continue;
 				}
-				if (inPackages && line.trim().startsWith("-")) {
-					const pattern = line.replace(/^\s*-\s*['"]?/, "").trimEnd().replace(/['"]$/, "");
-					if (pattern) patterns.push(pattern);
-				} else if (inPackages && !line.match(/^\s/)) {
-					inPackages = false;
+				if (inPackages) {
+					if (!trimmed || trimmed.startsWith("#")) continue;
+					if (trimmed.startsWith("-")) {
+						const raw = trimmed.slice(1).trim();
+						const commentFree = stripInlineHashComment(raw, true).trim();
+						const pattern = commentFree.replace(/^['"]|['"]$/g, "");
+						if (pattern) patterns.push(pattern);
+					} else if (!/^\s/.test(line)) {
+						inPackages = false;
+					}
 				}
 			}
 			return {
@@ -254,38 +261,52 @@ async function detectWorkspaceConfig(
 	const cargoPath = path.join(repoRoot, "Cargo.toml");
 	if (await fileExists(cargoPath)) {
 		const content = await readText(cargoPath);
-		if (content?.includes("[workspace]")) {
-			const patterns: string[] = [];
-			const lines = content.split("\n");
-			let inMembers = false;
-			for (const line of lines) {
-				if (line.includes("members")) {
-					inMembers = true;
-					// Handle inline array: members = ["crate1", "crate2"]
-					const inlineMatch = line.match(/members\s*=\s*\[(.*)\]/);
-					if (inlineMatch?.[1]) {
-						const members = inlineMatch[1].match(/"([^"]+)"/g);
-						if (members) {
-							patterns.push(...members.map((m) => m.replace(/"/g, "")));
-						}
-						inMembers = false;
-					}
-					continue;
-				}
-				if (inMembers) {
-					if (line.includes("]")) {
-						inMembers = false;
-					} else {
-						const match = line.match(/"([^"]+)"/);
-						if (match?.[1]) patterns.push(match[1]);
-					}
-				}
+		if (content) {
+			const parsed = parseSafeToml(content);
+			const workspace = parsed?.["workspace"];
+			if (
+				typeof workspace === "object" &&
+				workspace !== null &&
+				!Array.isArray(workspace)
+			) {
+				const rawMembers = (workspace as Record<string, unknown>)["members"];
+				const patterns = Array.isArray(rawMembers)
+					? rawMembers.filter((m): m is string => typeof m === "string")
+					: [];
+				return {
+					type: "cargo",
+					patterns,
+					configPath: cargoPath,
+				};
 			}
-			return { type: "cargo", patterns, configPath: cargoPath };
 		}
 	}
 
 	return undefined;
+}
+
+/** Strip an inline `#` comment outside single- or double-quoted strings. */
+function stripInlineHashComment(line: string, requirePrecedingSpace = false): string {
+	let inQuote = "";
+	for (let i = 0; i < line.length; i++) {
+		const ch = line[i];
+		if (inQuote === '"' && ch === "\\" && i + 1 < line.length) {
+			i++;
+			continue;
+		}
+		if (!inQuote && (ch === '"' || ch === "'")) {
+			inQuote = ch;
+		} else if (inQuote && ch === inQuote) {
+			inQuote = "";
+		} else if (
+			!inQuote &&
+			ch === "#" &&
+			(!requirePrecedingSpace || i === 0 || /\s/.test(line[i - 1] ?? ""))
+		) {
+			return line.slice(0, i);
+		}
+	}
+	return line;
 }
 
 // ============================================================================
@@ -381,16 +402,21 @@ async function classifyRustApp(
 	const content = await readText(manifestPath);
 	if (!content) return "library";
 
-	// Check for workspace
-	if (content.includes("[workspace]") && !content.includes("[[bin]]")) {
-		return "workspace-root";
+	const parsed = parseSafeToml(content);
+	if (parsed) {
+		const workspace = parsed["workspace"];
+		const hasWorkspace =
+			typeof workspace === "object" &&
+			workspace !== null &&
+			!Array.isArray(workspace);
+		const hasBin = Array.isArray(parsed["bin"]) && parsed["bin"].length > 0;
+		const lib = parsed["lib"];
+		const hasLib =
+			typeof lib === "object" && lib !== null && !Array.isArray(lib);
+		if (hasWorkspace && !hasBin) return "workspace-root";
+		if (hasBin) return "app";
+		if (hasLib) return "library";
 	}
-
-	// Has [[bin]] section = app
-	if (content.includes("[[bin]]")) return "app";
-
-	// Has [lib] section = library
-	if (content.includes("[lib]")) return "library";
 
 	// Check for main.rs vs lib.rs
 	const appDir = path.dirname(manifestPath);

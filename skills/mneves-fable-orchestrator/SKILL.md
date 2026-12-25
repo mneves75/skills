@@ -122,8 +122,8 @@ checkable. Dispatching to it sends the code to that row's provider, so:
   review, report the review gate blocked instead of running it.
 - Nothing else relaxes. Effort selection, evidence, acceptance and permission rules are the
   same, and this seat gains no authority another seat lacked.
-- Judge cost by expected tokens, turns, and wall time per accepted task rather than
-  per-token list price alone. Keep this seat on bounded, test-first, bulk, or
+- Follow step 2's effective-cost rule (tokens, turns, and wall time per accepted task, not
+  per-token list price alone). Keep this seat on bounded, test-first, bulk, or
   long-context tickets; do not push it to maximum reasoning effort for open-ended,
   multi-turn, or deep-reasoning work where reasoning verbosity and extra tool loops
   cost more and run slower than an ordinary worker at a restrained effort level.
@@ -157,9 +157,9 @@ with the coordinator.
    or the lane below. Never send the same work through two mechanisms.
 2. Give one substantial, separable task to the least costly authorized role that can prove it,
    judged by expected tokens, turns, and wall time per accepted task rather than per-token
-   list price alone. Set model and effort at dispatch, and avoid dialing a flagship role down
-   to a minimal effort tier when doing so degrades coding or deliverable quality. Caller
-   choices and host policy override portable defaults.
+   list price alone. Set model and effort at dispatch, and avoid dialing a heavy executor,
+   planner, or reviewer down to a minimal effort tier when doing so degrades coding or
+   deliverable quality. Caller choices and host policy override portable defaults.
    Add workers only for independent outputs or required review. Give concurrent writers
    disjoint paths and isolated worktrees. Never disturb another writer's pending changes.
 3. Set a return condition. On a failed assumption, repeated failure or scope change, the worker

@@ -2,6 +2,8 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { CheckContext } from "../../check-registry.js";
+import { sharedChecks } from "../../checks/shared.js";
 import { parsePyProject } from "./pyproject.js";
 
 const directories: string[] = [];
@@ -72,8 +74,8 @@ pytest = "^8.0"
 
 test("preserves PEP 621 dependencies and optional development dependencies", async () => {
 	const result = await parse(`
-project.name = "safe-project"
 [project]
+name = "safe-project"
 dependencies = ["requests>=2.0"]
 [project.optional-dependencies]
 test = ["pytest>=8.0"]
@@ -93,4 +95,88 @@ test("a long run of brackets in a section header parses in linear time", async (
 	const started = performance.now();
 	await parse(`${"[".repeat(100_000)}x\n[project]\nname = "a"\n`);
 	expect(performance.now() - started).toBeLessThan(1000);
+});
+
+test("parses multiline PEP 621 arrays with extras, comments, commas, dotted names, and inline table markers", async () => {
+	const result = await parse(`
+[project]
+name = "complex-python"
+dependencies = [
+	"numpy[all]>=1.24", # extras contain ]
+	"requests>=2.28,<3.0",
+	"zope.interface>=6.0",
+]
+[tool.poetry.dependencies]
+python = "^3.11"
+tomli = { version = "^2.0", markers = "python_version < '3.11', sys_platform != 'win32'", optional = true }
+`);
+	expect(result).toMatchObject({
+		name: "complex-python",
+		dependencies: [
+			{ name: "numpy", version: ">=1.24" },
+			{ name: "requests", version: ">=2.28,<3.0" },
+			{ name: "zope-interface", version: ">=6.0" },
+			{ name: "tomli", version: "^2.0", optional: true },
+		],
+	});
+});
+
+test("parses multiline Poetry inline tables without inventing bogus dependencies", async () => {
+	const result = await parse(`
+[tool.poetry.dependencies]
+python = "^3.11"
+foo = { extras = [
+  "x", "y"
+], version = "^1.0" }
+`);
+	expect(result?.dependencies).toEqual([
+		{ name: "foo", version: "^1.0", type: "production", optional: undefined },
+	]);
+});
+
+test("preserves dependencies after multiline triple-quoted strings, full extras version ranges, and satisfies sharedChecks", async () => {
+	const directory = await mkdtemp(join(tmpdir(), "readiness-py-multi-"));
+	directories.push(directory);
+	const filepath = join(directory, "pyproject.toml");
+	await Bun.write(
+		filepath,
+		`
+[tool.example]
+notes = ["""
+line
+"""]
+
+[project]
+name = "app"
+version = "0.1.0"
+dependencies = ["structlog", "sentry-sdk", "zope.interface[docs]>=6.0,<7"]
+`,
+	);
+	const result = await parsePyProject(filepath);
+	expect(result).toMatchObject({
+		name: "app",
+		version: "0.1.0",
+		dependencies: [
+			{ name: "structlog", version: "*" },
+			{ name: "sentry-sdk", version: "*" },
+			{ name: "zope-interface", version: ">=6.0,<7" },
+		],
+	});
+	const ctx: CheckContext = {
+		app: {
+			id: "app",
+			name: "app",
+			path: directory,
+			relativePath: ".",
+			type: "app",
+			language: "python",
+			manifest: "pyproject.toml",
+			manifestPath: filepath,
+			isRoot: true,
+		},
+		repoRoot: directory,
+		options: {},
+	};
+	expect((await sharedChecks["structured-logging"]?.(ctx))?.pass).toBe(true);
+	expect((await sharedChecks["error-tracking"]?.(ctx))?.pass).toBe(true);
 });
