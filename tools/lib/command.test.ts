@@ -61,7 +61,7 @@ test("inherited pipes from a detached daemon cannot extend the deadline", async 
 	const directory = await mkdtemp(join(tmpdir(), "readiness-daemon-"));
 	directories.push(directory);
 	const pidFile = join(directory, "pid");
-	const daemon = 'setTimeout(() => console.log("done"), 4000)';
+	const daemon = 'Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 4000); console.log("done")';
 	const script = `
 		import { spawn } from "node:child_process";
 		import { writeFileSync } from "node:fs";
