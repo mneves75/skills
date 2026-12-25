@@ -89,3 +89,31 @@ test("pnpm workspace preserves unquoted '#' inside paths and cargo preserves quo
 		"crates/b",
 	]);
 });
+
+test("standalone cargo crate mentioning [workspace] in comment or description is not a monorepo", async () => {
+	const commentDir = await mkdtemp(join(tmpdir(), "readiness-cargo-comment-"));
+	directories.push(commentDir);
+	await Bun.write(join(commentDir, "Cargo.toml"), [
+		"[package]",
+		'name = "solo"',
+		'version = "0.1.0"',
+		"# [workspace]",
+	].join("\n"));
+	const commentRes = await discoverApps(commentDir);
+	expect(commentRes.workspaceConfig).toBeUndefined();
+	expect(commentRes.isMonorepo).toBe(false);
+	expect(commentRes.apps[0]?.type).toBe("app");
+
+	const descDir = await mkdtemp(join(tmpdir(), "readiness-cargo-desc-"));
+	directories.push(descDir);
+	await Bun.write(join(descDir, "Cargo.toml"), [
+		"[package]",
+		'name = "solo"',
+		'version = "0.1.0"',
+		'description = "not a [workspace]"',
+	].join("\n"));
+	const descRes = await discoverApps(descDir);
+	expect(descRes.workspaceConfig).toBeUndefined();
+	expect(descRes.isMonorepo).toBe(false);
+	expect(descRes.apps[0]?.type).toBe("app");
+});

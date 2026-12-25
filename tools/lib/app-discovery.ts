@@ -402,16 +402,21 @@ async function classifyRustApp(
 	const content = await readText(manifestPath);
 	if (!content) return "library";
 
-	// Check for workspace
-	if (content.includes("[workspace]") && !content.includes("[[bin]]")) {
-		return "workspace-root";
+	const parsed = parseSafeToml(content);
+	if (parsed) {
+		const workspace = parsed["workspace"];
+		const hasWorkspace =
+			typeof workspace === "object" &&
+			workspace !== null &&
+			!Array.isArray(workspace);
+		const hasBin = Array.isArray(parsed["bin"]) && parsed["bin"].length > 0;
+		const lib = parsed["lib"];
+		const hasLib =
+			typeof lib === "object" && lib !== null && !Array.isArray(lib);
+		if (hasWorkspace && !hasBin) return "workspace-root";
+		if (hasBin) return "app";
+		if (hasLib) return "library";
 	}
-
-	// Has [[bin]] section = app
-	if (content.includes("[[bin]]")) return "app";
-
-	// Has [lib] section = library
-	if (content.includes("[lib]")) return "library";
 
 	// Check for main.rs vs lib.rs
 	const appDir = path.dirname(manifestPath);

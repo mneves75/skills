@@ -5,6 +5,7 @@ import { join } from "node:path";
 import type { CheckContext } from "../../check-registry.js";
 import { sharedChecks } from "../../checks/shared.js";
 import { parseCargoToml } from "./cargo-toml.js";
+import { parseSafeToml } from "./toml.js";
 
 const directories: string[] = [];
 const marker = "readinessPollutionMarker";
@@ -146,4 +147,15 @@ sentry = "0.34"
 	};
 	expect((await sharedChecks["structured-logging"]?.(ctx))?.pass).toBe(true);
 	expect((await sharedChecks["error-tracking"]?.(ctx))?.pass).toBe(true);
+});
+
+test("parseSafeToml preserves native TOML Temporal date and time scalars", () => {
+	const parsed = parseSafeToml(
+		"d = 1979-05-27\nt = 07:32:00\ndt = 1979-05-27T07:32:00\ni = 1979-05-27T07:32:00Z\n",
+	);
+	expect(parsed).not.toBeNull();
+	expect(String(parsed?.["d"])).toBe("1979-05-27");
+	expect(String(parsed?.["t"])).toBe("07:32:00");
+	expect(String(parsed?.["dt"])).toBe("1979-05-27T07:32:00");
+	expect(String(parsed?.["i"])).toBe("1979-05-27T07:32:00Z");
 });

@@ -5,11 +5,18 @@
 
 const UNSAFE_TOML_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
+function isTomlScalarObject(value: object): boolean {
+	if (value instanceof Date) return true;
+	const proto = Object.getPrototypeOf(value);
+	if (proto === null || proto === Object.prototype) return false;
+	return Object.prototype.toString.call(value).startsWith("[object Temporal.");
+}
+
 function sanitizeTomlValue(value: unknown): unknown {
 	if (Array.isArray(value)) {
 		return value.map(sanitizeTomlValue);
 	}
-	if (value instanceof Date || typeof value !== "object" || value === null) {
+	if (typeof value !== "object" || value === null || isTomlScalarObject(value)) {
 		return value;
 	}
 	const out: Record<string, unknown> = Object.create(null);
