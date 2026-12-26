@@ -14,9 +14,19 @@ measure whether a *target* codebase is ready for agents.
 
 ## Where things stand
 
-- **3.0.4 candidate** (after 3.0.3 `00c78d2`): hardens the eval harness (`tools/scripts/eval_cli.py`),
-  readiness TOML (`parseSafeToml` via `Bun.TOML.parse`)/workspace/TS-adapter checks, flaky Bun test
-  deadlines (`Atomics.wait` daemon check), `council` `agy_member.py` credential staging and complexity
+- **3.1.0 candidate** (after 3.0.4 `9fa8182`): completes actionable `plans/009` backlog and audit
+  hardening (`NV-2` base-commit `pr-evidence`, `H-1` `pstack` `bun audit` + Dependabot entries, `H-5`
+  `O_NOFOLLOW` writes, `H-6` 4 MiB `runCommand` cap, `H-7` bidi stripping in `pr-wait`, `H-11`
+  `srs_db.py` symlink refusal + `0700`/`0600`, `H-12` `document.html` CSP), adds `--static-only`/
+  `--no-exec`, Rust/Java parity, 35 dead-key removals, pure-JS source/workflow scanners, memoized
+  bounded-concurrency checks, `actions/cache@v5.1.0` + parallel `agentskills validate`, Biome
+  `preset: "recommended"` + formatting, `marked 18.4.4`, `tools/scripts/check-all.sh`, root
+  explicit-only `openai.yaml` metadata, and targeted `cccc > 5` / regex tests. Binding results live
+  in private gate records and the `v3.1.0` tag message.
+- **3.0.4** (PR #119, merge `9fa8182`, tag `v3.0.4`, tree `b634225`, CI `51819327178`, Pages
+  `51821277805`): hardens the eval harness (`tools/scripts/eval_cli.py`), readiness TOML
+  (`parseSafeToml` via `Bun.TOML.parse`)/workspace/TS-adapter checks, flaky Bun test deadlines
+  (`Atomics.wait` daemon check), `council` `agy_member.py` credential staging and complexity
   (+ `skills/council/tests/test_agy_member.py`), `srs_db.py` WAL and connection lifecycle,
   `mneves-motion-film` empty/silent-audio guards, `.githooks/pre-commit` and `init.sh` hook wiring,
   batched `marked` link extraction in `check-catalog-hygiene.py`, `routing-eval` rev 20, and

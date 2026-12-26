@@ -38,12 +38,14 @@ require (
 		name: "example.com/app",
 		version: "1.22",
 		dependencies: [
-			{ name: "github.com/gin-gonic/gin", version: "v1.10.0", type: "production" },
+			{
+				name: "github.com/gin-gonic/gin",
+				version: "v1.10.0",
+				type: "production",
+			},
 			{ name: "github.com/google/uuid", version: "v1.6.0", type: "production" },
 		],
-		devDependencies: [
-			{ name: "golang.org/x/sys", version: "v0.20.0", type: "development" },
-		],
+		devDependencies: [{ name: "golang.org/x/sys", version: "v0.20.0", type: "development" }],
 	});
 });
 
@@ -58,7 +60,11 @@ require ( // tools (dev)
 `);
 	expect(result).toMatchObject({
 		dependencies: [
-			{ name: "github.com/stretchr/testify", version: "v1.9.0", type: "production" },
+			{
+				name: "github.com/stretchr/testify",
+				version: "v1.9.0",
+				type: "production",
+			},
 		],
 	});
 });

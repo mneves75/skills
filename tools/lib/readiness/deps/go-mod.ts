@@ -7,10 +7,7 @@
  * Supports require blocks, replace directives, and indirect dependencies.
  */
 
-import type {
-	Dependency,
-	DependencyManifest,
-} from "./types.js";
+import type { Dependency, DependencyManifest } from "./types.js";
 
 // ============================================================================
 // Parser
@@ -19,9 +16,7 @@ import type {
 /**
  * Parse a go.mod file
  */
-export async function parseGoMod(
-	filepath: string
-): Promise<DependencyManifest | null> {
+export async function parseGoMod(filepath: string): Promise<DependencyManifest | null> {
 	try {
 		const file = Bun.file(filepath);
 		if (!(await file.exists())) {

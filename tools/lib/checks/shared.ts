@@ -10,15 +10,13 @@
  * Uses the dependency parsing module for library detection across languages.
  */
 
-import fs from "node:fs";
+import { readdir } from "node:fs/promises";
 import path from "node:path";
+import { hasMatchingFile, hasSourceMatch } from "../adapters/base.js";
 import type { CheckContext, CheckResult, CheckRunner } from "../check-registry.js";
 import { runCommand } from "../command.js";
 import { dirExists, fileExists, readText } from "../files.js";
-import {
-	hasLibraryCategory,
-	parseDependencies,
-} from "../readiness/deps/index.js";
+import { getContextDependencies, hasLibraryCategory } from "../readiness/deps/index.js";
 
 // ============================================================================
 // Check Factory Utilities
@@ -44,10 +42,7 @@ interface PathCheckOptions {
  * Creates a check that looks for files in specified paths
  * Uses the file cache from context to reduce redundant I/O
  */
-export function createPathCheck(
-	files: string[],
-	options: PathCheckOptions = {}
-): CheckRunner {
+export function createPathCheck(files: string[], options: PathCheckOptions = {}): CheckRunner {
 	const {
 		checkBothPaths = false,
 		resultKey = "configPath",
@@ -56,9 +51,7 @@ export function createPathCheck(
 	} = options;
 
 	return async (ctx: CheckContext): Promise<CheckResult> => {
-		const pathsToCheck = checkBothPaths
-			? [ctx.app.path, ctx.repoRoot]
-			: [ctx.app.path];
+		const pathsToCheck = checkBothPaths ? [ctx.app.path, ctx.repoRoot] : [ctx.app.path];
 
 		for (const basePath of pathsToCheck) {
 			for (const file of files) {
@@ -87,15 +80,11 @@ export const sharedChecks: Record<string, CheckRunner> = {
 	// DOCUMENTATION
 	// =========================================================================
 
-	"readme-exists": createPathCheck(
-		["README.md", "readme.md", "Readme.md"],
-		{ checkBothPaths: true }
-	),
+	"readme-exists": createPathCheck(["README.md", "readme.md", "Readme.md"], {
+		checkBothPaths: true,
+	}),
 
-	"gitignore-exists": createPathCheck(
-		[".gitignore"],
-		{ checkBothPaths: true }
-	),
+	"gitignore-exists": createPathCheck([".gitignore"], { checkBothPaths: true }),
 
 	"claude-md-exists": async (ctx: CheckContext): Promise<CheckResult> => {
 		const appPath = ctx.app.path;
@@ -116,11 +105,13 @@ export const sharedChecks: Record<string, CheckRunner> = {
 
 		// For OSS projects: Accept good documentation as equivalent
 		// A project with README + CONTRIBUTING + docs/ provides agent context
-		const hasReadme = (await fileExists(path.join(appPath, "README.md"))) ||
-			(await fileExists(path.join(repoRoot, "README.md")));
-		const hasContributing = (await fileExists(path.join(appPath, "CONTRIBUTING.md"))) ||
+		const hasReadme =
+			(await fileExists(path.join(appPath, "README.md"))) || (await fileExists(path.join(repoRoot, "README.md")));
+		const hasContributing =
+			(await fileExists(path.join(appPath, "CONTRIBUTING.md"))) ||
 			(await fileExists(path.join(repoRoot, "CONTRIBUTING.md")));
-		const hasDocs = dirExists(path.join(appPath, "docs")) ||
+		const hasDocs =
+			dirExists(path.join(appPath, "docs")) ||
 			dirExists(path.join(repoRoot, "docs")) ||
 			dirExists(path.join(appPath, "doc")) ||
 			dirExists(path.join(repoRoot, "doc"));
@@ -148,8 +139,8 @@ export const sharedChecks: Record<string, CheckRunner> = {
 		}
 
 		// For OSS: Check README is well-structured (concise by section)
-		const readme = await readText(path.join(ctx.app.path, "README.md")) ||
-			await readText(path.join(ctx.repoRoot, "README.md"));
+		const readme =
+			(await readText(path.join(ctx.app.path, "README.md"))) || (await readText(path.join(ctx.repoRoot, "README.md")));
 
 		if (readme) {
 			const lines = readme.split("\n").length;
@@ -184,8 +175,18 @@ export const sharedChecks: Record<string, CheckRunner> = {
 			return { pass: false, details: "No docs found" };
 		}
 
+		if (ctx.options.staticOnly) {
+			return {
+				pass: true,
+				skipped: true,
+				details: "Skipped via --static-only",
+			};
+		}
+
 		try {
-			const result = await runCommand(ctx.options.timeout)`cd ${ctx.repoRoot} && git log -1 --format=%ct -- ${docPath} 2>/dev/null`;
+			const result = await runCommand(
+				ctx.options.timeout,
+			)`cd ${ctx.repoRoot} && git log -1 --format=%ct -- ${docPath} 2>/dev/null`;
 			const timestamp = Number.parseInt(result.text().trim(), 10);
 			if (Number.isNaN(timestamp)) {
 				return { pass: false, details: "No git history" };
@@ -203,34 +204,25 @@ export const sharedChecks: Record<string, CheckRunner> = {
 		}
 	},
 
-	"contributing-guide": createPathCheck(
-		["CONTRIBUTING.md"],
-		{ checkBothPaths: true }
-	),
+	"contributing-guide": createPathCheck(["CONTRIBUTING.md"], {
+		checkBothPaths: true,
+	}),
 
 	// =========================================================================
 	// DEVELOPMENT ENVIRONMENT
 	// =========================================================================
 
-	"editorconfig-exists": createPathCheck(
-		[".editorconfig"],
-		{ checkBothPaths: true }
-	),
+	"env-example": createPathCheck([".env.example", ".env.template", ".env.sample"], {
+		checkBothPaths: true,
+		successDetails: "Found",
+		failureDetails: "No .env.example",
+	}),
 
-	"devcontainer-exists": createPathCheck(
-		[".devcontainer/devcontainer.json", ".devcontainer.json"],
-		{ checkBothPaths: true, successDetails: "Found", failureDetails: "Not configured" }
-	),
-
-	"env-example": createPathCheck(
-		[".env.example", ".env.template", ".env.sample"],
-		{ checkBothPaths: true, successDetails: "Found", failureDetails: "No .env.example" }
-	),
-
-	"docker-compose": createPathCheck(
-		["docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml"],
-		{ checkBothPaths: true, successDetails: "Found", failureDetails: "Not configured" }
-	),
+	"docker-compose": createPathCheck(["docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml"], {
+		checkBothPaths: true,
+		successDetails: "Found",
+		failureDetails: "Not configured",
+	}),
 
 	// =========================================================================
 	// SECURITY
@@ -241,44 +233,13 @@ export const sharedChecks: Record<string, CheckRunner> = {
 		return { pass: exists, details: exists ? "Yes" : "No" };
 	},
 
-	"no-secrets-in-repo": async (ctx: CheckContext): Promise<CheckResult> => {
-		const hasEnvFile = await fileExists(path.join(ctx.app.path, ".env"));
-		const hasCredentials = await fileExists(path.join(ctx.app.path, "credentials.json"));
-		const suspicious = hasEnvFile || hasCredentials;
-		return {
-			pass: !suspicious,
-			details: suspicious ? "Potential secrets found" : "No obvious secrets",
-		};
-	},
-
-	"secret-scanning": async (ctx: CheckContext): Promise<CheckResult> => {
-		const appPath = ctx.app.path;
-		const repoRoot = ctx.repoRoot;
-
-		const scanners = [
-			{ file: ".gitleaks.toml", tool: "Gitleaks" },
-			{ file: ".trufflehog.yml", tool: "TruffleHog" },
-			{ file: ".gitguardian.yaml", tool: "GitGuardian" },
-		];
-
-		for (const { file, tool } of scanners) {
-			if ((await fileExists(path.join(appPath, file))) ||
-				(await fileExists(path.join(repoRoot, file)))) {
-				return { pass: true, tool, configPath: file };
-			}
-		}
-
-		return { pass: false, details: "No secret scanning configured" };
-	},
-
 	"codeowners-exists": async (ctx: CheckContext): Promise<CheckResult> => {
 		const appPath = ctx.app.path;
 		const repoRoot = ctx.repoRoot;
 		const locations = ["CODEOWNERS", ".github/CODEOWNERS", "docs/CODEOWNERS"];
 
 		for (const loc of locations) {
-			if ((await fileExists(path.join(appPath, loc))) ||
-				(await fileExists(path.join(repoRoot, loc)))) {
+			if ((await fileExists(path.join(appPath, loc))) || (await fileExists(path.join(repoRoot, loc)))) {
 				return { pass: true, configPath: loc };
 			}
 		}
@@ -318,8 +279,7 @@ export const sharedChecks: Record<string, CheckRunner> = {
 		];
 
 		for (const { file, tool } of scanners) {
-			if ((await fileExists(path.join(appPath, file))) ||
-				(await fileExists(path.join(repoRoot, file)))) {
+			if ((await fileExists(path.join(appPath, file))) || (await fileExists(path.join(repoRoot, file)))) {
 				return { pass: true, tool, configPath: file };
 			}
 		}
@@ -336,21 +296,28 @@ export const sharedChecks: Record<string, CheckRunner> = {
 		const repoRoot = ctx.repoRoot;
 
 		// Check for Husky
-		if (dirExists(path.join(appPath, ".husky")) ||
-			dirExists(path.join(repoRoot, ".husky"))) {
+		if (dirExists(path.join(appPath, ".husky")) || dirExists(path.join(repoRoot, ".husky"))) {
 			return { pass: true, tool: "Husky", configPath: ".husky" };
 		}
 
 		// Check for Lefthook
-		if ((await fileExists(path.join(appPath, "lefthook.yml"))) ||
-			(await fileExists(path.join(repoRoot, "lefthook.yml")))) {
+		if (
+			(await fileExists(path.join(appPath, "lefthook.yml"))) ||
+			(await fileExists(path.join(repoRoot, "lefthook.yml")))
+		) {
 			return { pass: true, tool: "Lefthook", configPath: "lefthook.yml" };
 		}
 
 		// Check for pre-commit
-		if ((await fileExists(path.join(appPath, ".pre-commit-config.yaml"))) ||
-			(await fileExists(path.join(repoRoot, ".pre-commit-config.yaml")))) {
-			return { pass: true, tool: "pre-commit", configPath: ".pre-commit-config.yaml" };
+		if (
+			(await fileExists(path.join(appPath, ".pre-commit-config.yaml"))) ||
+			(await fileExists(path.join(repoRoot, ".pre-commit-config.yaml")))
+		) {
+			return {
+				pass: true,
+				tool: "pre-commit",
+				configPath: ".pre-commit-config.yaml",
+			};
 		}
 
 		return { pass: false, details: "No pre-commit hooks configured" };
@@ -364,21 +331,19 @@ export const sharedChecks: Record<string, CheckRunner> = {
 		const appPath = ctx.app.path;
 		const repoRoot = ctx.repoRoot;
 
-		const templates = [
-			".github/pull_request_template.md",
-			".github/PULL_REQUEST_TEMPLATE.md",
-		];
+		const templates = [".github/pull_request_template.md", ".github/PULL_REQUEST_TEMPLATE.md"];
 
 		for (const template of templates) {
-			if ((await fileExists(path.join(appPath, template))) ||
-				(await fileExists(path.join(repoRoot, template)))) {
+			if ((await fileExists(path.join(appPath, template))) || (await fileExists(path.join(repoRoot, template)))) {
 				return { pass: true, configPath: template };
 			}
 		}
 
 		// Check for template directory
-		if (dirExists(path.join(appPath, ".github/PULL_REQUEST_TEMPLATE")) ||
-			dirExists(path.join(repoRoot, ".github/PULL_REQUEST_TEMPLATE"))) {
+		if (
+			dirExists(path.join(appPath, ".github/PULL_REQUEST_TEMPLATE")) ||
+			dirExists(path.join(repoRoot, ".github/PULL_REQUEST_TEMPLATE"))
+		) {
 			return { pass: true, configPath: ".github/PULL_REQUEST_TEMPLATE/" };
 		}
 
@@ -389,13 +354,17 @@ export const sharedChecks: Record<string, CheckRunner> = {
 		const appPath = ctx.app.path;
 		const repoRoot = ctx.repoRoot;
 
-		if (dirExists(path.join(appPath, ".github/ISSUE_TEMPLATE")) ||
-			dirExists(path.join(repoRoot, ".github/ISSUE_TEMPLATE"))) {
+		if (
+			dirExists(path.join(appPath, ".github/ISSUE_TEMPLATE")) ||
+			dirExists(path.join(repoRoot, ".github/ISSUE_TEMPLATE"))
+		) {
 			return { pass: true, configPath: ".github/ISSUE_TEMPLATE/" };
 		}
 
-		if ((await fileExists(path.join(appPath, ".github/ISSUE_TEMPLATE.md"))) ||
-			(await fileExists(path.join(repoRoot, ".github/ISSUE_TEMPLATE.md")))) {
+		if (
+			(await fileExists(path.join(appPath, ".github/ISSUE_TEMPLATE.md"))) ||
+			(await fileExists(path.join(repoRoot, ".github/ISSUE_TEMPLATE.md")))
+		) {
 			return { pass: true, configPath: ".github/ISSUE_TEMPLATE.md" };
 		}
 
@@ -413,7 +382,7 @@ export const sharedChecks: Record<string, CheckRunner> = {
 
 		const documented = Boolean(
 			(claudeMd.toLowerCase().includes("branch") && claudeMd.toLowerCase().includes("naming")) ||
-			(contributing.toLowerCase().includes("branch") && contributing.toLowerCase().includes("naming"))
+				(contributing.toLowerCase().includes("branch") && contributing.toLowerCase().includes("naming")),
 		);
 
 		return {
@@ -435,8 +404,7 @@ export const sharedChecks: Record<string, CheckRunner> = {
 		];
 
 		for (const { file, tool } of configs) {
-			if ((await fileExists(path.join(appPath, file))) ||
-				(await fileExists(path.join(repoRoot, file)))) {
+			if ((await fileExists(path.join(appPath, file))) || (await fileExists(path.join(repoRoot, file)))) {
 				return { pass: true, tool, configPath: file };
 			}
 		}
@@ -465,26 +433,31 @@ export const sharedChecks: Record<string, CheckRunner> = {
 		const repoRoot = ctx.repoRoot;
 
 		// GitHub Actions
-		if (dirExists(path.join(appPath, ".github/workflows")) ||
-			dirExists(path.join(repoRoot, ".github/workflows"))) {
+		if (dirExists(path.join(appPath, ".github/workflows")) || dirExists(path.join(repoRoot, ".github/workflows"))) {
 			return { pass: true, tool: "GitHub Actions" };
 		}
 
 		// GitLab CI
-		if ((await fileExists(path.join(appPath, ".gitlab-ci.yml"))) ||
-			(await fileExists(path.join(repoRoot, ".gitlab-ci.yml")))) {
+		if (
+			(await fileExists(path.join(appPath, ".gitlab-ci.yml"))) ||
+			(await fileExists(path.join(repoRoot, ".gitlab-ci.yml")))
+		) {
 			return { pass: true, tool: "GitLab CI" };
 		}
 
 		// CircleCI
-		if ((await fileExists(path.join(appPath, ".circleci/config.yml"))) ||
-			(await fileExists(path.join(repoRoot, ".circleci/config.yml")))) {
+		if (
+			(await fileExists(path.join(appPath, ".circleci/config.yml"))) ||
+			(await fileExists(path.join(repoRoot, ".circleci/config.yml")))
+		) {
 			return { pass: true, tool: "CircleCI" };
 		}
 
 		// Travis CI
-		if ((await fileExists(path.join(appPath, ".travis.yml"))) ||
-			(await fileExists(path.join(repoRoot, ".travis.yml")))) {
+		if (
+			(await fileExists(path.join(appPath, ".travis.yml"))) ||
+			(await fileExists(path.join(repoRoot, ".travis.yml")))
+		) {
 			return { pass: true, tool: "Travis CI" };
 		}
 
@@ -496,7 +469,7 @@ export const sharedChecks: Record<string, CheckRunner> = {
 	// =========================================================================
 
 	"structured-logging": async (ctx: CheckContext): Promise<CheckResult> => {
-		const manifest = await parseDependencies(ctx.app.path, ctx.app.language);
+		const manifest = await getContextDependencies(ctx);
 		const match = hasLibraryCategory(manifest, "logging", ctx.app.language);
 
 		if (match.found) {
@@ -511,7 +484,7 @@ export const sharedChecks: Record<string, CheckRunner> = {
 	},
 
 	"error-tracking": async (ctx: CheckContext): Promise<CheckResult> => {
-		const manifest = await parseDependencies(ctx.app.path, ctx.app.language);
+		const manifest = await getContextDependencies(ctx);
 		const match = hasLibraryCategory(manifest, "errorTracking", ctx.app.language);
 
 		if (match.found) {
@@ -525,8 +498,8 @@ export const sharedChecks: Record<string, CheckRunner> = {
 		return { pass: false, details: "No error tracking configured" };
 	},
 
-	"tracing": async (ctx: CheckContext): Promise<CheckResult> => {
-		const manifest = await parseDependencies(ctx.app.path, ctx.app.language);
+	tracing: async (ctx: CheckContext): Promise<CheckResult> => {
+		const manifest = await getContextDependencies(ctx);
 		const match = hasLibraryCategory(manifest, "tracing", ctx.app.language);
 
 		if (match.found) {
@@ -540,8 +513,8 @@ export const sharedChecks: Record<string, CheckRunner> = {
 		return { pass: false, details: "No distributed tracing configured" };
 	},
 
-	"metrics": async (ctx: CheckContext): Promise<CheckResult> => {
-		const manifest = await parseDependencies(ctx.app.path, ctx.app.language);
+	metrics: async (ctx: CheckContext): Promise<CheckResult> => {
+		const manifest = await getContextDependencies(ctx);
 		const match = hasLibraryCategory(manifest, "metrics", ctx.app.language);
 
 		if (match.found) {
@@ -560,7 +533,7 @@ export const sharedChecks: Record<string, CheckRunner> = {
 	// =========================================================================
 
 	"feature-flags": async (ctx: CheckContext): Promise<CheckResult> => {
-		const manifest = await parseDependencies(ctx.app.path, ctx.app.language);
+		const manifest = await getContextDependencies(ctx);
 		const match = hasLibraryCategory(manifest, "featureFlags", ctx.app.language);
 
 		if (match.found) {
@@ -574,8 +547,8 @@ export const sharedChecks: Record<string, CheckRunner> = {
 		return { pass: false, details: "No feature flag library detected" };
 	},
 
-	"analytics": async (ctx: CheckContext): Promise<CheckResult> => {
-		const manifest = await parseDependencies(ctx.app.path, ctx.app.language);
+	analytics: async (ctx: CheckContext): Promise<CheckResult> => {
+		const manifest = await getContextDependencies(ctx);
 		const match = hasLibraryCategory(manifest, "analytics", ctx.app.language);
 
 		if (match.found) {
@@ -594,7 +567,7 @@ export const sharedChecks: Record<string, CheckRunner> = {
 	// =========================================================================
 
 	"test-framework": async (ctx: CheckContext): Promise<CheckResult> => {
-		const manifest = await parseDependencies(ctx.app.path, ctx.app.language);
+		const manifest = await getContextDependencies(ctx);
 		const match = hasLibraryCategory(manifest, "testing", ctx.app.language);
 
 		if (match.found) {
@@ -612,7 +585,11 @@ export const sharedChecks: Record<string, CheckRunner> = {
 				const pyproject = await readText(path.join(basePath, "pyproject.toml"));
 				if (pyproject) {
 					if (pyproject.includes("[tool.pytest") || pyproject.includes("[tool.pytest.ini_options]")) {
-						return { pass: true, tool: "pytest", details: "pytest configured in pyproject.toml" };
+						return {
+							pass: true,
+							tool: "pytest",
+							details: "pytest configured in pyproject.toml",
+						};
 					}
 				}
 				// Check pytest.ini
@@ -629,39 +606,33 @@ export const sharedChecks: Record<string, CheckRunner> = {
 
 		// For Go: testing package is built-in
 		if (ctx.app.language === "go") {
-			// Check for _test.go files
-			try {
-				const testFiles = await runCommand(ctx.options.timeout)`find ${ctx.app.path} -name "*_test.go" -type f 2>/dev/null | head -1`;
-				if (testFiles.text().trim()) {
-					return { pass: true, tool: "testing", details: "Go testing package (built-in)" };
-				}
-			} catch {
-				// Ignore errors
+			const hasGoTests = await hasMatchingFile(ctx.app.path, (name) => name.endsWith("_test.go"));
+			if (hasGoTests) {
+				return {
+					pass: true,
+					tool: "testing",
+					details: "Go testing package (built-in)",
+				};
 			}
 		}
 
 		// For Rust: test module is built-in
 		if (ctx.app.language === "rust") {
-			// Check for #[test] or #[cfg(test)] in source files
-			try {
-				const testAttrs = await runCommand(ctx.options.timeout)`grep -r "#\\[test\\]\\|#\\[cfg(test)\\]" --include="*.rs" ${ctx.app.path} 2>/dev/null | head -1`;
-				if (testAttrs.text().trim()) {
-					return { pass: true, tool: "test", details: "Rust test module (built-in)" };
-				}
-			} catch {
-				// Ignore errors
+			const hasRustTests = await hasSourceMatch(ctx.app.path, ["rs"], /#\[(?:test|cfg\(test\))\]/);
+			if (hasRustTests) {
+				return {
+					pass: true,
+					tool: "test",
+					details: "Rust test module (built-in)",
+				};
 			}
 		}
 
 		// For Java: Check for JUnit annotations
 		if (ctx.app.language === "java") {
-			try {
-				const junitTests = await runCommand(ctx.options.timeout)`grep -r "@Test\\|@org.junit" --include="*.java" ${ctx.app.path} 2>/dev/null | head -1`;
-				if (junitTests.text().trim()) {
-					return { pass: true, tool: "JUnit", details: "JUnit tests found" };
-				}
-			} catch {
-				// Ignore errors
+			const hasJunit = await hasSourceMatch(ctx.app.path, ["java"], /@(?:Test|org\.junit)\b/);
+			if (hasJunit) {
+				return { pass: true, tool: "JUnit", details: "JUnit tests found" };
 			}
 		}
 
@@ -669,7 +640,7 @@ export const sharedChecks: Record<string, CheckRunner> = {
 	},
 
 	"input-validation": async (ctx: CheckContext): Promise<CheckResult> => {
-		const manifest = await parseDependencies(ctx.app.path, ctx.app.language);
+		const manifest = await getContextDependencies(ctx);
 		const match = hasLibraryCategory(manifest, "validation", ctx.app.language);
 
 		if (match.found) {
@@ -713,11 +684,7 @@ export const sharedChecks: Record<string, CheckRunner> = {
 		}
 
 		// Check for docs/releases/ or docs/changelog/ directory
-		const releasesDirs = [
-			"docs/releases",
-			"docs/changelog",
-			"docs/release-notes",
-		];
+		const releasesDirs = ["docs/releases", "docs/changelog", "docs/release-notes"];
 
 		for (const basePath of [appPath, repoRoot]) {
 			for (const dir of releasesDirs) {
@@ -730,18 +697,16 @@ export const sharedChecks: Record<string, CheckRunner> = {
 		// Check for GitHub releases (via .github or release workflow)
 		const workflowsDir = path.join(repoRoot, ".github/workflows");
 		if (dirExists(workflowsDir)) {
-			try {
-				const files = (await import("node:fs")).readdirSync(workflowsDir);
-				for (const file of files) {
-					if (file.toLowerCase().includes("release")) {
-						const content = await readText(path.join(workflowsDir, file));
-						if (content?.includes("release") || content?.includes("changelog")) {
-							return { pass: true, details: "Release workflow configured" };
-						}
+			const workflowEntries = await readdir(workflowsDir, {
+				withFileTypes: true,
+			}).catch(() => []);
+			for (const entry of workflowEntries) {
+				if (entry.isFile() && entry.name.toLowerCase().includes("release")) {
+					const content = await readText(path.join(workflowsDir, entry.name));
+					if (content?.includes("release") || content?.includes("changelog")) {
+						return { pass: true, details: "Release workflow configured" };
 					}
 				}
-			} catch {
-				// Ignore
 			}
 		}
 
@@ -762,18 +727,16 @@ export const sharedChecks: Record<string, CheckRunner> = {
 		];
 
 		for (const file of archFiles) {
-			if ((await fileExists(path.join(appPath, file))) ||
-				(await fileExists(path.join(repoRoot, file)))) {
+			if ((await fileExists(path.join(appPath, file))) || (await fileExists(path.join(repoRoot, file)))) {
 				return { pass: true, configPath: file };
 			}
 		}
 
 		// Check if README has architecture section
-		const readme = await readText(path.join(appPath, "README.md")) ||
-			await readText(path.join(repoRoot, "README.md")) || "";
+		const readme =
+			(await readText(path.join(appPath, "README.md"))) || (await readText(path.join(repoRoot, "README.md"))) || "";
 
-		if (readme.toLowerCase().includes("## architecture") ||
-			readme.toLowerCase().includes("## design")) {
+		if (readme.toLowerCase().includes("## architecture") || readme.toLowerCase().includes("## design")) {
 			return { pass: true, details: "Documented in README" };
 		}
 
@@ -795,15 +758,13 @@ export const sharedChecks: Record<string, CheckRunner> = {
 		];
 
 		for (const file of apiDocs) {
-			if ((await fileExists(path.join(appPath, file))) ||
-				(await fileExists(path.join(repoRoot, file)))) {
+			if ((await fileExists(path.join(appPath, file))) || (await fileExists(path.join(repoRoot, file)))) {
 				return { pass: true, configPath: file };
 			}
 		}
 
 		// Check for docs directory with API content
-		if (dirExists(path.join(appPath, "docs/api")) ||
-			dirExists(path.join(repoRoot, "docs/api"))) {
+		if (dirExists(path.join(appPath, "docs/api")) || dirExists(path.join(repoRoot, "docs/api"))) {
 			return { pass: true, configPath: "docs/api/" };
 		}
 
@@ -818,8 +779,7 @@ export const sharedChecks: Record<string, CheckRunner> = {
 		];
 
 		for (const { file, name } of docGenerators) {
-			if ((await fileExists(path.join(appPath, file))) ||
-				(await fileExists(path.join(repoRoot, file)))) {
+			if ((await fileExists(path.join(appPath, file))) || (await fileExists(path.join(repoRoot, file)))) {
 				return { pass: true, tool: name, details: `${name} docs configured` };
 			}
 		}
@@ -828,37 +788,39 @@ export const sharedChecks: Record<string, CheckRunner> = {
 		for (const basePath of [appPath, repoRoot]) {
 			const docsPath = path.join(basePath, "docs");
 			if (dirExists(docsPath)) {
-				try {
-					const entries = fs.readdirSync(docsPath);
-					// If docs has subdirectories (language dirs or topic dirs), it's comprehensive docs
-					const subdirs = entries.filter(e => {
-						try {
-							return fs.statSync(path.join(docsPath, e)).isDirectory();
-						} catch {
-							return false;
-						}
-					});
-					if (subdirs.length >= 3) {
-						return { pass: true, details: `Extensive docs/ (${subdirs.length} sections)` };
+				const entries = await readdir(docsPath, { withFileTypes: true }).catch(() => []);
+				// If docs has subdirectories (language dirs or topic dirs), it's comprehensive docs
+				const subdirs = entries.filter((e) => e.isDirectory()).map((e) => e.name);
+				if (subdirs.length >= 3) {
+					return {
+						pass: true,
+						details: `Extensive docs/ (${subdirs.length} sections)`,
+					};
+				}
+				// Check for mkdocs.yml in subdirectories (multi-language setup)
+				for (const subdir of subdirs) {
+					if (await fileExists(path.join(docsPath, subdir, "mkdocs.yml"))) {
+						return {
+							pass: true,
+							tool: "MkDocs",
+							details: "Multi-language MkDocs docs",
+						};
 					}
-					// Check for mkdocs.yml in subdirectories (multi-language setup)
-					for (const subdir of subdirs) {
-						if (await fileExists(path.join(docsPath, subdir, "mkdocs.yml"))) {
-							return { pass: true, tool: "MkDocs", details: "Multi-language MkDocs docs" };
-						}
-					}
-				} catch {
-					// Ignore errors
 				}
 			}
 		}
 
 		// For Python: Check if FastAPI/Starlette (auto-generates OpenAPI)
 		if (ctx.app.language === "python") {
-			const pyproject = await readText(path.join(appPath, "pyproject.toml")) ||
-				await readText(path.join(repoRoot, "pyproject.toml")) || "";
+			const pyproject =
+				(await readText(path.join(appPath, "pyproject.toml"))) ||
+				(await readText(path.join(repoRoot, "pyproject.toml"))) ||
+				"";
 			if (pyproject.includes("fastapi") || pyproject.includes("starlette")) {
-				return { pass: true, details: "FastAPI/Starlette auto-generates OpenAPI" };
+				return {
+					pass: true,
+					details: "FastAPI/Starlette auto-generates OpenAPI",
+				};
 			}
 		}
 
@@ -872,18 +834,16 @@ export const sharedChecks: Record<string, CheckRunner> = {
 		const exampleDirs = ["examples", "example", "samples", "demos"];
 
 		for (const dir of exampleDirs) {
-			if (dirExists(path.join(appPath, dir)) ||
-				dirExists(path.join(repoRoot, dir))) {
+			if (dirExists(path.join(appPath, dir)) || dirExists(path.join(repoRoot, dir))) {
 				return { pass: true, configPath: dir };
 			}
 		}
 
 		// Check README for examples section
-		const readme = await readText(path.join(appPath, "README.md")) ||
-			await readText(path.join(repoRoot, "README.md")) || "";
+		const readme =
+			(await readText(path.join(appPath, "README.md"))) || (await readText(path.join(repoRoot, "README.md"))) || "";
 
-		if (readme.toLowerCase().includes("## example") ||
-			readme.toLowerCase().includes("## usage")) {
+		if (readme.toLowerCase().includes("## example") || readme.toLowerCase().includes("## usage")) {
 			return { pass: true, details: "Examples in README" };
 		}
 
@@ -899,11 +859,15 @@ export const sharedChecks: Record<string, CheckRunner> = {
 
 		// Fallback to README + CONTRIBUTING for OSS
 		if (!content) {
-			const readme = await readText(path.join(ctx.app.path, "README.md")) ||
-				await readText(path.join(ctx.repoRoot, "README.md")) || "";
-			const contributing = await readText(path.join(ctx.app.path, "CONTRIBUTING.md")) ||
-				await readText(path.join(ctx.repoRoot, "CONTRIBUTING.md")) || "";
-			content = readme + "\n" + contributing;
+			const readme =
+				(await readText(path.join(ctx.app.path, "README.md"))) ||
+				(await readText(path.join(ctx.repoRoot, "README.md"))) ||
+				"";
+			const contributing =
+				(await readText(path.join(ctx.app.path, "CONTRIBUTING.md"))) ||
+				(await readText(path.join(ctx.repoRoot, "CONTRIBUTING.md"))) ||
+				"";
+			content = `${readme}\n${contributing}`;
 		}
 
 		if (!content || content.trim() === "") {
@@ -928,10 +892,7 @@ export const sharedChecks: Record<string, CheckRunner> = {
 			content.includes("cargo test");
 
 		const hasRunCommand =
-			content.includes("run") ||
-			content.includes("start") ||
-			content.includes("dev") ||
-			content.includes("./dev");
+			content.includes("run") || content.includes("start") || content.includes("dev") || content.includes("./dev");
 
 		if (hasBuildCommand && hasTestCommand) {
 			return { pass: true, details: "Has build and test commands" };
@@ -958,67 +919,73 @@ export const sharedChecks: Record<string, CheckRunner> = {
 			try {
 				const pkg = await Bun.file(pkgPath).json();
 				if (pkg.scripts && Object.keys(pkg.scripts).length > 0) {
-					return { pass: true, details: `${Object.keys(pkg.scripts).length} npm scripts` };
+					return {
+						pass: true,
+						details: `${Object.keys(pkg.scripts).length} npm scripts`,
+					};
 				}
-			} catch { /* ignore parse errors */ }
+			} catch {
+				/* ignore parse errors */
+			}
 		}
 
 		// Check for Makefile variants
 		const makefiles = ["Makefile", "makefile", "GNUmakefile"];
 		for (const mf of makefiles) {
-			if ((await fileExists(path.join(appPath, mf))) ||
-				(await fileExists(path.join(repoRoot, mf)))) {
+			if ((await fileExists(path.join(appPath, mf))) || (await fileExists(path.join(repoRoot, mf)))) {
 				return { pass: true, tool: "Make", configPath: mf };
 			}
 		}
 
 		// Check for Bazel (used by CockroachDB, Google projects, etc.)
-		if ((await fileExists(path.join(appPath, "BUILD.bazel"))) ||
+		if (
+			(await fileExists(path.join(appPath, "BUILD.bazel"))) ||
 			(await fileExists(path.join(repoRoot, "BUILD.bazel"))) ||
 			(await fileExists(path.join(appPath, "WORKSPACE"))) ||
 			(await fileExists(path.join(repoRoot, "WORKSPACE"))) ||
 			(await fileExists(path.join(appPath, "WORKSPACE.bazel"))) ||
-			(await fileExists(path.join(repoRoot, "WORKSPACE.bazel")))) {
+			(await fileExists(path.join(repoRoot, "WORKSPACE.bazel")))
+		) {
 			return { pass: true, tool: "Bazel", details: "Bazel build system" };
 		}
 
 		// Check for Justfile
-		if ((await fileExists(path.join(appPath, "Justfile"))) ||
-			(await fileExists(path.join(repoRoot, "Justfile")))) {
+		if ((await fileExists(path.join(appPath, "Justfile"))) || (await fileExists(path.join(repoRoot, "Justfile")))) {
 			return { pass: true, tool: "Just", configPath: "Justfile" };
 		}
 
 		// Check for Taskfile
-		if ((await fileExists(path.join(appPath, "Taskfile.yml"))) ||
-			(await fileExists(path.join(repoRoot, "Taskfile.yml")))) {
+		if (
+			(await fileExists(path.join(appPath, "Taskfile.yml"))) ||
+			(await fileExists(path.join(repoRoot, "Taskfile.yml")))
+		) {
 			return { pass: true, tool: "Task", configPath: "Taskfile.yml" };
 		}
 
 		// Check for pyproject.toml (Python)
-		if ((await fileExists(path.join(appPath, "pyproject.toml"))) ||
-			(await fileExists(path.join(repoRoot, "pyproject.toml")))) {
+		if (
+			(await fileExists(path.join(appPath, "pyproject.toml"))) ||
+			(await fileExists(path.join(repoRoot, "pyproject.toml")))
+		) {
 			return { pass: true, tool: "Python", configPath: "pyproject.toml" };
 		}
 
 		// Check for Cargo.toml (Rust)
-		if ((await fileExists(path.join(appPath, "Cargo.toml"))) ||
-			(await fileExists(path.join(repoRoot, "Cargo.toml")))) {
+		if ((await fileExists(path.join(appPath, "Cargo.toml"))) || (await fileExists(path.join(repoRoot, "Cargo.toml")))) {
 			return { pass: true, tool: "Cargo", configPath: "Cargo.toml" };
 		}
 
 		// Check for go.mod (Go)
-		if ((await fileExists(path.join(appPath, "go.mod"))) ||
-			(await fileExists(path.join(repoRoot, "go.mod")))) {
+		if ((await fileExists(path.join(appPath, "go.mod"))) || (await fileExists(path.join(repoRoot, "go.mod")))) {
 			return { pass: true, tool: "Go", configPath: "go.mod" };
 		}
 
 		return { pass: false, details: "No task definitions found" };
 	},
 
-	"makefile": createPathCheck(
-		["Makefile", "makefile", "GNUmakefile"],
-		{ checkBothPaths: true }
-	),
+	makefile: createPathCheck(["Makefile", "makefile", "GNUmakefile"], {
+		checkBothPaths: true,
+	}),
 
 	"release-process": async (ctx: CheckContext): Promise<CheckResult> => {
 		const appPath = ctx.app.path;
@@ -1036,8 +1003,7 @@ export const sharedChecks: Record<string, CheckRunner> = {
 		];
 
 		for (const file of releaseConfigs) {
-			if ((await fileExists(path.join(appPath, file))) ||
-				(await fileExists(path.join(repoRoot, file)))) {
+			if ((await fileExists(path.join(appPath, file))) || (await fileExists(path.join(repoRoot, file)))) {
 				return { pass: true, configPath: file };
 			}
 		}
@@ -1045,20 +1011,18 @@ export const sharedChecks: Record<string, CheckRunner> = {
 		// Check for GitHub release workflow
 		const workflowDir = path.join(repoRoot, ".github/workflows");
 		if (dirExists(workflowDir)) {
-			try {
-				// Simple check: look for release in workflow names
-				const result = await runCommand(ctx.options.timeout)`ls ${workflowDir} 2>/dev/null`;
-				const workflowFiles = result.text().split("\n").filter(Boolean);
-				for (const wf of workflowFiles) {
-					if (wf.toLowerCase().includes("release")) {
-						return { pass: true, configPath: `.github/workflows/${wf}` };
-					}
+			const workflowEntries = await readdir(workflowDir, {
+				withFileTypes: true,
+			}).catch(() => []);
+			for (const entry of workflowEntries) {
+				if (entry.isFile() && entry.name.toLowerCase().includes("release")) {
+					return { pass: true, configPath: `.github/workflows/${entry.name}` };
 				}
-			} catch { /* ignore */ }
+			}
 		}
 
 		// Check documentation
-		const contributing = await readText(path.join(repoRoot, "CONTRIBUTING.md")) || "";
+		const contributing = (await readText(path.join(repoRoot, "CONTRIBUTING.md"))) || "";
 		if (contributing.toLowerCase().includes("release")) {
 			return { pass: true, details: "Documented in CONTRIBUTING.md" };
 		}
@@ -1098,8 +1062,7 @@ export const sharedChecks: Record<string, CheckRunner> = {
 		];
 
 		for (const script of setupScripts) {
-			if ((await fileExists(path.join(appPath, script))) ||
-				(await fileExists(path.join(repoRoot, script)))) {
+			if ((await fileExists(path.join(appPath, script))) || (await fileExists(path.join(repoRoot, script)))) {
 				return { pass: true, configPath: script };
 			}
 		}
@@ -1112,7 +1075,9 @@ export const sharedChecks: Record<string, CheckRunner> = {
 				if (pkg.scripts?.setup || pkg.scripts?.bootstrap || pkg.scripts?.init) {
 					return { pass: true, details: "npm script" };
 				}
-			} catch { /* ignore */ }
+			} catch {
+				/* ignore */
+			}
 		}
 
 		return { pass: false, details: "No setup script found" };
@@ -1123,14 +1088,18 @@ export const sharedChecks: Record<string, CheckRunner> = {
 		const repoRoot = ctx.repoRoot;
 
 		// VS Code debug configuration
-		if ((await fileExists(path.join(appPath, ".vscode/launch.json"))) ||
-			(await fileExists(path.join(repoRoot, ".vscode/launch.json")))) {
+		if (
+			(await fileExists(path.join(appPath, ".vscode/launch.json"))) ||
+			(await fileExists(path.join(repoRoot, ".vscode/launch.json")))
+		) {
 			return { pass: true, configPath: ".vscode/launch.json" };
 		}
 
 		// JetBrains run configurations
-		if (dirExists(path.join(appPath, ".idea/runConfigurations")) ||
-			dirExists(path.join(repoRoot, ".idea/runConfigurations"))) {
+		if (
+			dirExists(path.join(appPath, ".idea/runConfigurations")) ||
+			dirExists(path.join(repoRoot, ".idea/runConfigurations"))
+		) {
 			return { pass: true, configPath: ".idea/runConfigurations/" };
 		}
 
@@ -1138,14 +1107,20 @@ export const sharedChecks: Record<string, CheckRunner> = {
 	},
 
 	"local-env-docs": async (ctx: CheckContext): Promise<CheckResult> => {
-		const readme = await readText(path.join(ctx.app.path, "README.md")) ||
-			await readText(path.join(ctx.repoRoot, "README.md")) || "";
+		const readme =
+			(await readText(path.join(ctx.app.path, "README.md"))) ||
+			(await readText(path.join(ctx.repoRoot, "README.md"))) ||
+			"";
 
-		const claudeMd = await readText(path.join(ctx.app.path, "CLAUDE.md")) ||
-			await readText(path.join(ctx.repoRoot, "CLAUDE.md")) || "";
+		const claudeMd =
+			(await readText(path.join(ctx.app.path, "CLAUDE.md"))) ||
+			(await readText(path.join(ctx.repoRoot, "CLAUDE.md"))) ||
+			"";
 
-		const contributing = await readText(path.join(ctx.app.path, "CONTRIBUTING.md")) ||
-			await readText(path.join(ctx.repoRoot, "CONTRIBUTING.md")) || "";
+		const contributing =
+			(await readText(path.join(ctx.app.path, "CONTRIBUTING.md"))) ||
+			(await readText(path.join(ctx.repoRoot, "CONTRIBUTING.md"))) ||
+			"";
 
 		const allDocs = readme + claudeMd + contributing;
 		const lowerDocs = allDocs.toLowerCase();
@@ -1177,8 +1152,9 @@ export const sharedChecks: Record<string, CheckRunner> = {
 		const hasPrivateKey = await fileExists(path.join(ctx.app.path, "private.key"));
 
 		// Check for .env.example as positive indicator
-		const hasEnvExample = await fileExists(path.join(ctx.app.path, ".env.example")) ||
-			await fileExists(path.join(ctx.repoRoot, ".env.example"));
+		const hasEnvExample =
+			(await fileExists(path.join(ctx.app.path, ".env.example"))) ||
+			(await fileExists(path.join(ctx.repoRoot, ".env.example")));
 
 		const suspicious = hasEnvFile || hasCredentials || hasSecrets || hasPrivateKey;
 
@@ -1210,8 +1186,7 @@ export const sharedChecks: Record<string, CheckRunner> = {
 		];
 
 		for (const { file, tool } of scanners) {
-			if ((await fileExists(path.join(appPath, file))) ||
-				(await fileExists(path.join(repoRoot, file)))) {
+			if ((await fileExists(path.join(appPath, file))) || (await fileExists(path.join(repoRoot, file)))) {
 				return { pass: true, tool, configPath: file };
 			}
 		}
@@ -1219,17 +1194,20 @@ export const sharedChecks: Record<string, CheckRunner> = {
 		// Check GitHub workflows for security scanning
 		const workflowDir = path.join(repoRoot, ".github/workflows");
 		if (dirExists(workflowDir)) {
-			try {
-				const result = await runCommand(ctx.options.timeout)`ls ${workflowDir} 2>/dev/null`;
-				const files = result.text().split("\n").filter(Boolean);
-				for (const f of files) {
-					if (f.toLowerCase().includes("security") ||
-						f.toLowerCase().includes("scan") ||
-						f.toLowerCase().includes("codeql")) {
-						return { pass: true, tool: "GitHub Actions", configPath: `.github/workflows/${f}` };
-					}
+			const workflowEntries = await readdir(workflowDir, {
+				withFileTypes: true,
+			}).catch(() => []);
+			for (const entry of workflowEntries) {
+				if (!entry.isFile()) continue;
+				const lower = entry.name.toLowerCase();
+				if (lower.includes("security") || lower.includes("scan") || lower.includes("codeql")) {
+					return {
+						pass: true,
+						tool: "GitHub Actions",
+						configPath: `.github/workflows/${entry.name}`,
+					};
 				}
-			} catch { /* ignore */ }
+			}
 		}
 
 		return { pass: false, details: "No security scanning configured" };
@@ -1240,8 +1218,10 @@ export const sharedChecks: Record<string, CheckRunner> = {
 		const repoRoot = ctx.repoRoot;
 
 		// Check for SECURITY.md
-		if ((await fileExists(path.join(appPath, "SECURITY.md"))) ||
-			(await fileExists(path.join(repoRoot, "SECURITY.md")))) {
+		if (
+			(await fileExists(path.join(appPath, "SECURITY.md"))) ||
+			(await fileExists(path.join(repoRoot, "SECURITY.md")))
+		) {
 			return { pass: true, configPath: "SECURITY.md" };
 		}
 
@@ -1251,7 +1231,7 @@ export const sharedChecks: Record<string, CheckRunner> = {
 		}
 
 		// Check README for security section
-		const readme = await readText(path.join(repoRoot, "README.md")) || "";
+		const readme = (await readText(path.join(repoRoot, "README.md"))) || "";
 		if (readme.toLowerCase().includes("## security")) {
 			return { pass: true, details: "Security section in README" };
 		}
@@ -1264,16 +1244,14 @@ export const sharedChecks: Record<string, CheckRunner> = {
 	// =========================================================================
 
 	// editor-config → editorconfig-exists
-	"editor-config": createPathCheck(
-		[".editorconfig"],
-		{ checkBothPaths: true }
-	),
+	"editor-config": createPathCheck([".editorconfig"], { checkBothPaths: true }),
 
 	// devcontainer → devcontainer-exists
-	"devcontainer": createPathCheck(
-		[".devcontainer/devcontainer.json", ".devcontainer.json"],
-		{ checkBothPaths: true, successDetails: "Found", failureDetails: "Not configured" }
-	),
+	devcontainer: createPathCheck([".devcontainer/devcontainer.json", ".devcontainer.json"], {
+		checkBothPaths: true,
+		successDetails: "Found",
+		failureDetails: "Not configured",
+	}),
 
 	// =========================================================================
 	// ADDITIONAL SHARED IMPLEMENTATIONS
@@ -1284,18 +1262,10 @@ export const sharedChecks: Record<string, CheckRunner> = {
 		const repoRoot = ctx.repoRoot;
 
 		// Check for common E2E test directories
-		const e2eDirs = [
-			"e2e",
-			"tests/e2e",
-			"test/e2e",
-			"cypress",
-			"playwright",
-			"spec/e2e",
-		];
+		const e2eDirs = ["e2e", "tests/e2e", "test/e2e", "cypress", "playwright", "spec/e2e"];
 
 		for (const dir of e2eDirs) {
-			if (dirExists(path.join(appPath, dir)) ||
-				dirExists(path.join(repoRoot, dir))) {
+			if (dirExists(path.join(appPath, dir)) || dirExists(path.join(repoRoot, dir))) {
 				return { pass: true, configPath: dir };
 			}
 		}
@@ -1312,8 +1282,7 @@ export const sharedChecks: Record<string, CheckRunner> = {
 		];
 
 		for (const config of e2eConfigs) {
-			if ((await fileExists(path.join(appPath, config))) ||
-				(await fileExists(path.join(repoRoot, config)))) {
+			if ((await fileExists(path.join(appPath, config))) || (await fileExists(path.join(repoRoot, config)))) {
 				return { pass: true, configPath: config };
 			}
 		}
@@ -1337,22 +1306,25 @@ export const sharedChecks: Record<string, CheckRunner> = {
 		];
 
 		for (const pattern of healthPatterns) {
-			if ((await fileExists(path.join(appPath, pattern))) ||
-				(await fileExists(path.join(repoRoot, pattern)))) {
+			if ((await fileExists(path.join(appPath, pattern))) || (await fileExists(path.join(repoRoot, pattern)))) {
 				return { pass: true, configPath: pattern };
 			}
 		}
 
 		// Check CLAUDE.md or README for health endpoint documentation
-		const docs = await readText(path.join(appPath, "CLAUDE.md")) ||
-			await readText(path.join(repoRoot, "CLAUDE.md")) ||
-			await readText(path.join(appPath, "README.md")) ||
-			await readText(path.join(repoRoot, "README.md")) || "";
+		const docs =
+			(await readText(path.join(appPath, "CLAUDE.md"))) ||
+			(await readText(path.join(repoRoot, "CLAUDE.md"))) ||
+			(await readText(path.join(appPath, "README.md"))) ||
+			(await readText(path.join(repoRoot, "README.md"))) ||
+			"";
 
-		if (docs.toLowerCase().includes("/health") ||
+		if (
+			docs.toLowerCase().includes("/health") ||
 			docs.toLowerCase().includes("healthcheck") ||
 			docs.toLowerCase().includes("/readiness") ||
-			docs.toLowerCase().includes("/liveness")) {
+			docs.toLowerCase().includes("/liveness")
+		) {
 			return { pass: true, details: "Documented" };
 		}
 
@@ -1364,16 +1336,10 @@ export const sharedChecks: Record<string, CheckRunner> = {
 		const repoRoot = ctx.repoRoot;
 
 		// Check for API documentation directories
-		const docDirs = [
-			"docs",
-			"doc",
-			"documentation",
-			"api-docs",
-		];
+		const docDirs = ["docs", "doc", "documentation", "api-docs"];
 
 		for (const dir of docDirs) {
-			if (dirExists(path.join(appPath, dir)) ||
-				dirExists(path.join(repoRoot, dir))) {
+			if (dirExists(path.join(appPath, dir)) || dirExists(path.join(repoRoot, dir))) {
 				return { pass: true, configPath: dir };
 			}
 		}
@@ -1389,8 +1355,7 @@ export const sharedChecks: Record<string, CheckRunner> = {
 		];
 
 		for (const config of docConfigs) {
-			if ((await fileExists(path.join(appPath, config))) ||
-				(await fileExists(path.join(repoRoot, config)))) {
+			if ((await fileExists(path.join(appPath, config))) || (await fileExists(path.join(repoRoot, config)))) {
 				return { pass: true, configPath: config };
 			}
 		}
@@ -1413,22 +1378,23 @@ export const sharedChecks: Record<string, CheckRunner> = {
 		];
 
 		for (const config of logConfigs) {
-			if ((await fileExists(path.join(appPath, config))) ||
-				(await fileExists(path.join(repoRoot, config)))) {
+			if ((await fileExists(path.join(appPath, config))) || (await fileExists(path.join(repoRoot, config)))) {
 				return { pass: true, configPath: config };
 			}
 		}
 
 		// Check .env.example for LOG_LEVEL
-		const envExample = await readText(path.join(appPath, ".env.example")) ||
-			await readText(path.join(repoRoot, ".env.example")) || "";
+		const envExample =
+			(await readText(path.join(appPath, ".env.example"))) ||
+			(await readText(path.join(repoRoot, ".env.example"))) ||
+			"";
 
 		if (envExample.includes("LOG_LEVEL") || envExample.includes("LOGLEVEL")) {
 			return { pass: true, details: "LOG_LEVEL in .env.example" };
 		}
 
 		// Check if structured logging is configured (implies level support)
-		const manifest = await parseDependencies(ctx.app.path, ctx.app.language);
+		const manifest = await getContextDependencies(ctx);
 		const hasLogging = hasLibraryCategory(manifest, "logging", ctx.app.language);
 
 		if (hasLogging.found) {
@@ -1443,23 +1409,15 @@ export const sharedChecks: Record<string, CheckRunner> = {
 		const repoRoot = ctx.repoRoot;
 
 		// Check for dashboard configs
-		const dashboardConfigs = [
-			"grafana/",
-			"dashboards/",
-			".datadog/",
-			"newrelic.yml",
-			"honeycomb.yaml",
-		];
+		const dashboardConfigs = ["grafana/", "dashboards/", ".datadog/", "newrelic.yml", "honeycomb.yaml"];
 
 		for (const config of dashboardConfigs) {
 			if (config.endsWith("/")) {
-				if (dirExists(path.join(appPath, config.slice(0, -1))) ||
-					dirExists(path.join(repoRoot, config.slice(0, -1)))) {
+				if (dirExists(path.join(appPath, config.slice(0, -1))) || dirExists(path.join(repoRoot, config.slice(0, -1)))) {
 					return { pass: true, configPath: config };
 				}
 			} else {
-				if ((await fileExists(path.join(appPath, config))) ||
-					(await fileExists(path.join(repoRoot, config)))) {
+				if ((await fileExists(path.join(appPath, config))) || (await fileExists(path.join(repoRoot, config)))) {
 					return { pass: true, configPath: config };
 				}
 			}
@@ -1473,23 +1431,16 @@ export const sharedChecks: Record<string, CheckRunner> = {
 		const appPath = ctx.app.path;
 		const repoRoot = ctx.repoRoot;
 
-		const sloFiles = [
-			"slo.yaml",
-			"slo.yml",
-			"sli.yaml",
-			"docs/slo.md",
-			"docs/SLO.md",
-		];
+		const sloFiles = ["slo.yaml", "slo.yml", "sli.yaml", "docs/slo.md", "docs/SLO.md"];
 
 		for (const file of sloFiles) {
-			if ((await fileExists(path.join(appPath, file))) ||
-				(await fileExists(path.join(repoRoot, file)))) {
+			if ((await fileExists(path.join(appPath, file))) || (await fileExists(path.join(repoRoot, file)))) {
 				return { pass: true, configPath: file };
 			}
 		}
 
 		// Check README for SLO documentation
-		const readme = await readText(path.join(repoRoot, "README.md")) || "";
+		const readme = (await readText(path.join(repoRoot, "README.md"))) || "";
 		if (/\b(error budgets?|slos?|slis?)\b/i.test(readme)) {
 			return { pass: true, details: "Documented in README" };
 		}
@@ -1502,27 +1453,31 @@ export const sharedChecks: Record<string, CheckRunner> = {
 		const repoRoot = ctx.repoRoot;
 
 		// Check CLAUDE.md for task documentation
-		const claudeMd = await readText(path.join(appPath, "CLAUDE.md")) ||
-			await readText(path.join(repoRoot, "CLAUDE.md")) || "";
+		const claudeMd =
+			(await readText(path.join(appPath, "CLAUDE.md"))) || (await readText(path.join(repoRoot, "CLAUDE.md"))) || "";
 
-		if (claudeMd.toLowerCase().includes("## development") ||
+		if (
+			claudeMd.toLowerCase().includes("## development") ||
 			claudeMd.toLowerCase().includes("## commands") ||
 			claudeMd.toLowerCase().includes("## task") ||
-			claudeMd.toLowerCase().includes("## script")) {
+			claudeMd.toLowerCase().includes("## script")
+		) {
 			return { pass: true, details: "Documented in CLAUDE.md" };
 		}
 
 		// Check README
-		const readme = await readText(path.join(repoRoot, "README.md")) || "";
-		if (readme.toLowerCase().includes("## development") ||
+		const readme = (await readText(path.join(repoRoot, "README.md"))) || "";
+		if (
+			readme.toLowerCase().includes("## development") ||
 			readme.toLowerCase().includes("## commands") ||
 			readme.toLowerCase().includes("## npm scripts") ||
-			readme.toLowerCase().includes("## make targets")) {
+			readme.toLowerCase().includes("## make targets")
+		) {
 			return { pass: true, details: "Documented in README" };
 		}
 
 		// Check for Makefile with help target
-		const makefile = await readText(path.join(repoRoot, "Makefile")) || "";
+		const makefile = (await readText(path.join(repoRoot, "Makefile"))) || "";
 		if (makefile.includes("help:") || makefile.includes(".PHONY: help")) {
 			return { pass: true, details: "Makefile has help target" };
 		}

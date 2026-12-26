@@ -11,7 +11,7 @@
 | [006: Preserve release audit origins](006-release-audit-provenance.md) | P1 | Released in 1.46.1; exact-candidate acceptance and binding results remain in private release records |
 | [007: Verify routing and T3 accounting](007-t3-routing.md) | P1 | Repository changes implemented for 2.6.0. Host rollout requires separate verification. |
 | [008: Readiness output and release paths](008-readiness-output.md) | P1 | Released in 2.9.1 (PR #115, merge `6add2db`, tag `v2.9.1`) |
-| [009: Improve and code-review hardening](009-improve-and-review-hardening.md) | P1 | Selected for 3.0.3 (deferred items tracked inside) |
+| [009: Improve and code-review hardening](009-improve-and-review-hardening.md) | P1 | Core items shipped in 3.0.4 (`9fa8182`); deferred backlog and audit hardening implemented for 3.1.0 (remaining upstream-blocked items tracked inside) |
 
 The existing complexity-integration plan on main is preserved.
 Each plan records its own scope, acceptance criteria and release boundaries.

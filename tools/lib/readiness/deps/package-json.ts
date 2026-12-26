@@ -8,11 +8,7 @@
  */
 
 import path from "node:path";
-import type {
-	Dependency,
-	DependencyManifest,
-	ManifestType,
-} from "./types.js";
+import type { Dependency, DependencyManifest, ManifestType } from "./types.js";
 
 // ============================================================================
 // Types
@@ -38,9 +34,7 @@ interface PackageJson {
 /**
  * Parse a package.json file
  */
-export async function parsePackageJson(
-	filepath: string
-): Promise<DependencyManifest | null> {
+export async function parsePackageJson(filepath: string): Promise<DependencyManifest | null> {
 	try {
 		const file = Bun.file(filepath);
 		if (!(await file.exists())) {
@@ -120,10 +114,7 @@ export async function parsePackageJson(
 /**
  * Detect the package manager being used
  */
-function detectPackageManager(
-	filepath: string,
-	pkg: PackageJson
-): ManifestType {
+function detectPackageManager(filepath: string, pkg: PackageJson): ManifestType {
 	const dir = path.dirname(filepath);
 
 	// Check packageManager field first (modern approach)
@@ -137,8 +128,7 @@ function detectPackageManager(
 	// Check for lockfiles
 	try {
 		const fs = require("node:fs");
-		if (fs.existsSync(path.join(dir, "bun.lockb")) ||
-			fs.existsSync(path.join(dir, "bun.lock"))) {
+		if (fs.existsSync(path.join(dir, "bun.lockb")) || fs.existsSync(path.join(dir, "bun.lock"))) {
 			return "bun";
 		}
 		if (fs.existsSync(path.join(dir, "pnpm-lock.yaml"))) {

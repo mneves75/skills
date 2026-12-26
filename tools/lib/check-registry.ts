@@ -16,6 +16,7 @@
 
 import type { DetectedApp } from "./app-discovery.js";
 import type { Language } from "./language-detection.js";
+import type { DependencyManifest } from "./readiness/deps/types.js";
 
 // ============================================================================
 // Core Types
@@ -116,6 +117,8 @@ export interface CheckContext {
 	repoRoot: string;
 	/** Runtime options */
 	options: CheckOptions;
+	/** Per-run memoized dependency manifests keyed by app path and language */
+	depsCache?: Map<string, Promise<DependencyManifest | null>>;
 }
 
 /**
@@ -126,6 +129,8 @@ export interface CheckOptions {
 	skipTests?: boolean;
 	/** Skip build verification */
 	skipBuild?: boolean;
+	/** Skip every subprocess check (lint, build, test, git, task listing) */
+	staticOnly?: boolean;
 	/** Timeout for long-running checks (ms) */
 	timeout?: number;
 	/** Verbose output */
@@ -271,17 +276,27 @@ export class CheckRegistry {
 	}
 
 	/**
-	 * Run all applicable checks for an app
+	 * Run all applicable checks for an app with bounded concurrency, preserving order
 	 */
 	async runAllChecks(ctx: CheckContext): Promise<CheckResultWithMeta[]> {
+		ctx.depsCache ??= new Map();
 		const applicableChecks = this.getChecksForLanguage(ctx.app.language);
-		const results: CheckResultWithMeta[] = [];
+		const results = new Array<CheckResultWithMeta>(applicableChecks.length);
+		const concurrency = 6;
+		let nextIndex = 0;
 
-		for (const check of applicableChecks) {
-			const result = await this.runCheck(check.id, ctx);
-			results.push(result);
-		}
+		const worker = async (): Promise<void> => {
+			while (nextIndex < applicableChecks.length) {
+				const index = nextIndex++;
+				const check = applicableChecks[index];
+				if (check) {
+					results[index] = await this.runCheck(check.id, ctx);
+				}
+			}
+		};
 
+		const workerCount = Math.min(concurrency, applicableChecks.length);
+		await Promise.all(Array.from({ length: workerCount }, () => worker()));
 		return results;
 	}
 }

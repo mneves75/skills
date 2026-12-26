@@ -88,7 +88,7 @@ const CONFIG_SIGNALS: Record<string, Language> = {
 	"setup.py": "python",
 	"setup.cfg": "python",
 	"requirements.txt": "python",
-	"Pipfile": "python",
+	Pipfile: "python",
 	"poetry.lock": "python",
 	"uv.lock": "python",
 	// Rust
@@ -182,9 +182,7 @@ const EXCLUDE_DIRS = new Set([
 /**
  * Detect language from config files (fast, high confidence)
  */
-async function detectFromConfigs(
-	repoPath: string,
-): Promise<LanguageSignal[]> {
+async function detectFromConfigs(repoPath: string): Promise<LanguageSignal[]> {
 	const signals: LanguageSignal[] = [];
 
 	for (const [filename, language] of Object.entries(CONFIG_SIGNALS)) {
@@ -291,9 +289,7 @@ async function detectFromCI(repoPath: string): Promise<LanguageSignal[]> {
 		const files = fs.readdirSync(workflowsDir);
 		for (const file of files) {
 			if (file.endsWith(".yml") || file.endsWith(".yaml")) {
-				const content = await Bun.file(
-					path.join(workflowsDir, file),
-				).text();
+				const content = await Bun.file(path.join(workflowsDir, file)).text();
 				const contentLower = content.toLowerCase();
 
 				// Check for language-specific actions/commands
@@ -341,9 +337,7 @@ async function detectFromCI(repoPath: string): Promise<LanguageSignal[]> {
 					contentLower.includes("yarn ")
 				) {
 					// Could be either TS or JS, check for tsconfig
-					const hasTsConfig = await fileExists(
-						path.join(repoPath, "tsconfig.json"),
-					);
+					const hasTsConfig = await fileExists(path.join(repoPath, "tsconfig.json"));
 					signals.push({
 						language: hasTsConfig ? "typescript" : "javascript",
 						source: "ci",
@@ -351,11 +345,7 @@ async function detectFromCI(repoPath: string): Promise<LanguageSignal[]> {
 						weight: 3,
 					});
 				}
-				if (
-					contentLower.includes("setup-java") ||
-					contentLower.includes("maven") ||
-					contentLower.includes("gradle")
-				) {
+				if (contentLower.includes("setup-java") || contentLower.includes("maven") || contentLower.includes("gradle")) {
 					signals.push({
 						language: "java",
 						source: "ci",
@@ -375,9 +365,7 @@ async function detectFromCI(repoPath: string): Promise<LanguageSignal[]> {
 /**
  * Calculate aggregate scores per language
  */
-function aggregateSignals(
-	signals: LanguageSignal[],
-): Map<Language, number> {
+function aggregateSignals(signals: LanguageSignal[]): Map<Language, number> {
 	const scores = new Map<Language, number>();
 
 	for (const signal of signals) {
@@ -394,9 +382,7 @@ function aggregateSignals(
  * @param repoPath - Repository path (defaults to cwd)
  * @returns Complete language detection result
  */
-export async function detectLanguage(
-	repoPath?: string,
-): Promise<LanguageDetection> {
+export async function detectLanguage(repoPath?: string): Promise<LanguageDetection> {
 	const root = repoPath || process.cwd();
 
 	// Collect all signals
@@ -410,9 +396,7 @@ export async function detectLanguage(
 	const scores = aggregateSignals(allSignals);
 
 	// Sort languages by score
-	const sortedLanguages = [...scores.entries()]
-		.sort((a, b) => b[1] - a[1])
-		.map(([lang]) => lang);
+	const sortedLanguages = [...scores.entries()].sort((a, b) => b[1] - a[1]).map(([lang]) => lang);
 
 	const primary = sortedLanguages[0] || "unknown";
 	const secondary = sortedLanguages.slice(1).filter((lang) => {
@@ -425,8 +409,7 @@ export async function detectLanguage(
 	// Calculate confidence
 	const primaryScore = scores.get(primary) || 0;
 	const totalScore = [...scores.values()].reduce((a, b) => a + b, 0);
-	const confidence =
-		totalScore > 0 ? Math.round((primaryScore / totalScore) * 100) : 0;
+	const confidence = totalScore > 0 ? Math.round((primaryScore / totalScore) * 100) : 0;
 
 	return {
 		primary,

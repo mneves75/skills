@@ -26,12 +26,7 @@ async function parse(content: string) {
 	return parseCargoToml(filepath);
 }
 
-for (const path of [
-	"__proto__",
-	"constructor.prototype",
-	"constructor",
-	"prototype",
-]) {
+for (const path of ["__proto__", "constructor.prototype", "constructor", "prototype"]) {
 	for (const content of [
 		`[${path}]\n${marker} = "polluted"`,
 		`${path}.${marker} = "polluted"`,
@@ -70,9 +65,7 @@ name = "safe-project"
 			{ name: "toString", version: "2.0" },
 			{ name: "tokio", version: "1.0", optional: true },
 		],
-		devDependencies: [
-			{ name: "proptest", version: "1.0", type: "development" },
-		],
+		devDependencies: [{ name: "proptest", version: "1.0", type: "development" }],
 	});
 	expect(Reflect.get({}, marker)).toBeUndefined();
 });
@@ -150,9 +143,7 @@ sentry = "0.34"
 });
 
 test("parseSafeToml preserves native TOML Temporal date and time scalars", () => {
-	const parsed = parseSafeToml(
-		"d = 1979-05-27\nt = 07:32:00\ndt = 1979-05-27T07:32:00\ni = 1979-05-27T07:32:00Z\n",
-	);
+	const parsed = parseSafeToml("d = 1979-05-27\nt = 07:32:00\ndt = 1979-05-27T07:32:00\ni = 1979-05-27T07:32:00Z\n");
 	expect(parsed).not.toBeNull();
 	expect(String(parsed?.["d"])).toBe("1979-05-27");
 	expect(String(parsed?.["t"])).toBe("07:32:00");

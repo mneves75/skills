@@ -15,7 +15,13 @@ import path from "node:path";
 import type { CheckContext, CheckResult, CheckRunner } from "../check-registry.js";
 import { runCommand } from "../command.js";
 import { dirExists, fileExists, readText } from "../files.js";
-import { countSourceMatches, createLanguageAdapter, findTaskRunner } from "./base.js";
+import {
+	countSourceMatches,
+	createLanguageAdapter,
+	findTaskRunner,
+	hasMatchingFile,
+	hasWorkflowMatch,
+} from "./base.js";
 
 // ============================================================================
 // Python-Specific Check Runners
@@ -79,7 +85,10 @@ const pySpecificRunners: Record<string, CheckRunner> = {
 			return { pass: true, tool: "Pyright", configPath: "pyproject.toml" };
 		}
 
-		return { pass: false, details: "No type checker configured (mypy or Pyright recommended)" };
+		return {
+			pass: false,
+			details: "No type checker configured (mypy or Pyright recommended)",
+		};
 	},
 
 	"formatter-exists": async (ctx: CheckContext): Promise<CheckResult> => {
@@ -92,7 +101,11 @@ const pySpecificRunners: Record<string, CheckRunner> = {
 			if (pyproject) {
 				// Ruff can also format
 				if (pyproject.includes("[tool.ruff.format]") || pyproject.includes("[tool.ruff]")) {
-					return { pass: true, tool: "Ruff formatter", configPath: "pyproject.toml" };
+					return {
+						pass: true,
+						tool: "Ruff formatter",
+						configPath: "pyproject.toml",
+					};
 				}
 				// Check for Black
 				if (pyproject.includes("[tool.black]")) {
@@ -102,14 +115,15 @@ const pySpecificRunners: Record<string, CheckRunner> = {
 		}
 
 		// Check for standalone config files
-		if (await fileExists(path.join(appPath, ".black")) ||
-			await fileExists(path.join(repoRoot, ".black"))) {
+		if ((await fileExists(path.join(appPath, ".black"))) || (await fileExists(path.join(repoRoot, ".black")))) {
 			return { pass: true, tool: "Black", configPath: ".black" };
 		}
 
 		// Check for YAPF
-		if (await fileExists(path.join(appPath, ".style.yapf")) ||
-			await fileExists(path.join(repoRoot, ".style.yapf"))) {
+		if (
+			(await fileExists(path.join(appPath, ".style.yapf"))) ||
+			(await fileExists(path.join(repoRoot, ".style.yapf")))
+		) {
 			return { pass: true, tool: "YAPF", configPath: ".style.yapf" };
 		}
 
@@ -135,7 +149,11 @@ const pySpecificRunners: Record<string, CheckRunner> = {
 					if (file.endsWith(".yml") || file.endsWith(".yaml")) {
 						const content = await readText(path.join(workflowsDir, file));
 						if (content?.includes("ruff format") || content?.includes("black")) {
-							return { pass: true, tool: "Ruff/Black", details: "Via GitHub Actions" };
+							return {
+								pass: true,
+								tool: "Ruff/Black",
+								details: "Via GitHub Actions",
+							};
 						}
 					}
 				}
@@ -144,35 +162,10 @@ const pySpecificRunners: Record<string, CheckRunner> = {
 			}
 		}
 
-		return { pass: false, details: "No formatter configured (Ruff or Black recommended)" };
-	},
-
-	"no-any-casts": async (ctx: CheckContext): Promise<CheckResult> => {
-		// Check for typing.Any usage
-		try {
-			const result = await runCommand()`grep -r "Any\\|: any" --include="*.py" ${ctx.app.path} 2>/dev/null | grep -v "__pycache__" | grep -v ".venv" | wc -l`;
-			const count = Number.parseInt(result.text().trim(), 10) || 0;
-			return {
-				pass: count < 10, // Some Any is acceptable in Python
-				details: `${count} uses of Any type`,
-			};
-		} catch {
-			return { pass: true, details: "No Python files found" };
-		}
-	},
-
-	"no-ts-ignore": async (ctx: CheckContext): Promise<CheckResult> => {
-		// Check for type: ignore comments
-		try {
-			const result = await runCommand()`grep -r "# type: ignore" --include="*.py" ${ctx.app.path} 2>/dev/null | grep -v "__pycache__" | grep -v ".venv" | wc -l`;
-			const count = Number.parseInt(result.text().trim(), 10) || 0;
-			return {
-				pass: count === 0,
-				details: `${count} type: ignore comments`,
-			};
-		} catch {
-			return { pass: true, details: "No Python files found" };
-		}
+		return {
+			pass: false,
+			details: "No formatter configured (Ruff or Black recommended)",
+		};
 	},
 
 	"strict-mode": async (ctx: CheckContext): Promise<CheckResult> => {
@@ -184,15 +177,16 @@ const pySpecificRunners: Record<string, CheckRunner> = {
 			const pyproject = await readText(path.join(basePath, "pyproject.toml"));
 			if (pyproject) {
 				// Check for mypy strict mode (various formats)
-				if (pyproject.includes("strict = true") ||
+				if (
+					pyproject.includes("strict = true") ||
 					pyproject.includes("strict=true") ||
-					pyproject.includes('strict = "true"')) {
+					pyproject.includes('strict = "true"')
+				) {
 					return { pass: true, details: "mypy strict mode enabled" };
 				}
 
 				// Check for Pyright strict mode
-				if (pyproject.includes('typeCheckingMode = "strict"') ||
-					pyproject.includes("typeCheckingMode = 'strict'")) {
+				if (pyproject.includes('typeCheckingMode = "strict"') || pyproject.includes("typeCheckingMode = 'strict'")) {
 					return { pass: true, details: "Pyright strict mode enabled" };
 				}
 			}
@@ -246,16 +240,26 @@ const pySpecificRunners: Record<string, CheckRunner> = {
 			return { pass: true, tool: "Husky" };
 		}
 
-		return { pass: false, details: "No pre-commit hooks (pre-commit recommended)" };
+		return {
+			pass: false,
+			details: "No pre-commit hooks (pre-commit recommended)",
+		};
 	},
 
 	"zero-lint-errors": async (ctx: CheckContext): Promise<CheckResult> => {
+		if (ctx.options.staticOnly) {
+			return {
+				pass: true,
+				skipped: true,
+				details: "Skipped via --static-only",
+			};
+		}
 		const appPath = ctx.app.path;
 
 		try {
 			// Try Ruff first
 			const pyproject = await readText(path.join(appPath, "pyproject.toml"));
-			if (pyproject?.includes("[tool.ruff]") || await fileExists(path.join(appPath, "ruff.toml"))) {
+			if (pyproject?.includes("[tool.ruff]") || (await fileExists(path.join(appPath, "ruff.toml")))) {
 				await runCommand(60000)`cd ${appPath} && ruff check . 2>&1`;
 				return { pass: true, details: "Ruff clean" };
 			}
@@ -275,29 +279,6 @@ const pySpecificRunners: Record<string, CheckRunner> = {
 	// =========================================================================
 	// BUILD SYSTEM
 	// =========================================================================
-
-	"build-command": async (ctx: CheckContext): Promise<CheckResult> => {
-		const appPath = ctx.app.path;
-
-		// Check for pyproject.toml with build system
-		const pyproject = await readText(path.join(appPath, "pyproject.toml"));
-		if (pyproject?.includes("[build-system]")) {
-			return { pass: true, details: "pyproject.toml build-system" };
-		}
-
-		// Check for setup.py
-		if (await fileExists(path.join(appPath, "setup.py"))) {
-			return { pass: true, details: "setup.py" };
-		}
-
-		// Check for Makefile
-		const makefile = await readText(path.join(appPath, "Makefile"));
-		if (makefile?.includes("build:")) {
-			return { pass: true, details: "Makefile build target" };
-		}
-
-		return { pass: false, details: "No build command documented" };
-	},
 
 	"lockfile-exists": async (ctx: CheckContext): Promise<CheckResult> => {
 		const appPath = ctx.app.path;
@@ -325,7 +306,11 @@ const pySpecificRunners: Record<string, CheckRunner> = {
 		for (const basePath of [appPath, repoRoot]) {
 			const pyproject = await readText(path.join(basePath, "pyproject.toml"));
 			if (pyproject?.includes("[project]") && pyproject.includes("dependencies")) {
-				return { pass: true, tool: "pyproject.toml", details: "Dependencies in pyproject.toml" };
+				return {
+					pass: true,
+					tool: "pyproject.toml",
+					details: "Dependencies in pyproject.toml",
+				};
 			}
 		}
 
@@ -335,37 +320,41 @@ const pySpecificRunners: Record<string, CheckRunner> = {
 			if (requirements) {
 				const lines = requirements.split("\n").filter((l) => l.trim() && !l.startsWith("#") && !l.startsWith("-"));
 				// Accept if there are dependencies with any version constraints
-				const constrainedCount = lines.filter((l) =>
-					l.includes("==") || l.includes(">=") || l.includes("<=") || l.includes("~=")
+				const constrainedCount = lines.filter(
+					(l) => l.includes("==") || l.includes(">=") || l.includes("<=") || l.includes("~="),
 				).length;
 				if (constrainedCount > 0) {
-					return { pass: true, tool: "requirements.txt", details: "Version constraints present" };
+					return {
+						pass: true,
+						tool: "requirements.txt",
+						details: "Version constraints present",
+					};
 				}
 				// Accept any requirements.txt for OSS libs
 				if (lines.length > 0) {
-					return { pass: true, tool: "requirements.txt", details: "Dependencies listed" };
+					return {
+						pass: true,
+						tool: "requirements.txt",
+						details: "Dependencies listed",
+					};
 				}
 			}
 		}
 
-		return { pass: false, details: "No lockfile (uv.lock or poetry.lock recommended)" };
-	},
-
-	"deps-install": async (ctx: CheckContext): Promise<CheckResult> => {
-		const appPath = ctx.app.path;
-
-		// Check for virtual environment
-		const venvDirs = [".venv", "venv", ".env", "env"];
-		for (const dir of venvDirs) {
-			if (dirExists(path.join(appPath, dir))) {
-				return { pass: true, details: `${dir}/ exists` };
-			}
-		}
-
-		return { pass: false, details: "No virtual environment found" };
+		return {
+			pass: false,
+			details: "No lockfile (uv.lock or poetry.lock recommended)",
+		};
 	},
 
 	"build-succeeds": async (ctx: CheckContext): Promise<CheckResult> => {
+		if (ctx.options.staticOnly) {
+			return {
+				pass: true,
+				skipped: true,
+				details: "Skipped via --static-only",
+			};
+		}
 		if (ctx.options.skipBuild) {
 			return { pass: true, skipped: true, details: "Skipped via --skip-build" };
 		}
@@ -398,77 +387,26 @@ const pySpecificRunners: Record<string, CheckRunner> = {
 		}
 	},
 
-	"build-deterministic": async (ctx: CheckContext): Promise<CheckResult> => {
-		const appPath = ctx.app.path;
-
-		const hasDocker = await fileExists(path.join(appPath, "Dockerfile"));
-		const hasNix = await fileExists(path.join(appPath, "flake.nix"));
-		const hasLockfile =
-			(await fileExists(path.join(appPath, "uv.lock"))) ||
-			(await fileExists(path.join(appPath, "poetry.lock"))) ||
-			(await fileExists(path.join(appPath, "Pipfile.lock")));
-
-		if (hasNix && hasLockfile) {
-			return { pass: true, details: "Nix + lockfile" };
-		}
-
-		if (hasDocker && hasLockfile) {
-			return { pass: true, details: "Docker + lockfile" };
-		}
-
-		if (hasLockfile) {
-			return { pass: true, details: "Lockfile only", confidence: 70 };
-		}
-
-		return { pass: false, details: "No determinism guarantees (uv.lock recommended)" };
-	},
-
 	// =========================================================================
 	// TESTING
 	// =========================================================================
 
-	"test-command": async (ctx: CheckContext): Promise<CheckResult> => {
-		const appPath = ctx.app.path;
-
-		const pyproject = await readText(path.join(appPath, "pyproject.toml"));
-		if (pyproject?.includes("[tool.pytest]") || pyproject?.includes("[tool.pytest.ini_options]")) {
-			return { pass: true, details: "pytest configured" };
-		}
-
-		if (await fileExists(path.join(appPath, "pytest.ini"))) {
-			return { pass: true, details: "pytest.ini" };
-		}
-
-		if (await fileExists(path.join(appPath, "setup.cfg"))) {
-			const setupCfg = await readText(path.join(appPath, "setup.cfg"));
-			if (setupCfg?.includes("[tool:pytest]")) {
-				return { pass: true, details: "pytest in setup.cfg" };
-			}
-		}
-
-		// Check Makefile
-		const makefile = await readText(path.join(appPath, "Makefile"));
-		if (makefile?.includes("test:") && makefile?.includes("pytest")) {
-			return { pass: true, details: "pytest in Makefile" };
-		}
-
-		return { pass: false, details: "No test command documented" };
-	},
-
 	"tests-exist": async (ctx: CheckContext): Promise<CheckResult> => {
-		try {
-			const result = await runCommand()`find ${ctx.app.path} -name "test_*.py" -o -name "*_test.py" 2>/dev/null | grep -v __pycache__ | grep -v .venv | head -1`;
-			const found = result.text().trim().length > 0;
-			return {
-				pass: found,
-				details: found ? "Test files found" : "No test files",
-			};
-		} catch {
-			return { pass: false, details: "Error scanning for tests" };
-		}
+		const found = await hasMatchingFile(ctx.app.path, (name) => /^test_.*\.py$|_test\.py$/.test(name));
+		return {
+			pass: found,
+			details: found ? "Test files found" : "No test files",
+		};
 	},
 
 	"tests-pass": async (ctx: CheckContext): Promise<CheckResult> => {
+		if (ctx.options.staticOnly) {
+			return {
+				pass: true,
+				skipped: true,
+				details: "Skipped via --static-only",
+			};
+		}
 		if (ctx.options.skipTests) {
 			return { pass: true, skipped: true, details: "Skipped via --skip-tests" };
 		}
@@ -501,6 +439,13 @@ const pySpecificRunners: Record<string, CheckRunner> = {
 	},
 
 	"tests-fast": async (ctx: CheckContext): Promise<CheckResult> => {
+		if (ctx.options.staticOnly) {
+			return {
+				pass: true,
+				skipped: true,
+				details: "Skipped via --static-only",
+			};
+		}
 		if (ctx.options.skipTests) {
 			return { pass: true, skipped: true, details: "Skipped via --skip-tests" };
 		}
@@ -518,24 +463,6 @@ const pySpecificRunners: Record<string, CheckRunner> = {
 		}
 	},
 
-	"coverage-threshold": async (ctx: CheckContext): Promise<CheckResult> => {
-		const appPath = ctx.app.path;
-
-		const pyproject = await readText(path.join(appPath, "pyproject.toml"));
-		if (pyproject?.includes("[tool.coverage") || pyproject?.includes("fail_under")) {
-			return { pass: true, details: "Coverage threshold configured" };
-		}
-
-		if (await fileExists(path.join(appPath, ".coveragerc"))) {
-			const coveragerc = await readText(path.join(appPath, ".coveragerc"));
-			if (coveragerc?.includes("fail_under")) {
-				return { pass: true, details: "Coverage threshold in .coveragerc" };
-			}
-		}
-
-		return { pass: false, details: "No coverage threshold" };
-	},
-
 	// =========================================================================
 	// DOCUMENTATION (Python-specific)
 	// =========================================================================
@@ -543,7 +470,10 @@ const pySpecificRunners: Record<string, CheckRunner> = {
 	// For Python, check pyproject.toml instead of package.json
 	"package-json-exists": async (ctx: CheckContext): Promise<CheckResult> => {
 		const exists = await fileExists(path.join(ctx.app.path, "pyproject.toml"));
-		return { pass: exists, details: exists ? "pyproject.toml found" : "Missing pyproject.toml" };
+		return {
+			pass: exists,
+			details: exists ? "pyproject.toml found" : "Missing pyproject.toml",
+		};
 	},
 
 	"claude-md-has-commands": async (ctx: CheckContext): Promise<CheckResult> => {
@@ -573,16 +503,13 @@ const pySpecificRunners: Record<string, CheckRunner> = {
 	// =========================================================================
 
 	"console-logs-minimal": async (ctx: CheckContext): Promise<CheckResult> => {
-		try {
-			const result = await runCommand()`grep -r "print(" --include="*.py" ${ctx.app.path} 2>/dev/null | grep -v __pycache__ | grep -v .venv | grep -v "_test.py" | wc -l`;
-			const count = Number.parseInt(result.text().trim(), 10) || 0;
-			return {
-				pass: count < 20,
-				details: `${count} print() calls`,
-			};
-		} catch {
-			return { pass: true, details: "No Python files found" };
-		}
+		const count = await countSourceMatches(ctx.app.path, ["py"], /\bprint\(/, {
+			excludeFile: (name) => name.endsWith("_test.py") || name.startsWith("test_"),
+		});
+		return {
+			pass: count < 20,
+			details: `${count} print() calls`,
+		};
 	},
 
 	"structured-logging": async (ctx: CheckContext): Promise<CheckResult> => {
@@ -602,7 +529,10 @@ const pySpecificRunners: Record<string, CheckRunner> = {
 			}
 		}
 
-		return { pass: false, details: "No structured logging library (structlog recommended)" };
+		return {
+			pass: false,
+			details: "No structured logging library (structlog recommended)",
+		};
 	},
 
 	"error-tracking": async (ctx: CheckContext): Promise<CheckResult> => {
@@ -625,74 +555,9 @@ const pySpecificRunners: Record<string, CheckRunner> = {
 		return { pass: false, details: "No error tracking" };
 	},
 
-	"tracing-configured": async (ctx: CheckContext): Promise<CheckResult> => {
-		const pyproject = await readText(path.join(ctx.app.path, "pyproject.toml"));
-		const requirements = await readText(path.join(ctx.app.path, "requirements.txt"));
-		const deps = (pyproject || "") + (requirements || "");
-
-		const tracers = [
-			{ name: "opentelemetry", tool: "OpenTelemetry" },
-			{ name: "ddtrace", tool: "Datadog" },
-			{ name: "jaeger-client", tool: "Jaeger" },
-		];
-
-		for (const { name, tool } of tracers) {
-			if (deps.includes(name)) {
-				return { pass: true, tool };
-			}
-		}
-
-		return { pass: false, details: "No distributed tracing" };
-	},
-
-	"metrics-configured": async (ctx: CheckContext): Promise<CheckResult> => {
-		const pyproject = await readText(path.join(ctx.app.path, "pyproject.toml"));
-		const requirements = await readText(path.join(ctx.app.path, "requirements.txt"));
-		const deps = (pyproject || "") + (requirements || "");
-
-		const metricLibs = [
-			{ name: "prometheus-client", tool: "Prometheus" },
-			{ name: "opentelemetry-sdk", tool: "OpenTelemetry Metrics" },
-			{ name: "statsd", tool: "StatsD" },
-		];
-
-		for (const { name, tool } of metricLibs) {
-			if (deps.includes(name)) {
-				return { pass: true, tool };
-			}
-		}
-
-		return { pass: false, details: "No metrics collection" };
-	},
-
 	// =========================================================================
 	// SECURITY (Python-specific)
 	// =========================================================================
-
-	"secret-scanning": async (ctx: CheckContext): Promise<CheckResult> => {
-		const appPath = ctx.app.path;
-		const repoRoot = ctx.repoRoot;
-		const scanners = [
-			{ file: ".gitleaks.toml", tool: "Gitleaks" },
-			{ file: ".trufflehog.yml", tool: "TruffleHog" },
-		];
-
-		for (const { file, tool } of scanners) {
-			if ((await fileExists(path.join(appPath, file))) || (await fileExists(path.join(repoRoot, file)))) {
-				return { pass: true, tool, configPath: file };
-			}
-		}
-
-		// Check pre-commit for detect-secrets (Python-specific)
-		const precommitApp = await readText(path.join(appPath, ".pre-commit-config.yaml"));
-		const precommitRepo = await readText(path.join(repoRoot, ".pre-commit-config.yaml"));
-		const precommit = precommitApp || precommitRepo || "";
-		if (precommit.includes("detect-secrets")) {
-			return { pass: true, tool: "detect-secrets" };
-		}
-
-		return { pass: false, details: "No secret scanning" };
-	},
 
 	"dependency-scanning": async (ctx: CheckContext): Promise<CheckResult> => {
 		const appPath = ctx.app.path;
@@ -723,15 +588,24 @@ const pySpecificRunners: Record<string, CheckRunner> = {
 		}
 
 		// Check for Dependabot/Renovate
-		if ((await fileExists(path.join(appPath, ".github/dependabot.yml"))) || (await fileExists(path.join(repoRoot, ".github/dependabot.yml")))) {
+		if (
+			(await fileExists(path.join(appPath, ".github/dependabot.yml"))) ||
+			(await fileExists(path.join(repoRoot, ".github/dependabot.yml")))
+		) {
 			return { pass: true, tool: "Dependabot" };
 		}
 
-		if ((await fileExists(path.join(appPath, "renovate.json"))) || (await fileExists(path.join(repoRoot, "renovate.json")))) {
+		if (
+			(await fileExists(path.join(appPath, "renovate.json"))) ||
+			(await fileExists(path.join(repoRoot, "renovate.json")))
+		) {
 			return { pass: true, tool: "Renovate" };
 		}
 
-		return { pass: false, details: "No dependency scanning (pip-audit recommended)" };
+		return {
+			pass: false,
+			details: "No dependency scanning (pip-audit recommended)",
+		};
 	},
 
 	// =========================================================================
@@ -747,13 +621,8 @@ const pySpecificRunners: Record<string, CheckRunner> = {
 			return { pass: false, details: "No CI workflows" };
 		}
 
-		try {
-			const result = await runCommand()`grep -r "pytest\\|python -m pytest" ${workflowsDir} 2>/dev/null | wc -l`;
-			const count = Number.parseInt(result.text().trim(), 10) || 0;
-			return { pass: count > 0, details: count > 0 ? "Tests in CI" : "No tests in CI" };
-		} catch {
-			return { pass: false, details: "Error scanning workflows" };
-		}
+		const found = await hasWorkflowMatch(workflowsDir, /\b(?:python\s+-m\s+)?pytest\b/);
+		return { pass: found, details: found ? "Tests in CI" : "No tests in CI" };
 	},
 
 	"feature-flags": async (ctx: CheckContext): Promise<CheckResult> => {
@@ -776,18 +645,6 @@ const pySpecificRunners: Record<string, CheckRunner> = {
 		return { pass: false, details: "No feature flags" };
 	},
 
-	"analytics-configured": async (ctx: CheckContext): Promise<CheckResult> => {
-		const pyproject = await readText(path.join(ctx.app.path, "pyproject.toml"));
-		const requirements = await readText(path.join(ctx.app.path, "requirements.txt"));
-		const deps = (pyproject || "") + (requirements || "");
-
-		if (deps.includes("posthog") || deps.includes("segment") || deps.includes("mixpanel")) {
-			return { pass: true, details: "Analytics library found" };
-		}
-
-		return { pass: false, details: "No analytics" };
-	},
-
 	"ab-testing": async (ctx: CheckContext): Promise<CheckResult> => {
 		const pyproject = await readText(path.join(ctx.app.path, "pyproject.toml"));
 		const requirements = await readText(path.join(ctx.app.path, "requirements.txt"));
@@ -806,8 +663,7 @@ const pySpecificRunners: Record<string, CheckRunner> = {
 
 	// deps-installed → deps-install
 	"deps-installed": async (ctx: CheckContext): Promise<CheckResult> => {
-		const venvExists = dirExists(path.join(ctx.app.path, ".venv")) ||
-			dirExists(path.join(ctx.app.path, "venv"));
+		const venvExists = dirExists(path.join(ctx.app.path, ".venv")) || dirExists(path.join(ctx.app.path, "venv"));
 
 		if (venvExists) {
 			return { pass: true, details: "Virtual environment exists" };
@@ -823,7 +679,7 @@ const pySpecificRunners: Record<string, CheckRunner> = {
 
 	// test-coverage → coverage-threshold
 	"test-coverage": async (ctx: CheckContext): Promise<CheckResult> => {
-		const pyproject = await readText(path.join(ctx.app.path, "pyproject.toml")) || "";
+		const pyproject = (await readText(path.join(ctx.app.path, "pyproject.toml"))) || "";
 
 		if (pyproject.includes("[tool.coverage") || pyproject.includes("fail_under")) {
 			return { pass: true, details: "Coverage configured in pyproject.toml" };
@@ -835,7 +691,7 @@ const pySpecificRunners: Record<string, CheckRunner> = {
 		}
 
 		// Check for pytest-cov in dependencies
-		const requirements = await readText(path.join(ctx.app.path, "requirements.txt")) || "";
+		const requirements = (await readText(path.join(ctx.app.path, "requirements.txt"))) || "";
 		if (pyproject.includes("pytest-cov") || requirements.includes("pytest-cov")) {
 			return { pass: true, details: "pytest-cov configured" };
 		}
@@ -864,7 +720,7 @@ const pySpecificRunners: Record<string, CheckRunner> = {
 
 	// no-unsafe-types → mypy strict
 	"no-unsafe-types": async (ctx: CheckContext): Promise<CheckResult> => {
-		const pyproject = await readText(path.join(ctx.app.path, "pyproject.toml")) || "";
+		const pyproject = (await readText(path.join(ctx.app.path, "pyproject.toml"))) || "";
 
 		if (pyproject.includes("strict = true") || pyproject.includes("[tool.mypy]")) {
 			return { pass: true, details: "mypy configured" };
@@ -882,8 +738,8 @@ const pySpecificRunners: Record<string, CheckRunner> = {
 	// =========================================================================
 
 	"audit-logging": async (ctx: CheckContext): Promise<CheckResult> => {
-		const pyproject = await readText(path.join(ctx.app.path, "pyproject.toml")) || "";
-		const requirements = await readText(path.join(ctx.app.path, "requirements.txt")) || "";
+		const pyproject = (await readText(path.join(ctx.app.path, "pyproject.toml"))) || "";
+		const requirements = (await readText(path.join(ctx.app.path, "requirements.txt"))) || "";
 		const deps = pyproject + requirements;
 
 		if (deps.includes("auditlog") || deps.includes("django-auditlog")) {
@@ -894,8 +750,8 @@ const pySpecificRunners: Record<string, CheckRunner> = {
 	},
 
 	"auth-implementation": async (ctx: CheckContext): Promise<CheckResult> => {
-		const pyproject = await readText(path.join(ctx.app.path, "pyproject.toml")) || "";
-		const requirements = await readText(path.join(ctx.app.path, "requirements.txt")) || "";
+		const pyproject = (await readText(path.join(ctx.app.path, "pyproject.toml"))) || "";
+		const requirements = (await readText(path.join(ctx.app.path, "requirements.txt"))) || "";
 		const deps = pyproject + requirements;
 
 		const authLibs = ["fastapi-users", "django-allauth", "passlib", "python-jose", "pyjwt", "authlib"];
@@ -937,7 +793,7 @@ const pySpecificRunners: Record<string, CheckRunner> = {
 	},
 
 	"common-aliases": async (ctx: CheckContext): Promise<CheckResult> => {
-		const makefile = await readText(path.join(ctx.app.path, "Makefile")) || "";
+		const makefile = (await readText(path.join(ctx.app.path, "Makefile"))) || "";
 		const commonTargets = ["install", "test", "lint", "run", "format"];
 		const found = commonTargets.filter((t) => makefile.includes(`${t}:`));
 
@@ -946,7 +802,7 @@ const pySpecificRunners: Record<string, CheckRunner> = {
 		}
 
 		// Check pyproject.toml for scripts
-		const pyproject = await readText(path.join(ctx.app.path, "pyproject.toml")) || "";
+		const pyproject = (await readText(path.join(ctx.app.path, "pyproject.toml"))) || "";
 		if (pyproject.includes("[project.scripts]") || pyproject.includes("[tool.poetry.scripts]")) {
 			return { pass: true, details: "Scripts in pyproject.toml" };
 		}
@@ -968,20 +824,32 @@ const pySpecificRunners: Record<string, CheckRunner> = {
 	},
 
 	"no-lint-ignores": async (ctx: CheckContext): Promise<CheckResult> => {
-		const count = await countSourceMatches(ctx.app.path, ["py", "pyi"], /#\s*(noqa\b|type:\s*ignore\b|pylint:\s*disable\b|pyright:\s*ignore\b)/);
-		return { pass: count < 10, details: `${count} lint or type suppression comments` };
+		const count = await countSourceMatches(
+			ctx.app.path,
+			["py", "pyi"],
+			/#\s*(noqa\b|type:\s*ignore\b|pylint:\s*disable\b|pyright:\s*ignore\b)/,
+		);
+		return {
+			pass: count < 10,
+			details: `${count} lint or type suppression comments`,
+		};
 	},
 
 	"npm-scripts": async (ctx: CheckContext): Promise<CheckResult> => {
 		const pyproject = (await readText(path.join(ctx.app.path, "pyproject.toml"))) ?? "";
 		const table = pyproject.match(/^\[tool\.(poe\.tasks|pdm\.scripts|hatch\.envs\.[\w.-]+\.scripts)\]/m);
-		if (table) return { pass: true, configPath: "pyproject.toml", details: `[${table[0].slice(1, -1)}]` };
+		if (table)
+			return {
+				pass: true,
+				configPath: "pyproject.toml",
+				details: `[${table[0].slice(1, -1)}]`,
+			};
 		return findTaskRunner(ctx.app.path, ["noxfile.py", "tox.ini"]);
 	},
 
 	"test-isolation": async (ctx: CheckContext): Promise<CheckResult> => {
-		const pyproject = await readText(path.join(ctx.app.path, "pyproject.toml")) || "";
-		const requirements = await readText(path.join(ctx.app.path, "requirements.txt")) || "";
+		const pyproject = (await readText(path.join(ctx.app.path, "pyproject.toml"))) || "";
+		const requirements = (await readText(path.join(ctx.app.path, "requirements.txt"))) || "";
 		const deps = pyproject + requirements;
 
 		if (deps.includes("testcontainers") || deps.includes("pytest-docker")) {
@@ -992,13 +860,13 @@ const pySpecificRunners: Record<string, CheckRunner> = {
 	},
 
 	"watch-mode": async (ctx: CheckContext): Promise<CheckResult> => {
-		const makefile = await readText(path.join(ctx.app.path, "Makefile")) || "";
+		const makefile = (await readText(path.join(ctx.app.path, "Makefile"))) || "";
 
 		if (makefile.includes("watch:") || makefile.includes("dev:")) {
 			return { pass: true, details: "Watch mode in Makefile" };
 		}
 
-		const pyproject = await readText(path.join(ctx.app.path, "pyproject.toml")) || "";
+		const pyproject = (await readText(path.join(ctx.app.path, "pyproject.toml"))) || "";
 		if (pyproject.includes("watchdog") || pyproject.includes("uvicorn")) {
 			return { pass: true, details: "Auto-reload tool configured" };
 		}

@@ -40,11 +40,7 @@ export function parseSafeToml(content: string): Record<string, unknown> | null {
 	try {
 		const parsed: unknown = Bun.TOML.parse(content);
 		const sanitized = sanitizeTomlValue(parsed);
-		if (
-			typeof sanitized !== "object" ||
-			sanitized === null ||
-			Array.isArray(sanitized)
-		) {
+		if (typeof sanitized !== "object" || sanitized === null || Array.isArray(sanitized)) {
 			return null;
 		}
 		return sanitized as Record<string, unknown>;

@@ -19,7 +19,7 @@
 		"readiness-check": "./readiness-check.sh",
 		"compile": "bun compile ./readiness-check.ts --outfile dist/readiness-check",
 		"typecheck": "tsc --noEmit",
-		"lint": "biome check . --formatter-enabled=false",
+		"lint": "biome check .",
 		"test": "bun test",
 		"format": "biome format . --write"
 	},
@@ -27,7 +27,7 @@
 		"@ast-grep/cli": "0.45.2",
 		"@biomejs/biome": "^2.6.11",
 		"bun-types": "1.5.0",
-		"marked": "18.4.2",
+		"marked": "18.4.4",
 		"typescript": "^7.1.2"
 	}
 }

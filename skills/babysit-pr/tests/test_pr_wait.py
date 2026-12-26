@@ -808,6 +808,16 @@ class PrWaitTest(unittest.TestCase):
         self.assertNotIn("\x9b", proc.stdout)
         self.assertIn("merge main31mPWN or get clearance to rebase", proc.stdout)
 
+    def test_unicode_bidi_controls_are_stripped_from_comment_output(self) -> None:
+        self.write([check("build", "pending")], checks_exit=8)
+        self.with_comment("alice", "User", "safe \u202eevil\u2066\u200f\ufeff text")
+        self.seed_state()
+        proc = self.run_wait("7", "--repo", "o/r", "--until", "any-change", "--interval", "5")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        for ch in ("\u202e", "\u2066", "\u200f", "\ufeff"):
+            self.assertNotIn(ch, proc.stdout)
+        self.assertIn('"safe evil text"', proc.stdout)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -25,12 +25,7 @@ async function parse(content: string) {
 	return parsePyProject(filepath);
 }
 
-for (const path of [
-	"__proto__",
-	"constructor.prototype",
-	"constructor",
-	"prototype",
-]) {
+for (const path of ["__proto__", "constructor.prototype", "constructor", "prototype"]) {
 	for (const content of [
 		`[${path}]\n${marker} = "polluted"`,
 		`${path}.${marker} = "polluted"`,
@@ -84,9 +79,7 @@ test = ["pytest>=8.0"]
 		type: "python-pyproject",
 		name: "safe-project",
 		dependencies: [{ name: "requests", version: ">=2.0" }],
-		devDependencies: [
-			{ name: "pytest", version: ">=8.0", type: "development" },
-		],
+		devDependencies: [{ name: "pytest", version: ">=8.0", type: "development" }],
 	});
 });
 
@@ -129,9 +122,7 @@ foo = { extras = [
   "x", "y"
 ], version = "^1.0" }
 `);
-	expect(result?.dependencies).toEqual([
-		{ name: "foo", version: "^1.0", type: "production", optional: undefined },
-	]);
+	expect(result?.dependencies).toEqual([{ name: "foo", version: "^1.0", type: "production", optional: undefined }]);
 });
 
 test("preserves dependencies after multiline triple-quoted strings, full extras version ranges, and satisfies sharedChecks", async () => {

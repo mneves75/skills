@@ -1,7 +1,17 @@
 {
-	"$schema": "https://biomejs.dev/schemas/2.6.4/schema.json",
+	"$schema": "https://biomejs.dev/schemas/2.6.12/schema.json",
+	"files": {
+		"includes": ["**", "!install-profiles.json", "!routing-eval", "!catalog-eval", "!baseline-delta-eval"]
+	},
+	"formatter": {
+		"lineWidth": 120
+	},
 	"linter": {
 		"rules": {
+			"preset": "recommended",
+			"complexity": {
+				"useLiteralKeys": "off"
+			},
 			"correctness": {
 				"noUnusedImports": "error",
 				"noUnusedVariables": "error",

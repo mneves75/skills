@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { CheckContext, LanguageAdapter } from "../check-registry.js";
 import { goAdapter } from "./go.js";
+import { javaAdapter } from "./java.js";
 import { pythonAdapter } from "./python.js";
 import { rustAdapter } from "./rust.js";
 import { typescriptAdapter } from "./typescript.js";
@@ -52,12 +53,7 @@ const cases: {
 	},
 ];
 
-async function run(
-	adapter: LanguageAdapter,
-	check: string,
-	files: Record<string, string>,
-	unreadable: string[] = [],
-) {
+async function run(adapter: LanguageAdapter, check: string, files: Record<string, string>, unreadable: string[] = []) {
 	const directory = await mkdtemp(join(tmpdir(), "readiness-suppress-"));
 	try {
 		for (const [file, body] of Object.entries(files)) {
@@ -81,8 +77,7 @@ async function run(
 			options: { timeout: 10000 },
 		};
 		const runner = adapter.getRunner(check);
-		if (!runner)
-			throw new Error(`${adapter.language} has no runner for ${check}`);
+		if (!runner) throw new Error(`${adapter.language} has no runner for ${check}`);
 		return await runner(ctx);
 	} finally {
 		await rm(directory, { recursive: true, force: true });
@@ -98,21 +93,35 @@ for (const { adapter, check, file, line } of cases) {
 		expect((await run(adapter, check, { [file]: "clean\n" })).pass).toBe(true);
 		// Vendored and generated trees are not the project's own suppressions.
 		for (const vendored of ["node_modules", "vendor", ".venv", "dist"]) {
-			expect(
-				(await run(adapter, check, { [join(vendored, file)]: many })).pass,
-			).toBe(true);
+			expect((await run(adapter, check, { [join(vendored, file)]: many })).pass).toBe(true);
 		}
 	});
 }
 
 const taskRunners: { adapter: LanguageAdapter; file: string; body: string }[] = [
-	{ adapter: goAdapter, file: "Makefile", body: "build:\n\tgo build ./...\n" },
-	{ adapter: goAdapter, file: "Taskfile.yml", body: "version: '3'\ntasks:\n  test:\n    cmds: [go test ./...]\n" },
+	{
+		adapter: goAdapter,
+		file: "Makefile",
+		body: "build:\n\tgo build ./...\n",
+	},
+	{
+		adapter: goAdapter,
+		file: "Taskfile.yml",
+		body: "version: '3'\ntasks:\n  test:\n    cmds: [go test ./...]\n",
+	},
 	{ adapter: goAdapter, file: "justfile", body: "test:\n  go test ./...\n" },
 	{ adapter: pythonAdapter, file: "Makefile", body: "test:\n\tpytest\n" },
 	{ adapter: pythonAdapter, file: "noxfile.py", body: "import nox\n" },
-	{ adapter: pythonAdapter, file: "tox.ini", body: "[tox]\nenv_list = py312\n" },
-	{ adapter: pythonAdapter, file: "pyproject.toml", body: "[tool.poe.tasks]\ntest = 'pytest'\n" },
+	{
+		adapter: pythonAdapter,
+		file: "tox.ini",
+		body: "[tox]\nenv_list = py312\n",
+	},
+	{
+		adapter: pythonAdapter,
+		file: "pyproject.toml",
+		body: "[tool.poe.tasks]\ntest = 'pytest'\n",
+	},
 ];
 
 for (const { adapter, file, body } of taskRunners) {
@@ -125,30 +134,64 @@ for (const { adapter, file, body } of taskRunners) {
 
 for (const adapter of [goAdapter, pythonAdapter]) {
 	test(`${adapter.language} npm-scripts: fails without a task runner`, async () => {
-		const missing = await run(adapter, "npm-scripts", { "README.md": "# x\n", "Makefile": "# no targets\n" });
+		const missing = await run(adapter, "npm-scripts", {
+			"README.md": "# x\n",
+			Makefile: "# no targets\n",
+		});
 		expect(missing).toMatchObject({ pass: false });
 	});
 }
 
 test("an unreadable source file is skipped, not a failed check", async () => {
-	const result = await run(typescriptAdapter, "no-lint-ignores", { "src/a.ts": "clean\n", "src/locked.ts": "// eslint-disable\n" }, ["src/locked.ts"]);
-	expect(result).toMatchObject({ pass: true, details: "0 lint suppression comments" });
+	const result = await run(
+		typescriptAdapter,
+		"no-lint-ignores",
+		{ "src/a.ts": "clean\n", "src/locked.ts": "// eslint-disable\n" },
+		["src/locked.ts"],
+	);
+	expect(result).toMatchObject({
+		pass: true,
+		details: "0 lint suppression comments",
+	});
 });
 
 for (const adapter of [goAdapter, pythonAdapter, rustAdapter]) {
 	test(`${adapter.language} npm-scripts: reads Makefile targets, not variables`, async () => {
-		const variablesOnly = await run(adapter, "npm-scripts", { Makefile: "CC:=gcc\nCFLAGS ::= -O2\n" });
+		const variablesOnly = await run(adapter, "npm-scripts", {
+			Makefile: "CC:=gcc\nCFLAGS ::= -O2\n",
+		});
 		expect(variablesOnly).toMatchObject({ pass: false });
-		const targets = await run(adapter, "npm-scripts", { Makefile: "py312:\n\ttox\nlint.fix:\n\truff\n" });
-		expect(targets).toMatchObject({ pass: true, details: "2 Makefile targets" });
+		const targets = await run(adapter, "npm-scripts", {
+			Makefile: "py312:\n\ttox\nlint.fix:\n\truff\n",
+		});
+		expect(targets).toMatchObject({
+			pass: true,
+			details: "2 Makefile targets",
+		});
 	});
 }
 
 const literals: { adapter: LanguageAdapter; file: string; line: string }[] = [
-	{ adapter: typescriptAdapter, file: "test/a.test.ts", line: 'const fixture = "// eslint-disable-next-line no-console";' },
-	{ adapter: typescriptAdapter, file: "test/b.test.ts", line: "write(`/* biome-ignore lint: x */`);" },
-	{ adapter: goAdapter, file: "pkg/a_test.go", line: 'src := "x := 1 //nolint:errcheck"' },
-	{ adapter: pythonAdapter, file: "tests/test_a.py", line: 'SAMPLE = "import os  # noqa: F401"' },
+	{
+		adapter: typescriptAdapter,
+		file: "test/a.test.ts",
+		line: 'const fixture = "// eslint-disable-next-line no-console";',
+	},
+	{
+		adapter: typescriptAdapter,
+		file: "test/b.test.ts",
+		line: "write(`/* biome-ignore lint: x */`);",
+	},
+	{
+		adapter: goAdapter,
+		file: "pkg/a_test.go",
+		line: 'src := "x := 1 //nolint:errcheck"',
+	},
+	{
+		adapter: pythonAdapter,
+		file: "tests/test_a.py",
+		line: 'SAMPLE = "import os  # noqa: F401"',
+	},
 ];
 
 for (const { adapter, file, line } of literals) {
@@ -171,34 +214,169 @@ test("typescript no-lint-ignores: a JSDoc-style block suppression counts", async
 
 test("npm-scripts: pattern and variable rules are targets", async () => {
 	const rules = "%.o: %.c\n\tcc -c $<\n$(BIN): $(OBJS)\n\tcc -o $@ $^\n";
-	expect(await run(goAdapter, "npm-scripts", { Makefile: rules })).toMatchObject({ pass: true, details: "2 Makefile targets" });
+	expect(await run(goAdapter, "npm-scripts", { Makefile: rules })).toMatchObject({
+		pass: true,
+		details: "2 Makefile targets",
+	});
 });
 
 test("npm-scripts: a GNU ::= or :::= assignment is not a target; a multi-target line is", async () => {
 	expect(await run(goAdapter, "npm-scripts", { Makefile: "A:::=b\nB ::= c\n" })).toMatchObject({ pass: false });
-	expect(await run(goAdapter, "npm-scripts", { Makefile: "build test: deps\n\tgo test\n" })).toMatchObject({ pass: true, details: "1 Makefile targets" });
+	expect(
+		await run(goAdapter, "npm-scripts", {
+			Makefile: "build test: deps\n\tgo test\n",
+		}),
+	).toMatchObject({ pass: true, details: "1 Makefile targets" });
 });
 
 test("npm-scripts: a long non-rule line does not stall Makefile scanning", async () => {
 	const directory = await mkdtemp(join(tmpdir(), "readiness-makefile-"));
 	try {
 		await Bun.write(join(directory, "Makefile"), `A${" ".repeat(100_000)}\nbuild:\n\tgo build\n`);
-		const child = Bun.spawn([process.execPath, "--eval", "import { findTaskRunner } from './lib/adapters/base.ts'; console.log(JSON.stringify(await findTaskRunner(process.argv[1])))", directory], {
-			cwd: join(import.meta.dir, "../.."),
-			stdout: "pipe",
-			stderr: "pipe",
-			timeout: 3_000,
-		});
+		const child = Bun.spawn(
+			[
+				process.execPath,
+				"--eval",
+				"import { findTaskRunner } from './lib/adapters/base.ts'; console.log(JSON.stringify(await findTaskRunner(process.argv[1])))",
+				directory,
+			],
+			{
+				cwd: join(import.meta.dir, "../.."),
+				stdout: "pipe",
+				stderr: "pipe",
+				timeout: 3_000,
+			},
+		);
 		expect(await child.exited).toBe(0);
-		expect(JSON.parse(await new Response(child.stdout).text())).toMatchObject({ pass: true, details: "1 Makefile targets" });
+		expect(JSON.parse(await new Response(child.stdout).text())).toMatchObject({
+			pass: true,
+			details: "1 Makefile targets",
+		});
 	} finally {
 		await rm(directory, { recursive: true, force: true });
 	}
 });
 
 test("typescript reproducible-builds accepts bun.lock and tests-exist skips vendored dirs", async () => {
-	expect((await run(typescriptAdapter, "reproducible-builds", { "bun.lock": "{}\n" })).pass).toBe(true);
+	expect(
+		(
+			await run(typescriptAdapter, "reproducible-builds", {
+				"bun.lock": "{}\n",
+			})
+		).pass,
+	).toBe(true);
 	expect((await run(typescriptAdapter, "test-coverage", { ".c8rc.json": "{}\n" })).pass).toBe(true);
-	expect((await run(typescriptAdapter, "tests-exist", { "node_modules/pkg/a.test.ts": "test\n" })).pass).toBe(false);
+	expect(
+		(
+			await run(typescriptAdapter, "tests-exist", {
+				"node_modules/pkg/a.test.ts": "test\n",
+			})
+		).pass,
+	).toBe(false);
 	expect((await run(typescriptAdapter, "tests-exist", { "src/a.test.ts": "test\n" })).pass).toBe(true);
+});
+
+test("go and python console-logs-minimal exclude test files and migrated rust/java checks ignore vendored code", async () => {
+	const goPrints = Array.from({ length: 25 }, () => "fmt.Println(1)").join("\n");
+	expect(
+		(
+			await run(goAdapter, "console-logs-minimal", {
+				"pkg/a_test.go": goPrints,
+			})
+		).pass,
+	).toBe(true);
+	expect((await run(goAdapter, "console-logs-minimal", { "pkg/a.go": goPrints })).pass).toBe(false);
+
+	const pyPrints = Array.from({ length: 25 }, () => "print(1)").join("\n");
+	expect(
+		(
+			await run(pythonAdapter, "console-logs-minimal", {
+				"tests/test_a.py": pyPrints,
+				"a_test.py": pyPrints,
+			})
+		).pass,
+	).toBe(true);
+	expect((await run(pythonAdapter, "console-logs-minimal", { "app/a.py": pyPrints })).pass).toBe(false);
+
+	const rustUnsafe = Array.from({ length: 6 }, () => "unsafe {}").join("\n");
+	expect((await run(rustAdapter, "no-unsafe-types", { "target/gen.rs": rustUnsafe })).pass).toBe(true);
+	expect((await run(rustAdapter, "no-unsafe-types", { "src/lib.rs": rustUnsafe })).pass).toBe(false);
+	expect(
+		(
+			await run(rustAdapter, "tests-exist", {
+				"src/lib.rs": "#[test]\nfn ok() {}\n",
+			})
+		).pass,
+	).toBe(true);
+	expect(
+		(
+			await run(rustAdapter, "ci-runs-tests", {
+				".github/workflows/ci.yml": "run: cargo test\n",
+			})
+		).pass,
+	).toBe(true);
+
+	const javaUnsafe = Array.from({ length: 6 }, () => "import sun.misc.Unsafe;").join("\n");
+	expect(
+		(
+			await run(javaAdapter, "no-unsafe-types", {
+				"build/Gen.java": javaUnsafe,
+			})
+		).pass,
+	).toBe(true);
+	expect((await run(javaAdapter, "no-unsafe-types", { "src/Main.java": javaUnsafe })).pass).toBe(false);
+	expect(
+		(
+			await run(javaAdapter, "integration-tests", {
+				"src/AppIT.java": "class AppIT {}\n",
+			})
+		).pass,
+	).toBe(true);
+	expect(
+		(
+			await run(javaAdapter, "ci-runs-tests", {
+				".github/workflows/ci.yml": "run: ./gradlew check test\n",
+			})
+		).pass,
+	).toBe(true);
+});
+
+test("rust and java parity runners detect configured libraries and tasks", async () => {
+	const cargo =
+		'[package]\nname="app"\nversion="0.1.0"\n[dependencies]\njsonwebtoken="9"\naudit-log="1"\nstatsig="1"\ntestcontainers="0.20"\n';
+	expect((await run(rustAdapter, "auth-implementation", { "Cargo.toml": cargo })).pass).toBe(true);
+	expect((await run(rustAdapter, "audit-logging", { "Cargo.toml": cargo })).pass).toBe(true);
+	expect((await run(rustAdapter, "ab-testing", { "Cargo.toml": cargo })).pass).toBe(true);
+	expect((await run(rustAdapter, "test-isolation", { "Cargo.toml": cargo })).tool).toBe("testcontainers");
+	expect(
+		(
+			await run(rustAdapter, "common-aliases", {
+				Makefile: "build:\n\ttrue\ntest:\n\ttrue\nlint:\n\ttrue\n",
+			})
+		).pass,
+	).toBe(true);
+	expect(
+		(
+			await run(rustAdapter, "ci-tasks-aligned", {
+				"Cargo.toml": cargo,
+				".github/workflows/ci.yml": "on: push\n",
+			})
+		).pass,
+	).toBe(true);
+
+	const pom =
+		"<project><dependencies><dependency><artifactId>spring-security-core</artifactId></dependency><dependency><artifactId>hibernate-envers</artifactId></dependency><dependency><artifactId>growthbook</artifactId></dependency><dependency><artifactId>mockito-core</artifactId></dependency></dependencies></project>";
+	expect((await run(javaAdapter, "auth-implementation", { "pom.xml": pom })).pass).toBe(true);
+	expect((await run(javaAdapter, "audit-logging", { "pom.xml": pom })).pass).toBe(true);
+	expect((await run(javaAdapter, "ab-testing", { "pom.xml": pom })).pass).toBe(true);
+	expect((await run(javaAdapter, "test-isolation", { "pom.xml": pom })).tool).toBe("mockito");
+	expect((await run(javaAdapter, "common-aliases", { "pom.xml": pom })).pass).toBe(true);
+	expect(
+		(
+			await run(javaAdapter, "ci-tasks-aligned", {
+				"pom.xml": pom,
+				".github/workflows/ci.yml": "on: push\n",
+			})
+		).pass,
+	).toBe(true);
 });

@@ -46,9 +46,7 @@ interface CargoDep {
 /**
  * Parse a Cargo.toml file
  */
-export async function parseCargoToml(
-	filepath: string,
-): Promise<DependencyManifest | null> {
+export async function parseCargoToml(filepath: string): Promise<DependencyManifest | null> {
 	try {
 		const file = Bun.file(filepath);
 		if (!(await file.exists())) {
@@ -114,10 +112,7 @@ export async function parseCargoToml(
 /**
  * Parse a single Cargo dependency
  */
-function parseCargoDep(
-	name: string,
-	spec: string | CargoDep,
-): Dependency | null {
+function parseCargoDep(name: string, spec: string | CargoDep): Dependency | null {
 	if (typeof spec === "string") {
 		return {
 			name,

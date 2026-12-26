@@ -44,6 +44,9 @@ cd /path/to/your/project
 # Quick mode (skips test-run and build checks; lint and dependency checks still run)
 "$SKILLS/tools/readiness-check.sh" --skip-tests --skip-build
 
+# Static-only mode (skips every subprocess check: lint, build, test, git, task listing; alias: --no-exec)
+"$SKILLS/tools/readiness-check.sh" --static-only
+
 # HTML dashboard
 "$SKILLS/tools/readiness-check.sh" --format=html --output=readiness-report.html
 

@@ -16,7 +16,19 @@ import path from "node:path";
 import type { CheckContext, CheckResult, CheckRunner } from "../check-registry.js";
 import { runCommand } from "../command.js";
 import { dirExists, fileExists, readText } from "../files.js";
-import { createLanguageAdapter, findTaskRunner } from "./base.js";
+import {
+	countSourceMatches,
+	createLanguageAdapter,
+	findTaskRunner,
+	hasMatchingFile,
+	hasWorkflowMatch,
+} from "./base.js";
+
+async function readJavaBuildText(appPath: string): Promise<string> {
+	const buildSystem = await detectBuildSystem(appPath);
+	if (!buildSystem.configPath) return "";
+	return (await readText(path.join(appPath, buildSystem.configPath))) ?? "";
+}
 
 // ============================================================================
 // Helper Functions
@@ -26,7 +38,7 @@ import { createLanguageAdapter, findTaskRunner } from "./base.js";
  * Detect the build system (Maven or Gradle)
  */
 async function detectBuildSystem(
-	appPath: string
+	appPath: string,
 ): Promise<{ type: "maven" | "gradle"; configPath: string } | { type: null; configPath: null }> {
 	if (await fileExists(path.join(appPath, "pom.xml"))) {
 		return { type: "maven", configPath: "pom.xml" };
@@ -54,20 +66,25 @@ const javaSpecificRunners: Record<string, CheckRunner> = {
 		const buildSystem = await detectBuildSystem(appPath);
 
 		// Check for Checkstyle
-		if (await fileExists(path.join(appPath, "checkstyle.xml")) ||
-			await fileExists(path.join(appPath, "config/checkstyle/checkstyle.xml"))) {
+		if (
+			(await fileExists(path.join(appPath, "checkstyle.xml"))) ||
+			(await fileExists(path.join(appPath, "config/checkstyle/checkstyle.xml")))
+		) {
 			return { pass: true, tool: "Checkstyle", configPath: "checkstyle.xml" };
 		}
 
 		// Check for PMD
-		if (await fileExists(path.join(appPath, "pmd.xml")) ||
-			await fileExists(path.join(appPath, "ruleset.xml"))) {
+		if ((await fileExists(path.join(appPath, "pmd.xml"))) || (await fileExists(path.join(appPath, "ruleset.xml")))) {
 			return { pass: true, tool: "PMD", configPath: "pmd.xml" };
 		}
 
 		// Check for SpotBugs
 		if (await fileExists(path.join(appPath, "spotbugs-exclude.xml"))) {
-			return { pass: true, tool: "SpotBugs", configPath: "spotbugs-exclude.xml" };
+			return {
+				pass: true,
+				tool: "SpotBugs",
+				configPath: "spotbugs-exclude.xml",
+			};
 		}
 
 		// Check build config for linting plugins
@@ -85,14 +102,21 @@ const javaSpecificRunners: Record<string, CheckRunner> = {
 			}
 		}
 
-		return { pass: false, details: "No linter configured (Checkstyle/SpotBugs recommended)" };
+		return {
+			pass: false,
+			details: "No linter configured (Checkstyle/SpotBugs recommended)",
+		};
 	},
 
 	"type-checker-strict": async (ctx: CheckContext): Promise<CheckResult> => {
 		const buildSystem = await detectBuildSystem(ctx.app.path);
 
 		if (buildSystem.type) {
-			return { pass: true, tool: "Java compiler", details: "Java is statically typed" };
+			return {
+				pass: true,
+				tool: "Java compiler",
+				details: "Java is statically typed",
+			};
 		}
 
 		return { pass: false, details: "No build configuration found" };
@@ -124,24 +148,37 @@ const javaSpecificRunners: Record<string, CheckRunner> = {
 
 		// Check for EditorConfig (general but useful)
 		if (await fileExists(path.join(appPath, ".editorconfig"))) {
-			return { pass: true, tool: "EditorConfig", details: "Partial formatting" };
+			return {
+				pass: true,
+				tool: "EditorConfig",
+				details: "Partial formatting",
+			};
 		}
 
-		return { pass: false, details: "No formatter configured (Spotless recommended)" };
+		return {
+			pass: false,
+			details: "No formatter configured (Spotless recommended)",
+		};
 	},
 
 	"no-lint-ignores": async (ctx: CheckContext): Promise<CheckResult> => {
-		try {
-			// Check for @SuppressWarnings annotations
-			const result = await runCommand()`grep -r "@SuppressWarnings" --include="*.java" ${ctx.app.path} 2>/dev/null | wc -l`;
-			const count = Number.parseInt(result.text().trim(), 10) || 0;
-			return {
-				pass: count < 20,
-				details: `${count} @SuppressWarnings annotations`,
-			};
-		} catch {
-			return { pass: true, details: "No Java files found" };
-		}
+		const count = await countSourceMatches(ctx.app.path, ["java"], /@SuppressWarnings\b/);
+		return {
+			pass: count < 20,
+			details: `${count} @SuppressWarnings annotations`,
+		};
+	},
+
+	"no-unsafe-types": async (ctx: CheckContext): Promise<CheckResult> => {
+		const count = await countSourceMatches(
+			ctx.app.path,
+			["java"],
+			/\b(?:sun\.misc\.Unsafe|jdk\.internal\.misc\.Unsafe)\b/,
+		);
+		return {
+			pass: count < 5,
+			details: `${count} Unsafe references`,
+		};
 	},
 
 	"strict-mode": async (ctx: CheckContext): Promise<CheckResult> => {
@@ -166,6 +203,13 @@ const javaSpecificRunners: Record<string, CheckRunner> = {
 	},
 
 	"zero-lint-errors": async (ctx: CheckContext): Promise<CheckResult> => {
+		if (ctx.options.staticOnly) {
+			return {
+				pass: true,
+				skipped: true,
+				details: "Skipped via --static-only",
+			};
+		}
 		const buildSystem = await detectBuildSystem(ctx.app.path);
 
 		if (!buildSystem.type) {
@@ -221,14 +265,22 @@ const javaSpecificRunners: Record<string, CheckRunner> = {
 		// Maven doesn't have a lockfile by default, but check for enforcer
 		const pom = await readText(path.join(appPath, "pom.xml"));
 		if (pom?.includes("maven-enforcer-plugin") || pom?.includes("dependencyConvergence")) {
-			return { pass: true, tool: "Maven Enforcer", details: "Dependency convergence enforced" };
+			return {
+				pass: true,
+				tool: "Maven Enforcer",
+				details: "Dependency convergence enforced",
+			};
 		}
 
 		// Check for dependency lock config in gradle
-		const buildFile = await readText(path.join(appPath, "build.gradle")) ||
-			await readText(path.join(appPath, "build.gradle.kts"));
+		const buildFile =
+			(await readText(path.join(appPath, "build.gradle"))) || (await readText(path.join(appPath, "build.gradle.kts")));
 		if (buildFile?.includes("dependencyLocking")) {
-			return { pass: true, tool: "Gradle", details: "Locking enabled but file missing" };
+			return {
+				pass: true,
+				tool: "Gradle",
+				details: "Locking enabled but file missing",
+			};
 		}
 
 		return { pass: false, details: "No lockfile (Maven doesn't require one)" };
@@ -255,6 +307,13 @@ const javaSpecificRunners: Record<string, CheckRunner> = {
 	},
 
 	"deps-installed": async (ctx: CheckContext): Promise<CheckResult> => {
+		if (ctx.options.staticOnly) {
+			return {
+				pass: true,
+				skipped: true,
+				details: "Skipped via --static-only",
+			};
+		}
 		const buildSystem = await detectBuildSystem(ctx.app.path);
 
 		if (!buildSystem.type) {
@@ -338,11 +397,7 @@ const javaSpecificRunners: Record<string, CheckRunner> = {
 	// =========================================================================
 
 	"tests-exist": async (ctx: CheckContext): Promise<CheckResult> => {
-		const testDirs = [
-			"src/test/java",
-			"src/test/kotlin",
-			"test",
-		];
+		const testDirs = ["src/test/java", "src/test/kotlin", "test"];
 
 		for (const dir of testDirs) {
 			if (dirExists(path.join(ctx.app.path, dir))) {
@@ -350,13 +405,9 @@ const javaSpecificRunners: Record<string, CheckRunner> = {
 			}
 		}
 
-		try {
-			const result = await runCommand()`find ${ctx.app.path} -name "*Test.java" -o -name "*Tests.java" -o -name "*IT.java" 2>/dev/null | head -1`;
-			if (result.text().trim().length > 0) {
-				return { pass: true, details: "Test files found" };
-			}
-		} catch {
-			// Ignore
+		const found = await hasMatchingFile(ctx.app.path, (name) => /(?:Tests?|IT)\.java$/.test(name));
+		if (found) {
+			return { pass: true, details: "Test files found" };
 		}
 
 		return { pass: false, details: "No test files found" };
@@ -389,19 +440,13 @@ const javaSpecificRunners: Record<string, CheckRunner> = {
 		const appPath = ctx.app.path;
 
 		// Check for integration test directories
-		if (dirExists(path.join(appPath, "src/integrationTest")) ||
-			dirExists(path.join(appPath, "src/it"))) {
+		if (dirExists(path.join(appPath, "src/integrationTest")) || dirExists(path.join(appPath, "src/it"))) {
 			return { pass: true, details: "Integration test directory found" };
 		}
 
 		// Check for IT suffix files
-		try {
-			const result = await runCommand()`find ${appPath} -name "*IT.java" 2>/dev/null | head -1`;
-			if (result.text().trim().length > 0) {
-				return { pass: true, details: "*IT.java files found" };
-			}
-		} catch {
-			// Ignore
+		if (await hasMatchingFile(appPath, (name) => name.endsWith("IT.java"))) {
+			return { pass: true, details: "*IT.java files found" };
 		}
 
 		// Check build config for integration test task
@@ -457,7 +502,10 @@ const javaSpecificRunners: Record<string, CheckRunner> = {
 			}
 		}
 
-		return { pass: false, details: "No coverage configured (JaCoCo recommended)" };
+		return {
+			pass: false,
+			details: "No coverage configured (JaCoCo recommended)",
+		};
 	},
 
 	"tests-fast": async (ctx: CheckContext): Promise<CheckResult> => {
@@ -493,16 +541,11 @@ const javaSpecificRunners: Record<string, CheckRunner> = {
 	// =========================================================================
 
 	"console-logs-minimal": async (ctx: CheckContext): Promise<CheckResult> => {
-		try {
-			const result = await runCommand()`grep -r "System.out.print\\|System.err.print" --include="*.java" ${ctx.app.path} 2>/dev/null | wc -l`;
-			const count = Number.parseInt(result.text().trim(), 10) || 0;
-			return {
-				pass: count < 20,
-				details: `${count} System.out/err.print calls`,
-			};
-		} catch {
-			return { pass: true, details: "No Java files found" };
-		}
+		const count = await countSourceMatches(ctx.app.path, ["java"], /\bSystem\.(?:out|err)\.print/);
+		return {
+			pass: count < 20,
+			details: `${count} System.out/err.print calls`,
+		};
 	},
 
 	// =========================================================================
@@ -518,13 +561,8 @@ const javaSpecificRunners: Record<string, CheckRunner> = {
 			return { pass: false, details: "No CI workflows" };
 		}
 
-		try {
-			const result = await runCommand()`grep -r "mvn test\\|gradle.*test\\|./gradlew test" ${workflowsDir} 2>/dev/null | wc -l`;
-			const count = Number.parseInt(result.text().trim(), 10) || 0;
-			return { pass: count > 0, details: count > 0 ? "Tests in CI" : "No tests in CI" };
-		} catch {
-			return { pass: false, details: "Error scanning workflows" };
-		}
+		const found = await hasWorkflowMatch(workflowsDir, /\b(?:mvn\s+test|(?:\.\/)?gradlew?\s+[^\n]*\btest\b)/);
+		return { pass: found, details: found ? "Tests in CI" : "No tests in CI" };
 	},
 
 	// =========================================================================
@@ -539,9 +577,19 @@ const javaSpecificRunners: Record<string, CheckRunner> = {
 		}
 
 		if (buildSystem.type === "gradle") {
+			if (ctx.options.staticOnly) {
+				return {
+					pass: true,
+					tool: "Gradle",
+					details: "Gradle build file present (skipped task listing via --static-only)",
+				};
+			}
 			try {
 				const result = await runCommand()`cd ${ctx.app.path} && ./gradlew tasks --quiet 2>&1 | head -20`;
-				const tasks = result.text().split("\n").filter((l) => l.trim()).length;
+				const tasks = result
+					.text()
+					.split("\n")
+					.filter((l) => l.trim()).length;
 				return { pass: true, details: `${tasks}+ Gradle tasks` };
 			} catch {
 				return { pass: true, tool: "Gradle", details: "Tasks available" };
@@ -557,7 +605,11 @@ const javaSpecificRunners: Record<string, CheckRunner> = {
 		if (buildSystem.type === "gradle") {
 			const buildFile = await readText(path.join(ctx.app.path, buildSystem.configPath));
 			if (buildFile?.includes("continuous") || buildFile?.includes("--continuous")) {
-				return { pass: true, tool: "Gradle continuous", details: "--continuous flag" };
+				return {
+					pass: true,
+					tool: "Gradle continuous",
+					details: "--continuous flag",
+				};
 			}
 		}
 
@@ -575,7 +627,10 @@ const javaSpecificRunners: Record<string, CheckRunner> = {
 			return { pass: true, details: "Watch mode documented" };
 		}
 
-		return { pass: false, details: "No watch mode (consider Gradle --continuous)" };
+		return {
+			pass: false,
+			details: "No watch mode (consider Gradle --continuous)",
+		};
 	},
 
 	// =========================================================================
@@ -583,17 +638,96 @@ const javaSpecificRunners: Record<string, CheckRunner> = {
 	// =========================================================================
 
 	"inline-docs": async (ctx: CheckContext): Promise<CheckResult> => {
-		try {
-			// Check for Javadoc comments
-			const result = await runCommand()`grep -r "/\\*\\*" --include="*.java" ${ctx.app.path} 2>/dev/null | wc -l`;
-			const count = Number.parseInt(result.text().trim(), 10) || 0;
-			return {
-				pass: count > 10,
-				details: `${count} Javadoc comments`,
-			};
-		} catch {
-			return { pass: false, details: "No Javadoc found" };
+		const count = await countSourceMatches(ctx.app.path, ["java"], /\/\*\*/);
+		return {
+			pass: count > 10,
+			details: `${count} Javadoc comments`,
+		};
+	},
+
+	// =========================================================================
+	// PARITY CHECKS (testing, security, task discovery, product)
+	// =========================================================================
+
+	"test-isolation": async (ctx: CheckContext): Promise<CheckResult> => {
+		const buildText = await readJavaBuildText(ctx.app.path);
+		for (const lib of ["testcontainers", "mockito", "wiremock"]) {
+			if (buildText.toLowerCase().includes(lib)) {
+				return {
+					pass: true,
+					tool: lib,
+					details: "Test isolation library configured",
+				};
+			}
 		}
+		return { pass: true, details: "Assumed isolated (not verified)" };
+	},
+
+	"auth-implementation": async (ctx: CheckContext): Promise<CheckResult> => {
+		const lower = (await readJavaBuildText(ctx.app.path)).toLowerCase();
+		for (const lib of ["spring-security", "oauth2", "jjwt", "java-jwt", "keycloak", "shiro"]) {
+			if (lower.includes(lib)) {
+				return { pass: true, tool: lib };
+			}
+		}
+		return { pass: false, details: "No auth implementation detected" };
+	},
+
+	"audit-logging": async (ctx: CheckContext): Promise<CheckResult> => {
+		const lower = (await readJavaBuildText(ctx.app.path)).toLowerCase();
+		for (const lib of ["envers", "javers", "audit-log"]) {
+			if (lower.includes(lib)) {
+				return { pass: true, tool: lib };
+			}
+		}
+		if (await hasMatchingFile(ctx.app.path, (name) => /AuditLog|audit\.java$/i.test(name))) {
+			return { pass: true, details: "Custom audit implementation" };
+		}
+		return { pass: false, details: "No audit logging configured" };
+	},
+
+	"common-aliases": async (ctx: CheckContext): Promise<CheckResult> => {
+		const buildSystem = await detectBuildSystem(ctx.app.path);
+		if (buildSystem.type === "maven" || buildSystem.type === "gradle") {
+			return {
+				pass: true,
+				configPath: buildSystem.configPath,
+				details: `Standard ${buildSystem.type} lifecycle`,
+			};
+		}
+		const makefile = (await readText(path.join(ctx.app.path, "Makefile"))) ?? "";
+		const commonTargets = ["build", "test", "lint", "run", "clean"];
+		const found = commonTargets.filter((t) => makefile.includes(`${t}:`));
+		if (found.length >= 3) {
+			return {
+				pass: true,
+				configPath: "Makefile",
+				details: `Has: ${found.join(", ")}`,
+			};
+		}
+		return { pass: false, details: `Only ${found.length}/5 common aliases` };
+	},
+
+	"ci-tasks-aligned": async (ctx: CheckContext): Promise<CheckResult> => {
+		const hasCI = dirExists(path.join(ctx.repoRoot, ".github/workflows"));
+		const buildSystem = await detectBuildSystem(ctx.app.path);
+		if (hasCI && buildSystem.type !== null) {
+			return {
+				pass: true,
+				details: `CI and ${buildSystem.type} build file present`,
+			};
+		}
+		return { pass: false, details: "CI or build file missing" };
+	},
+
+	"ab-testing": async (ctx: CheckContext): Promise<CheckResult> => {
+		const lower = (await readJavaBuildText(ctx.app.path)).toLowerCase();
+		for (const lib of ["growthbook", "optimizely", "statsig", "launchdarkly", "unleash"]) {
+			if (lower.includes(lib)) {
+				return { pass: true, tool: lib };
+			}
+		}
+		return { pass: false, details: "No A/B testing library detected" };
 	},
 };
 

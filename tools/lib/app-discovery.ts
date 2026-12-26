@@ -154,9 +154,7 @@ const MAX_WORKSPACE_LINE_LENGTH = 4096;
 /**
  * Detect workspace configuration in a repository
  */
-async function detectWorkspaceConfig(
-	repoRoot: string,
-): Promise<WorkspaceConfig | undefined> {
+async function detectWorkspaceConfig(repoRoot: string): Promise<WorkspaceConfig | undefined> {
 	// Check for pnpm-workspace.yaml
 	const pnpmWorkspacePath = path.join(repoRoot, "pnpm-workspace.yaml");
 	if (await fileExists(pnpmWorkspacePath)) {
@@ -198,10 +196,10 @@ async function detectWorkspaceConfig(
 	if (await fileExists(turboPath)) {
 		// Turbo uses npm/pnpm/yarn workspaces, so look for those patterns
 		const pkgPath = path.join(repoRoot, "package.json");
-		const pkg = await readJson<{ workspaces?: string[] | { packages: string[] } }>(pkgPath);
-		const patterns = Array.isArray(pkg?.workspaces)
-			? pkg.workspaces
-			: pkg?.workspaces?.packages || [];
+		const pkg = await readJson<{
+			workspaces?: string[] | { packages: string[] };
+		}>(pkgPath);
+		const patterns = Array.isArray(pkg?.workspaces) ? pkg.workspaces : pkg?.workspaces?.packages || [];
 		return {
 			type: "turborepo",
 			patterns,
@@ -221,15 +219,15 @@ async function detectWorkspaceConfig(
 
 	// Check for npm/yarn/bun workspaces in package.json
 	const pkgPath = path.join(repoRoot, "package.json");
-	const pkg = await readJson<{ workspaces?: string[] | { packages: string[] } }>(pkgPath);
+	const pkg = await readJson<{
+		workspaces?: string[] | { packages: string[] };
+	}>(pkgPath);
 	if (pkg?.workspaces) {
-		const patterns = Array.isArray(pkg.workspaces)
-			? pkg.workspaces
-			: pkg.workspaces.packages || [];
+		const patterns = Array.isArray(pkg.workspaces) ? pkg.workspaces : pkg.workspaces.packages || [];
 
 		// Determine which package manager
 		let type: WorkspaceConfig["type"] = "npm";
-		if (await fileExists(path.join(repoRoot, "bun.lockb")) || await fileExists(path.join(repoRoot, "bun.lock"))) {
+		if ((await fileExists(path.join(repoRoot, "bun.lockb"))) || (await fileExists(path.join(repoRoot, "bun.lock")))) {
 			type = "bun";
 		} else if (await fileExists(path.join(repoRoot, "yarn.lock"))) {
 			type = "yarn";
@@ -264,15 +262,9 @@ async function detectWorkspaceConfig(
 		if (content) {
 			const parsed = parseSafeToml(content);
 			const workspace = parsed?.["workspace"];
-			if (
-				typeof workspace === "object" &&
-				workspace !== null &&
-				!Array.isArray(workspace)
-			) {
+			if (typeof workspace === "object" && workspace !== null && !Array.isArray(workspace)) {
 				const rawMembers = (workspace as Record<string, unknown>)["members"];
-				const patterns = Array.isArray(rawMembers)
-					? rawMembers.filter((m): m is string => typeof m === "string")
-					: [];
+				const patterns = Array.isArray(rawMembers) ? rawMembers.filter((m): m is string => typeof m === "string") : [];
 				return {
 					type: "cargo",
 					patterns,
@@ -298,11 +290,7 @@ function stripInlineHashComment(line: string, requirePrecedingSpace = false): st
 			inQuote = ch;
 		} else if (inQuote && ch === inQuote) {
 			inQuote = "";
-		} else if (
-			!inQuote &&
-			ch === "#" &&
-			(!requirePrecedingSpace || i === 0 || /\s/.test(line[i - 1] ?? ""))
-		) {
+		} else if (!inQuote && ch === "#" && (!requirePrecedingSpace || i === 0 || /\s/.test(line[i - 1] ?? ""))) {
 			return line.slice(0, i);
 		}
 	}
@@ -316,10 +304,7 @@ function stripInlineHashComment(line: string, requirePrecedingSpace = false): st
 /**
  * Determine if a package.json represents an app or library
  */
-async function classifyNodeApp(
-	manifestPath: string,
-	relativePath: string,
-): Promise<AppType> {
+async function classifyNodeApp(manifestPath: string, relativePath: string): Promise<AppType> {
 	const pkg = await readJson<{
 		name?: string;
 		private?: boolean;
@@ -359,10 +344,7 @@ async function classifyNodeApp(
 /**
  * Determine if a Go module represents an app or library
  */
-async function classifyGoApp(
-	appPath: string,
-	relativePath: string,
-): Promise<AppType> {
+async function classifyGoApp(appPath: string, relativePath: string): Promise<AppType> {
 	// Check for main.go = app
 	const mainPath = path.join(appPath, "main.go");
 	if (await fileExists(mainPath)) return "app";
@@ -395,24 +377,17 @@ async function classifyGoApp(
 /**
  * Determine if a Cargo crate represents an app or library
  */
-async function classifyRustApp(
-	manifestPath: string,
-	relativePath: string,
-): Promise<AppType> {
+async function classifyRustApp(manifestPath: string, relativePath: string): Promise<AppType> {
 	const content = await readText(manifestPath);
 	if (!content) return "library";
 
 	const parsed = parseSafeToml(content);
 	if (parsed) {
 		const workspace = parsed["workspace"];
-		const hasWorkspace =
-			typeof workspace === "object" &&
-			workspace !== null &&
-			!Array.isArray(workspace);
+		const hasWorkspace = typeof workspace === "object" && workspace !== null && !Array.isArray(workspace);
 		const hasBin = Array.isArray(parsed["bin"]) && parsed["bin"].length > 0;
 		const lib = parsed["lib"];
-		const hasLib =
-			typeof lib === "object" && lib !== null && !Array.isArray(lib);
+		const hasLib = typeof lib === "object" && lib !== null && !Array.isArray(lib);
 		if (hasWorkspace && !hasBin) return "workspace-root";
 		if (hasBin) return "app";
 		if (hasLib) return "library";
@@ -432,10 +407,7 @@ async function classifyRustApp(
 /**
  * Determine if a Python project represents an app or library
  */
-async function classifyPythonApp(
-	manifestPath: string,
-	relativePath: string,
-): Promise<AppType> {
+async function classifyPythonApp(manifestPath: string, relativePath: string): Promise<AppType> {
 	const content = await readText(manifestPath);
 	if (!content) return "library";
 
@@ -467,7 +439,11 @@ async function findManifests(
 	repoRoot: string,
 	maxDepth = 4,
 ): Promise<Array<{ path: string; type: ManifestType; relativePath: string }>> {
-	const manifests: Array<{ path: string; type: ManifestType; relativePath: string }> = [];
+	const manifests: Array<{
+		path: string;
+		type: ManifestType;
+		relativePath: string;
+	}> = [];
 	const manifestFiles: ManifestType[] = [
 		"package.json",
 		"go.mod",
@@ -497,11 +473,7 @@ async function findManifests(
 					relativePath: relPath || ".",
 				});
 			} else if (entry.isDirectory() && !SKIP_DIRECTORIES.has(entry.name)) {
-				scan(
-					path.join(dir, entry.name),
-					depth + 1,
-					relPath ? path.join(relPath, entry.name) : entry.name,
-				);
+				scan(path.join(dir, entry.name), depth + 1, relPath ? path.join(relPath, entry.name) : entry.name);
 			}
 		}
 	}
@@ -513,10 +485,7 @@ async function findManifests(
 /**
  * Extract app name from manifest
  */
-async function extractAppName(
-	manifestPath: string,
-	manifestType: ManifestType,
-): Promise<string> {
+async function extractAppName(manifestPath: string, manifestType: ManifestType): Promise<string> {
 	switch (manifestType) {
 		case "package.json": {
 			const pkg = await readJson<{ name?: unknown }>(manifestPath);
@@ -556,11 +525,7 @@ async function extractAppName(
 /**
  * Classify an app based on its manifest
  */
-async function classifyApp(
-	manifestPath: string,
-	manifestType: ManifestType,
-	relativePath: string,
-): Promise<AppType> {
+async function classifyApp(manifestPath: string, manifestType: ManifestType, relativePath: string): Promise<AppType> {
 	const appPath = path.dirname(manifestPath);
 
 	switch (manifestType) {
@@ -655,10 +620,7 @@ export async function discoverApps(repoPath?: string): Promise<DiscoveryResult> 
 	});
 
 	// Determine if monorepo
-	const isMonorepo =
-		apps.length > 1 ||
-		workspaceConfig !== undefined ||
-		apps.some((a) => a.type === "workspace-root");
+	const isMonorepo = apps.length > 1 || workspaceConfig !== undefined || apps.some((a) => a.type === "workspace-root");
 
 	return {
 		repoRoot,

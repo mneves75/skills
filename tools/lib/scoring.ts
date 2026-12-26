@@ -181,9 +181,7 @@ export function scoreToLevel(score: number): Level {
 /**
  * Calculate pillar scores from check results
  */
-export function calculatePillarScores(
-	checks: CheckResultWithMeta[],
-): PillarScore[] {
+export function calculatePillarScores(checks: CheckResultWithMeta[]): PillarScore[] {
 	// Group checks by pillar
 	const byPillar = new Map<Pillar, CheckResultWithMeta[]>();
 
@@ -218,9 +216,7 @@ export function calculatePillarScores(
 	}
 
 	// Sort by pillar order (style -> product)
-	scores.sort(
-		(a, b) => PILLAR_ORDER.indexOf(a.pillar) - PILLAR_ORDER.indexOf(b.pillar),
-	);
+	scores.sort((a, b) => PILLAR_ORDER.indexOf(a.pillar) - PILLAR_ORDER.indexOf(b.pillar));
 
 	return scores;
 }
@@ -243,8 +239,7 @@ export function calculateStrict(pillars: PillarScore[]): {
 	const minLevel = Math.min(...pillars.map((p) => p.level)) as Level;
 
 	// Average score for reporting
-	const avgScore =
-		pillars.reduce((sum, p) => sum + p.score, 0) / pillars.length;
+	const avgScore = pillars.reduce((sum, p) => sum + p.score, 0) / pillars.length;
 
 	return {
 		level: minLevel,
@@ -297,8 +292,7 @@ export function calculateAverage(pillars: PillarScore[]): {
 		return { level: 1, score: 0 };
 	}
 
-	const avgScore =
-		pillars.reduce((sum, p) => sum + p.score, 0) / pillars.length;
+	const avgScore = pillars.reduce((sum, p) => sum + p.score, 0) / pillars.length;
 
 	return {
 		level: scoreToLevel(avgScore),
@@ -337,7 +331,6 @@ export function calculateAppScore(
 		case "average":
 			result = calculateAverage(pillars);
 			break;
-		case "weighted":
 		default:
 			result = calculateWeighted(pillars, weights);
 			break;
@@ -363,10 +356,7 @@ export function calculateAppScore(
 /**
  * Aggregate scores across multiple applications
  */
-export function aggregateOrgScore(
-	appScores: AppScore[],
-	config: ScoringConfig = { mode: "weighted" },
-): OrgScore {
+export function aggregateOrgScore(appScores: AppScore[], config: ScoringConfig = { mode: "weighted" }): OrgScore {
 	if (appScores.length === 0) {
 		return {
 			apps: [],
@@ -420,9 +410,7 @@ export function aggregateOrgScore(
 	}
 
 	// Sort pillars by standard order
-	aggregatedPillars.sort(
-		(a, b) => PILLAR_ORDER.indexOf(a.pillar) - PILLAR_ORDER.indexOf(b.pillar),
-	);
+	aggregatedPillars.sort((a, b) => PILLAR_ORDER.indexOf(a.pillar) - PILLAR_ORDER.indexOf(b.pillar));
 
 	// Calculate overall org score
 	const weights = {
@@ -450,7 +438,6 @@ export function aggregateOrgScore(
 		case "average":
 			result = calculateAverage(pillarScoresForCalc);
 			break;
-		case "weighted":
 		default:
 			result = calculateWeighted(pillarScoresForCalc, weights);
 			break;

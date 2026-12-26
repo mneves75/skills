@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { chmod, mkdir, mkdtemp, rm } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { marked } from "marked";
@@ -20,7 +20,9 @@ for (const signal of ["SIGTERM", "SIGINT"] as const) {
 		await Bun.write(join(directory, "package.json"), '{"name":"signal-fixture"}');
 		await Bun.write(join(directory, "tsconfig.json"), "{}");
 		await Bun.write(join(directory, "biome.json"), "{}");
-		await Bun.write(worker, `
+		await Bun.write(
+			worker,
+			`
 			import { spawn } from "node:child_process";
 			import { writeFileSync } from "node:fs";
 			process.on("SIGTERM", () => {});
@@ -29,16 +31,15 @@ for (const signal of ["SIGTERM", "SIGINT"] as const) {
 			writeFileSync(${JSON.stringify(pidFile)}, JSON.stringify([process.pid, child.pid]));
 			setTimeout(() => writeFileSync(${JSON.stringify(marker)}, "outlived parent"), 1000);
 			setInterval(() => {}, 1000);
-		`);
+		`,
+		);
 		await Bun.write(join(bin, "bunx"), `#!/bin/sh\nexec '${process.execPath}' '${worker}'\n`);
 		await chmod(join(bin, "bunx"), 0o755);
-		const checker = Bun.spawn([
-			LAUNCHER,
-			"--language=typescript", "--skip-tests", "--skip-build", "--format=json",
-		], {
+		const checker = Bun.spawn([LAUNCHER, "--language=typescript", "--skip-tests", "--skip-build", "--format=json"], {
 			cwd: directory,
 			env: { PATH: `${bin}:${PATH}`, HOME: directory },
-			stdout: "ignore", stderr: "ignore",
+			stdout: "ignore",
+			stderr: "ignore",
 		});
 		let pids: number[] = [];
 		try {
@@ -53,7 +54,14 @@ for (const signal of ["SIGTERM", "SIGINT"] as const) {
 			const exited = await Promise.race([checker.exited, Bun.sleep(1000).then(() => "still running")]);
 			expect(exited).not.toBe("still running");
 			// SIGKILL is sent before exit, but delivery and reaping lag under heavy load.
-			const isAlive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+			const isAlive = (pid: number) => {
+				try {
+					process.kill(pid, 0);
+					return true;
+				} catch {
+					return false;
+				}
+			};
 			const goneDeadline = Date.now() + 5000;
 			while (pids.some(isAlive) && Date.now() < goneDeadline) await Bun.sleep(10);
 			for (const pid of pids) expect(() => process.kill(pid, 0)).toThrow();
@@ -63,7 +71,11 @@ for (const signal of ["SIGTERM", "SIGINT"] as const) {
 			checker.kill("SIGKILL");
 			await checker.exited;
 			for (const pid of pids) {
-				try { process.kill(pid, "SIGKILL"); } catch { /* already exited */ }
+				try {
+					process.kill(pid, "SIGKILL");
+				} catch {
+					/* already exited */
+				}
 			}
 			await rm(directory, { recursive: true, force: true });
 		}
@@ -74,10 +86,12 @@ test("checker rejects invalid option values instead of passing a CI gate vacuous
 	const directory = await mkdtemp(join(tmpdir(), "readiness-options-"));
 	await Bun.write(join(directory, "package.json"), '{"name":"options-fixture"}');
 	const run = async (flag: string) => {
-		const checker = Bun.spawn([
-			LAUNCHER,
-			"--language=typescript", "--skip-tests", "--skip-build", flag,
-		], { cwd: directory, env: { ...process.env, PATH }, stdout: "ignore", stderr: "pipe" });
+		const checker = Bun.spawn([LAUNCHER, "--language=typescript", "--skip-tests", "--skip-build", flag], {
+			cwd: directory,
+			env: { ...process.env, PATH },
+			stdout: "ignore",
+			stderr: "pipe",
+		});
 		const stderr = await new Response(checker.stderr).text();
 		return { code: await checker.exited, stderr };
 	};
@@ -87,8 +101,20 @@ test("checker rejects invalid option values instead of passing a CI gate vacuous
 		// A known language without an adapter is refused, naming the supported ones, instead of scoring nothing.
 		const php = await run("--language=php");
 		expect(php.code).toBe(2);
-		for (const language of ["typescript", "javascript", "go", "python", "rust", "java"]) expect(php.stderr).toContain(language);
-		for (const flag of ["--min-level=L5", "--min-level=0", "--min-level=6", "--min-level=3x", "--scoring=bogus", "--scoring=", "--format=bogus", "--format=", "--language=cobol", "--language=unknown"]) {
+		for (const language of ["typescript", "javascript", "go", "python", "rust", "java"])
+			expect(php.stderr).toContain(language);
+		for (const flag of [
+			"--min-level=L5",
+			"--min-level=0",
+			"--min-level=6",
+			"--min-level=3x",
+			"--scoring=bogus",
+			"--scoring=",
+			"--format=bogus",
+			"--format=",
+			"--language=cobol",
+			"--language=unknown",
+		]) {
 			const { code, stderr } = await run(flag);
 			expect({ flag, code }).toEqual({ flag, code: 2 });
 			expect(stderr).toContain(flag.slice(2, flag.indexOf("=")));
@@ -102,17 +128,29 @@ test("checker rejects unknown options, options without a value and stray argumen
 	const directory = await mkdtemp(join(tmpdir(), "readiness-arguments-"));
 	await Bun.write(join(directory, "package.json"), '{"name":"arguments-fixture"}');
 	const run = async (...extra: string[]) => {
-		const checker = Bun.spawn([
-			LAUNCHER,
-			"--language=typescript", "--skip-tests", "--skip-build", ...extra,
-		], { cwd: directory, env: { ...process.env, PATH }, stdout: "pipe", stderr: "pipe" });
-		const [stdout, stderr] = await Promise.all([new Response(checker.stdout).text(), new Response(checker.stderr).text()]);
+		const checker = Bun.spawn([LAUNCHER, "--language=typescript", "--skip-tests", "--skip-build", ...extra], {
+			cwd: directory,
+			env: { ...process.env, PATH },
+			stdout: "pipe",
+			stderr: "pipe",
+		});
+		const [stdout, stderr] = await Promise.all([
+			new Response(checker.stdout).text(),
+			new Response(checker.stderr).text(),
+		]);
 		return { code: await checker.exited, stdout, stderr };
 	};
 	try {
 		// Positive control: the space-separated value form still reaches the gate.
 		expect((await run("--min-level", "5")).code).toBe(1);
-		for (const extra of [["--min-levle=5"], ["--min-level"], ["-o"], ["--min-level", "--verbose"], ["stray"], ["--bogus", "stray"]]) {
+		for (const extra of [
+			["--min-levle=5"],
+			["--min-level"],
+			["-o"],
+			["--min-level", "--verbose"],
+			["stray"],
+			["--bogus", "stray"],
+		]) {
 			const { code, stdout, stderr } = await run(...extra);
 			expect({ extra, code }).toEqual({ extra, code: 2 });
 			expect(stdout).not.toContain("Agent Readiness Check");
@@ -126,19 +164,31 @@ test("checker rejects unknown options, options without a value and stray argumen
 test("a single-app pillar's level follows the score printed beside it", async () => {
 	const directory = await mkdtemp(join(tmpdir(), "readiness-levels-"));
 	try {
-		await Bun.write(join(directory, "package.json"), '{"name":"levels-fixture","scripts":{"build":"tsc","test":"bun test"}}');
+		await Bun.write(
+			join(directory, "package.json"),
+			'{"name":"levels-fixture","scripts":{"build":"tsc","test":"bun test"}}',
+		);
 		await Bun.write(join(directory, "tsconfig.json"), '{"compilerOptions":{"strict":true}}');
 		await Bun.write(join(directory, "README.md"), "# Fixture\n\nRun `bun run build`.\n");
 		await Bun.write(join(directory, "src/index.ts"), "export const answer = 42;\n");
-		const checker = Bun.spawn([
-			LAUNCHER,
-			"--language=typescript", "--skip-tests", "--skip-build", "--format=json",
-		], { cwd: directory, env: { ...process.env, PATH }, stdout: "pipe", stderr: "ignore" });
+		const checker = Bun.spawn([LAUNCHER, "--language=typescript", "--skip-tests", "--skip-build", "--format=json"], {
+			cwd: directory,
+			env: { ...process.env, PATH },
+			stdout: "pipe",
+			stderr: "ignore",
+		});
 		const stdout = await new Response(checker.stdout).text();
 		expect(await checker.exited).toBe(0);
-		const report = JSON.parse(stdout) as { apps: unknown[]; pillars: { pillar: string; score: number; level: number }[] };
+		const report = JSON.parse(stdout) as {
+			apps: unknown[];
+			pillars: { pillar: string; score: number; level: number }[];
+		};
 		expect(report.apps.length).toBe(1);
-		const rows = report.pillars.map(({ pillar, score, level }) => ({ pillar, score, level }));
+		const rows = report.pillars.map(({ pillar, score, level }) => ({
+			pillar,
+			score,
+			level,
+		}));
 		expect(rows).toEqual(rows.map((row) => ({ ...row, level: scoreToLevel(row.score) })));
 		// The fixture must exercise the middle levels, or the equality above proves nothing about L2-L4.
 		expect(rows.some((row) => row.level > 1 && row.level < 5)).toBe(true);
@@ -148,8 +198,20 @@ test("a single-app pillar's level follows the score printed beside it", async ()
 }, 60000);
 
 for (const [language, files] of [
-	["rust", { "Cargo.toml": '[package]\nname = "fixture"\nversion = "0.1.0"\n', "src/main.rs": "fn main() {}\n" }],
-	["java", { "pom.xml": "<project><modelVersion>4.0.0</modelVersion></project>\n", "src/main/java/App.java": "class App {}\n" }],
+	[
+		"rust",
+		{
+			"Cargo.toml": '[package]\nname = "fixture"\nversion = "0.1.0"\n',
+			"src/main.rs": "fn main() {}\n",
+		},
+	],
+	[
+		"java",
+		{
+			"pom.xml": "<project><modelVersion>4.0.0</modelVersion></project>\n",
+			"src/main/java/App.java": "class App {}\n",
+		},
+	],
 ] as const) {
 	test(`${language}: a check with no ${language} runner is skipped and listed once, never a gap or a failure`, async () => {
 		const directory = await mkdtemp(join(tmpdir(), "readiness-stubs-"));
@@ -157,18 +219,34 @@ for (const [language, files] of [
 			for (const [file, content] of Object.entries(files)) await Bun.write(join(directory, file), content);
 			const run = async (format: string) => {
 				const { RUSTC_WRAPPER: _ignored, ...baseEnv } = process.env;
-				const checker = Bun.spawn([
-					LAUNCHER,
-					`--language=${language}`, "--skip-tests", "--skip-build", `--format=${format}`,
-				], { cwd: directory, env: { ...baseEnv, PATH }, stdout: "pipe", stderr: "ignore" });
+				const checker = Bun.spawn(
+					[LAUNCHER, `--language=${language}`, "--skip-tests", "--skip-build", `--format=${format}`],
+					{
+						cwd: directory,
+						env: { ...baseEnv, PATH },
+						stdout: "pipe",
+						stderr: "ignore",
+					},
+				);
 				const stdout = await new Response(checker.stdout).text();
 				expect(await checker.exited).toBe(0);
 				return stdout;
 			};
-			type Result = { pass: boolean; skipped?: boolean; details?: string; check: { id: string; name: string } };
+			type Result = {
+				pass: boolean;
+				skipped?: boolean;
+				details?: string;
+				check: { id: string; name: string };
+			};
 			const report = JSON.parse(await run("json")) as {
-				pillars: { checks: Result[] }[]; blockingGaps: Result[]; warnings: Result[]; passingChecks: Result[];
-				notImplemented: { language: string; checks: { id: string; name: string }[] }[];
+				pillars: { checks: Result[] }[];
+				blockingGaps: Result[];
+				warnings: Result[];
+				passingChecks: Result[];
+				notImplemented: {
+					language: string;
+					checks: { id: string; name: string }[];
+				}[];
 			};
 			const results = report.pillars.flatMap((pillar) => pillar.checks);
 			expect(results.filter((r) => r.details === "Override required").map((r) => r.check.id)).toEqual([]);
@@ -197,10 +275,15 @@ test("checker keeps every = after the first in an option value and rejects an em
 	const directory = await mkdtemp(join(tmpdir(), "readiness-equals-"));
 	await Bun.write(join(directory, "package.json"), '{"name":"equals-fixture"}');
 	const run = async (...flags: string[]) => {
-		const checker = Bun.spawn([
-			LAUNCHER,
-			"--language=typescript", "--skip-tests", "--skip-build", "--format=json", ...flags,
-		], { cwd: directory, env: { ...process.env, PATH }, stdout: "ignore", stderr: "pipe" });
+		const checker = Bun.spawn(
+			[LAUNCHER, "--language=typescript", "--skip-tests", "--skip-build", "--format=json", ...flags],
+			{
+				cwd: directory,
+				env: { ...process.env, PATH },
+				stdout: "ignore",
+				stderr: "pipe",
+			},
+		);
 		const stderr = await new Response(checker.stderr).text();
 		return { code: await checker.exited, stderr };
 	};
@@ -218,7 +301,10 @@ test("checker keeps every = after the first in an option value and rejects an em
 	}
 }, 60000);
 
-for (const [config, linter] of [["biome.json", "biome"], ["eslint.config.js", "eslint"]] as const) {
+for (const [config, linter] of [
+	["biome.json", "biome"],
+	["eslint.config.js", "eslint"],
+] as const) {
 	test(`the ${linter} check never asks bunx to download a missing package`, async () => {
 		const directory = await mkdtemp(join(tmpdir(), "readiness-bunx-"));
 		const bin = join(directory, "bin");
@@ -229,10 +315,12 @@ for (const [config, linter] of [["biome.json", "biome"], ["eslint.config.js", "e
 			await Bun.write(join(directory, config), "{}");
 			await Bun.write(join(bin, "bunx"), `#!/bin/sh\nprintf '%s\\n' "$*" >> '${argv}'\n`);
 			await chmod(join(bin, "bunx"), 0o755);
-			const checker = Bun.spawn([
-				LAUNCHER,
-				"--language=typescript", "--skip-tests", "--skip-build", "--format=json",
-			], { cwd: directory, env: { PATH: `${bin}:${PATH}`, HOME: directory }, stdout: "ignore", stderr: "ignore" });
+			const checker = Bun.spawn([LAUNCHER, "--language=typescript", "--skip-tests", "--skip-build", "--format=json"], {
+				cwd: directory,
+				env: { PATH: `${bin}:${PATH}`, HOME: directory },
+				stdout: "ignore",
+				stderr: "ignore",
+			});
 			await checker.exited;
 			const calls = (await Bun.file(argv).text()).split("\n").filter((line) => line.includes(linter));
 			expect(calls.length).toBeGreaterThan(0);
@@ -249,9 +337,15 @@ test("names from the assessed folder cannot add lines, Markdown or terminal code
 	const name = "web\n## Forged app\u001b[2K\u009b2K\u202e `x`` [x](https://example.com) <b> 👩\u200d💻";
 	const run = async (...extra: string[]) => {
 		const checker = Bun.spawn([LAUNCHER, "--skip-tests", "--skip-build", ...extra], {
-			cwd: directory, env: { ...process.env, PATH }, stdout: "pipe", stderr: "pipe",
+			cwd: directory,
+			env: { ...process.env, PATH },
+			stdout: "pipe",
+			stderr: "pipe",
 		});
-		const [stdout, stderr] = await Promise.all([new Response(checker.stdout).text(), new Response(checker.stderr).text()]);
+		const [stdout, stderr] = await Promise.all([
+			new Response(checker.stdout).text(),
+			new Response(checker.stderr).text(),
+		]);
 		return { code: await checker.exited, stdout, stderr };
 	};
 	try {
@@ -286,10 +380,97 @@ test("names from the assessed folder cannot add lines, Markdown or terminal code
 		expect(names).toContain(name);
 		expect(json.stderr).not.toMatch(/^## Forged/m);
 
-		for (const text of [markdown.stdout, markdown.stderr, html.stdout.replaceAll("\t", ""), html.stderr, json.stdout, json.stderr]) {
+		for (const text of [
+			markdown.stdout,
+			markdown.stderr,
+			html.stdout.replaceAll("\t", ""),
+			html.stderr,
+			json.stdout,
+			json.stderr,
+		]) {
 			expect(text.replaceAll(/[\n\u200d]/g, "")).not.toMatch(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u);
 		}
 	} finally {
 		await rm(parent, { recursive: true, force: true });
+	}
+}, 60000);
+
+for (const flag of ["--static-only", "--no-exec"] as const) {
+	test(`${flag} skips every subprocess check across typescript, rust, and java`, async () => {
+		const directory = await mkdtemp(join(tmpdir(), "readiness-static-"));
+		const bin = join(directory, "bin");
+		const marker = join(directory, "exec-marker");
+		try {
+			await mkdir(bin);
+			for (const tool of ["bunx", "cargo", "mvn", "git"]) {
+				await Bun.write(join(bin, tool), `#!/bin/sh\necho ${tool} >> '${marker}'\nexit 1\n`);
+				await chmod(join(bin, tool), 0o755);
+			}
+			await Bun.write(
+				join(directory, "package.json"),
+				'{"name":"static-fixture","scripts":{"build":"echo x","test":"echo y"}}',
+			);
+			await Bun.write(join(directory, "biome.json"), "{}");
+			await Bun.write(join(directory, "Cargo.toml"), '[package]\nname = "s"\nversion = "0.1.0"\n');
+			await Bun.write(join(directory, "build.gradle"), "plugins { id 'java' }\n");
+			await Bun.write(join(directory, "gradlew"), `#!/bin/sh\necho gradlew >> '${marker}'\nexit 1\n`);
+			await chmod(join(directory, "gradlew"), 0o755);
+			await Bun.write(join(directory, "CLAUDE.md"), "# Fixture\n");
+
+			for (const language of ["typescript", "rust", "java"] as const) {
+				const checker = Bun.spawn([LAUNCHER, `--language=${language}`, flag, "--format=json"], {
+					cwd: directory,
+					env: { PATH: `${bin}:${PATH}`, HOME: directory },
+					stdout: "pipe",
+					stderr: "pipe",
+				});
+				const stderr = await new Response(checker.stderr).text();
+				expect({ language, code: await checker.exited, stderr }).toMatchObject({
+					language,
+					code: 0,
+				});
+			}
+			expect(await Bun.file(marker).exists()).toBe(false);
+		} finally {
+			await rm(directory, { recursive: true, force: true });
+		}
+	}, 60000);
+}
+
+test("checker refuses symlink targets for --output and .readiness-notes", async () => {
+	const directory = await mkdtemp(join(tmpdir(), "readiness-symlink-"));
+	const victim = join(directory, "victim.txt");
+	const linkOut = join(directory, "out.json");
+	const notesLink = join(directory, ".readiness-notes");
+	try {
+		await Bun.write(join(directory, "package.json"), '{"name":"sym-fixture"}');
+		await Bun.write(victim, "keep-me");
+		await symlink(victim, linkOut);
+		const outRun = Bun.spawn(
+			[LAUNCHER, "--language=typescript", "--static-only", "--format=json", `--output=${linkOut}`],
+			{
+				cwd: directory,
+				env: { ...process.env, PATH },
+				stdout: "ignore",
+				stderr: "pipe",
+			},
+		);
+		const outErr = await new Response(outRun.stderr).text();
+		expect(await outRun.exited).toBe(2);
+		expect(outErr).toContain("symlink");
+		expect(await Bun.file(victim).text()).toBe("keep-me");
+
+		await symlink(directory, notesLink);
+		const notesRun = Bun.spawn([LAUNCHER, "--language=typescript", "--static-only", "--notes", "--format=json"], {
+			cwd: directory,
+			env: { ...process.env, PATH },
+			stdout: "ignore",
+			stderr: "pipe",
+		});
+		const notesErr = await new Response(notesRun.stderr).text();
+		expect(await notesRun.exited).toBe(2);
+		expect(notesErr).toContain("symlink");
+	} finally {
+		await rm(directory, { recursive: true, force: true });
 	}
 }, 60000);

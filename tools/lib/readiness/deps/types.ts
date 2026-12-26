@@ -32,12 +32,7 @@ export interface Dependency {
 /**
  * Dependency classification
  */
-export type DependencyType =
-	| "production"
-	| "development"
-	| "optional"
-	| "peer"
-	| "build";
+export type DependencyType = "production" | "development" | "optional" | "peer" | "build";
 
 /**
  * Parsed dependency manifest
@@ -118,4 +113,3 @@ export type LibraryMappings = {
 		[L in Language]?: readonly string[];
 	};
 };
-

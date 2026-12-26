@@ -212,17 +212,8 @@ export function hasHelpFlag(args: ParsedArgs): boolean {
  * @param defaultValue - Default value if not found
  * @returns The option value or default
  */
-export function getOption(
-	args: ParsedArgs,
-	long: string,
-	short?: string,
-	defaultValue?: string,
-): string | undefined {
-	return (
-		args.options.get(long) ??
-		(short ? args.options.get(short) : undefined) ??
-		defaultValue
-	);
+export function getOption(args: ParsedArgs, long: string, short?: string, defaultValue?: string): string | undefined {
+	return args.options.get(long) ?? (short ? args.options.get(short) : undefined) ?? defaultValue;
 }
 
 /**
@@ -233,11 +224,7 @@ export function getOption(
  * @param short - Short flag name (optional)
  * @returns True if flag is present
  */
-export function hasFlag(
-	args: ParsedArgs,
-	long: string,
-	short?: string,
-): boolean {
+export function hasFlag(args: ParsedArgs, long: string, short?: string): boolean {
 	return args.flags.has(long) || (short ? args.flags.has(short) : false);
 }
 
@@ -310,18 +297,14 @@ export function generateHelp(config: HelpConfig): string {
 		let maxWidth = 0;
 		for (const opt of config.options) {
 			const width =
-				(opt.short ? `-${opt.short}, ` : "    ").length +
-				`--${opt.long}`.length +
-				(opt.arg ? ` ${opt.arg}`.length : 0);
+				(opt.short ? `-${opt.short}, ` : "    ").length + `--${opt.long}`.length + (opt.arg ? ` ${opt.arg}`.length : 0);
 			maxWidth = Math.max(maxWidth, width);
 		}
 
 		for (const opt of config.options) {
 			const shortPart = opt.short ? `-${opt.short}, ` : "    ";
 			const longPart = `--${opt.long}${opt.arg ? ` ${opt.arg}` : ""}`;
-			const padding = " ".repeat(
-				maxWidth - shortPart.length - longPart.length + 2,
-			);
+			const padding = " ".repeat(maxWidth - shortPart.length - longPart.length + 2);
 			lines.push(`  ${shortPart}${longPart}${padding}${opt.description}`);
 		}
 		lines.push("");

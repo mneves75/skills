@@ -15,34 +15,38 @@ afterEach(async () => {
 test("pnpm discovery bounds crafted lines and preserves ordinary quoted patterns", async () => {
 	const directory = await mkdtemp(join(tmpdir(), "readiness-discovery-"));
 	directories.push(directory);
-	await Bun.write(join(directory, "pnpm-workspace.yaml"), [
-		"packages:",
-		`  - 'apps/${" ".repeat(65536)}tail'`,
-		`  - '${"x".repeat(4096)}'`,
-		"  - 'apps/*'   ",
-		'  - "packages/*"\t',
-		"  - modules/*",
-	].join("\n"));
+	await Bun.write(
+		join(directory, "pnpm-workspace.yaml"),
+		[
+			"packages:",
+			`  - 'apps/${" ".repeat(65536)}tail'`,
+			`  - '${"x".repeat(4096)}'`,
+			"  - 'apps/*'   ",
+			'  - "packages/*"\t',
+			"  - modules/*",
+		].join("\n"),
+	);
 	const start = performance.now();
 	const result = await discoverApps(directory);
 	expect(performance.now() - start).toBeLessThan(500);
-	expect(result.workspaceConfig?.patterns).toEqual([
-		"apps/*", "packages/*", "modules/*",
-	]);
+	expect(result.workspaceConfig?.patterns).toEqual(["apps/*", "packages/*", "modules/*"]);
 });
 
 test("pnpm workspace keeps patterns across blank lines and comments", async () => {
 	const directory = await mkdtemp(join(tmpdir(), "readiness-pnpm-"));
 	directories.push(directory);
-	await Bun.write(join(directory, "pnpm-workspace.yaml"), [
-		"packages:",
-		"  - 'apps/*' # app packages",
-		"",
-		"# separator comment",
-		'  - "packages/*"',
-		"catalog:",
-		"  lodash: 4.17.21",
-	].join("\n"));
+	await Bun.write(
+		join(directory, "pnpm-workspace.yaml"),
+		[
+			"packages:",
+			"  - 'apps/*' # app packages",
+			"",
+			"# separator comment",
+			'  - "packages/*"',
+			"catalog:",
+			"  lodash: 4.17.21",
+		].join("\n"),
+	);
 	const result = await discoverApps(directory);
 	expect(result.workspaceConfig?.patterns).toEqual(["apps/*", "packages/*"]);
 });
@@ -50,55 +54,46 @@ test("pnpm workspace keeps patterns across blank lines and comments", async () =
 test("cargo workspace ignores comments and default-members and reads multiple members per line", async () => {
 	const directory = await mkdtemp(join(tmpdir(), "readiness-cargo-ws-"));
 	directories.push(directory);
-	await Bun.write(join(directory, "Cargo.toml"), [
-		"[workspace]",
-		"# members = [\"ignored\"]",
-		'default-members = ["only-default"]',
-		"members = [",
-		'  "crates/a", "crates/b",',
-		'  "crates/c" # trailing comment',
-		"]",
-		"[package]",
-		'name = "root"',
-	].join("\n"));
+	await Bun.write(
+		join(directory, "Cargo.toml"),
+		[
+			"[workspace]",
+			'# members = ["ignored"]',
+			'default-members = ["only-default"]',
+			"members = [",
+			'  "crates/a", "crates/b",',
+			'  "crates/c" # trailing comment',
+			"]",
+			"[package]",
+			'name = "root"',
+		].join("\n"),
+	);
 	const result = await discoverApps(directory);
-	expect(result.workspaceConfig?.patterns).toEqual([
-		"crates/a",
-		"crates/b",
-		"crates/c",
-	]);
+	expect(result.workspaceConfig?.patterns).toEqual(["crates/a", "crates/b", "crates/c"]);
 });
 
 test("pnpm workspace preserves unquoted '#' inside paths and cargo preserves quoted ']' in members", async () => {
 	const pnpmDir = await mkdtemp(join(tmpdir(), "readiness-pnpm-hash-"));
 	directories.push(pnpmDir);
-	await Bun.write(join(pnpmDir, "pnpm-workspace.yaml"), [
-		"packages:",
-		"  - packages/a#1 # trailing comment",
-	].join("\n"));
+	await Bun.write(
+		join(pnpmDir, "pnpm-workspace.yaml"),
+		["packages:", "  - packages/a#1 # trailing comment"].join("\n"),
+	);
 	expect((await discoverApps(pnpmDir)).workspaceConfig?.patterns).toEqual(["packages/a#1"]);
 
 	const cargoDir = await mkdtemp(join(tmpdir(), "readiness-cargo-bracket-"));
 	directories.push(cargoDir);
-	await Bun.write(join(cargoDir, "Cargo.toml"), [
-		"[workspace]",
-		"members = [\"crates/[a]\", 'crates/b']",
-	].join("\n"));
-	expect((await discoverApps(cargoDir)).workspaceConfig?.patterns).toEqual([
-		"crates/[a]",
-		"crates/b",
-	]);
+	await Bun.write(join(cargoDir, "Cargo.toml"), ["[workspace]", "members = [\"crates/[a]\", 'crates/b']"].join("\n"));
+	expect((await discoverApps(cargoDir)).workspaceConfig?.patterns).toEqual(["crates/[a]", "crates/b"]);
 });
 
 test("standalone cargo crate mentioning [workspace] in comment or description is not a monorepo", async () => {
 	const commentDir = await mkdtemp(join(tmpdir(), "readiness-cargo-comment-"));
 	directories.push(commentDir);
-	await Bun.write(join(commentDir, "Cargo.toml"), [
-		"[package]",
-		'name = "solo"',
-		'version = "0.1.0"',
-		"# [workspace]",
-	].join("\n"));
+	await Bun.write(
+		join(commentDir, "Cargo.toml"),
+		["[package]", 'name = "solo"', 'version = "0.1.0"', "# [workspace]"].join("\n"),
+	);
 	const commentRes = await discoverApps(commentDir);
 	expect(commentRes.workspaceConfig).toBeUndefined();
 	expect(commentRes.isMonorepo).toBe(false);
@@ -106,12 +101,10 @@ test("standalone cargo crate mentioning [workspace] in comment or description is
 
 	const descDir = await mkdtemp(join(tmpdir(), "readiness-cargo-desc-"));
 	directories.push(descDir);
-	await Bun.write(join(descDir, "Cargo.toml"), [
-		"[package]",
-		'name = "solo"',
-		'version = "0.1.0"',
-		'description = "not a [workspace]"',
-	].join("\n"));
+	await Bun.write(
+		join(descDir, "Cargo.toml"),
+		["[package]", 'name = "solo"', 'version = "0.1.0"', 'description = "not a [workspace]"'].join("\n"),
+	);
 	const descRes = await discoverApps(descDir);
 	expect(descRes.workspaceConfig).toBeUndefined();
 	expect(descRes.isMonorepo).toBe(false);
