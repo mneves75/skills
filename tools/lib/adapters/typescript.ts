@@ -11,7 +11,7 @@
  */
 
 import path from "node:path";
-import type { CheckContext, CheckResult, CheckRunner } from "../check-registry.js";
+import { type CheckContext, type CheckResult, type CheckRunner, runCachedCommand } from "../check-registry.js";
 import { runCommand } from "../command.js";
 import { dirExists, fileExists, readJson, readText } from "../files.js";
 import { countSourceMatches, createLanguageAdapter, hasMatchingFile, hasWorkflowMatch } from "./base.js";
@@ -234,12 +234,10 @@ const tsSpecificRunners: Record<string, CheckRunner> = {
 			return { pass: true, skipped: true, details: "Skipped via --skip-tests" };
 		}
 
-		try {
-			await runCommand(120000)`cd ${ctx.app.path} && bun test 2>&1`;
-			return { pass: true, details: "All tests pass" };
-		} catch {
-			return commandFailure("bun", "Tests failed or timed out");
-		}
+		const res = await runCachedCommand(ctx, "bun test", async () => {
+			await runCommand(300000)`cd ${ctx.app.path} && bun test 2>&1`;
+		});
+		return res.ok ? { pass: true, details: "All tests pass" } : commandFailure("bun", "Tests failed or timed out");
 	},
 
 	"integration-tests": async (ctx: CheckContext): Promise<CheckResult> => {
@@ -275,17 +273,16 @@ const tsSpecificRunners: Record<string, CheckRunner> = {
 			return { pass: true, skipped: true, details: "Skipped via --skip-tests" };
 		}
 
-		const start = Date.now();
-		try {
+		const res = await runCachedCommand(ctx, "bun test", async () => {
 			await runCommand(300000)`cd ${ctx.app.path} && bun test 2>&1`;
-			const elapsed = Date.now() - start;
-			return {
-				pass: elapsed < 300000,
-				details: `${Math.floor(elapsed / 1000)}s`,
-			};
-		} catch {
+		});
+		if (!res.ok) {
 			return commandFailure("bun", "Tests failed or timed out");
 		}
+		return {
+			pass: res.durationMs < 300000,
+			details: `${Math.floor(res.durationMs / 1000)}s`,
+		};
 	},
 
 	// =========================================================================

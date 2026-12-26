@@ -13,7 +13,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import type { CheckContext, CheckResult, CheckRunner } from "../check-registry.js";
+import { type CheckContext, type CheckResult, type CheckRunner, runCachedCommand } from "../check-registry.js";
 import { runCommand } from "../command.js";
 import { dirExists, fileExists, readText } from "../files.js";
 import {
@@ -333,6 +333,9 @@ const javaSpecificRunners: Record<string, CheckRunner> = {
 	},
 
 	"build-succeeds": async (ctx: CheckContext): Promise<CheckResult> => {
+		if (ctx.options.staticOnly) {
+			return { pass: true, skipped: true, details: "Skipped via --static-only" };
+		}
 		if (ctx.options.skipBuild) {
 			return { pass: true, skipped: true, details: "Skipped via --skip-build" };
 		}
@@ -414,6 +417,9 @@ const javaSpecificRunners: Record<string, CheckRunner> = {
 	},
 
 	"tests-pass": async (ctx: CheckContext): Promise<CheckResult> => {
+		if (ctx.options.staticOnly) {
+			return { pass: true, skipped: true, details: "Skipped via --static-only" };
+		}
 		if (ctx.options.skipTests) {
 			return { pass: true, skipped: true, details: "Skipped via --skip-tests" };
 		}
@@ -424,16 +430,14 @@ const javaSpecificRunners: Record<string, CheckRunner> = {
 			return { pass: false, details: "No build system" };
 		}
 
-		try {
+		const res = await runCachedCommand(ctx, `${buildSystem.type}-test`, async () => {
 			if (buildSystem.type === "maven") {
 				await runCommand(300000)`cd ${ctx.app.path} && mvn test -q 2>&1`;
 			} else {
 				await runCommand(300000)`cd ${ctx.app.path} && ./gradlew test -q 2>&1`;
 			}
-			return { pass: true, details: "All tests pass" };
-		} catch {
-			return { pass: false, details: "Tests failed" };
-		}
+		});
+		return res.ok ? { pass: true, details: "All tests pass" } : { pass: false, details: "Tests failed" };
 	},
 
 	"integration-tests": async (ctx: CheckContext): Promise<CheckResult> => {
@@ -509,6 +513,9 @@ const javaSpecificRunners: Record<string, CheckRunner> = {
 	},
 
 	"tests-fast": async (ctx: CheckContext): Promise<CheckResult> => {
+		if (ctx.options.staticOnly) {
+			return { pass: true, skipped: true, details: "Skipped via --static-only" };
+		}
 		if (ctx.options.skipTests) {
 			return { pass: true, skipped: true, details: "Skipped via --skip-tests" };
 		}
@@ -519,21 +526,20 @@ const javaSpecificRunners: Record<string, CheckRunner> = {
 			return { pass: false, details: "No build system" };
 		}
 
-		const start = Date.now();
-		try {
+		const res = await runCachedCommand(ctx, `${buildSystem.type}-test`, async () => {
 			if (buildSystem.type === "maven") {
 				await runCommand(300000)`cd ${ctx.app.path} && mvn test -q 2>&1`;
 			} else {
 				await runCommand(300000)`cd ${ctx.app.path} && ./gradlew test -q 2>&1`;
 			}
-			const elapsed = Date.now() - start;
-			return {
-				pass: elapsed < 300000,
-				details: `${Math.floor(elapsed / 1000)}s`,
-			};
-		} catch {
+		});
+		if (!res.ok) {
 			return { pass: false, details: "Tests failed" };
 		}
+		return {
+			pass: res.durationMs < 300000,
+			details: `${Math.floor(res.durationMs / 1000)}s`,
+		};
 	},
 
 	// =========================================================================
@@ -561,7 +567,12 @@ const javaSpecificRunners: Record<string, CheckRunner> = {
 			return { pass: false, details: "No CI workflows" };
 		}
 
-		const found = await hasWorkflowMatch(workflowsDir, /\b(?:mvn\s+test|(?:\.\/)?gradlew?\s+[^\n]*\btest\b)/);
+		const found = await hasWorkflowMatch(
+			workflowsDir,
+			(line) =>
+				/\bmvn[ \t]+(?:test|verify)\b/.test(line) ||
+				(/(?:^|[\s"'`])(?:\.\/)?gradlew?(?:[ \t]+|$)/.test(line) && /\btest\b/.test(line)),
+		);
 		return { pass: found, details: found ? "Tests in CI" : "No tests in CI" };
 	},
 
@@ -660,7 +671,7 @@ const javaSpecificRunners: Record<string, CheckRunner> = {
 				};
 			}
 		}
-		return { pass: true, details: "Assumed isolated (not verified)" };
+		return { pass: true, skipped: true, details: "Test isolation not verified" };
 	},
 
 	"auth-implementation": async (ctx: CheckContext): Promise<CheckResult> => {
@@ -709,15 +720,37 @@ const javaSpecificRunners: Record<string, CheckRunner> = {
 	},
 
 	"ci-tasks-aligned": async (ctx: CheckContext): Promise<CheckResult> => {
-		const hasCI = dirExists(path.join(ctx.repoRoot, ".github/workflows"));
+		const appWorkflows = path.join(ctx.app.path, ".github/workflows");
+		const repoWorkflows = path.join(ctx.repoRoot, ".github/workflows");
+		const workflowsDir = dirExists(appWorkflows) ? appWorkflows : repoWorkflows;
+		if (!dirExists(workflowsDir)) {
+			return { pass: false, details: "CI workflows missing" };
+		}
 		const buildSystem = await detectBuildSystem(ctx.app.path);
-		if (hasCI && buildSystem.type !== null) {
+		if (buildSystem.type === null) {
+			return { pass: false, details: "Build file missing" };
+		}
+		const hasMakefile = await fileExists(path.join(ctx.app.path, "Makefile"));
+		const aligned = await hasWorkflowMatch(workflowsDir, (line) => {
+			if (buildSystem.type === "maven" && /\bmvn[ \t]+(?:test|verify|package|compile)\b/.test(line)) {
+				return true;
+			}
+			if (
+				buildSystem.type === "gradle" &&
+				/(?:^|[\s"'`])(?:\.\/)?gradlew?(?:[ \t]+|$)/.test(line) &&
+				/\b(?:test|check|build)\b/.test(line)
+			) {
+				return true;
+			}
+			return hasMakefile && /\bmake[ \t]+(?:test|build|lint)\b/.test(line);
+		});
+		if (aligned) {
 			return {
 				pass: true,
-				details: `CI and ${buildSystem.type} build file present`,
+				details: `CI workflows invoke ${buildSystem.type} tasks`,
 			};
 		}
-		return { pass: false, details: "CI or build file missing" };
+		return { pass: false, details: `CI workflows do not invoke ${buildSystem.type} tasks` };
 	},
 
 	"ab-testing": async (ctx: CheckContext): Promise<CheckResult> => {

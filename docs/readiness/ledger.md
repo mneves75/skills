@@ -180,6 +180,7 @@ Carried to the final candidate `3937725d3158a582d8cf44309db3a62d8cb42126` (tree 
 ## Recorded controls
 
 Totals: 136 rows · NOT APPLICABLE 66 · PASS 20 · FAIL 4 · NOT TESTED 20 · BLOCKED 0 · WAIVED 26.
+Note: The 136-row table above retains historical `1.51.3` citations (`26` waived rows); `Binding run` and `## Gate history` track the `27` active production waivers (adding `IA-C3`).
 
 | ID | Status | Tier | Evidence (scope, date, commit) | Owner | Next action or waiver |
 |---|---|---|---|---|---|

@@ -265,7 +265,40 @@ function refuseSymlink(targetPath: string): fs.Stats | null {
 	}
 }
 
-function writeFileNoFollow(filePath: string, content: string): void {
+function refuseSymlinkAncestors(targetPath: string, baseDir: string): void {
+	const resolvedBase = path.resolve(baseDir);
+	const resolvedTarget = path.resolve(resolvedBase, targetPath);
+	refuseSymlink(path.dirname(resolvedTarget));
+	const rel = path.relative(resolvedBase, resolvedTarget);
+	if (rel && !rel.startsWith("..") && !path.isAbsolute(rel)) {
+		let current = resolvedBase;
+		for (const segment of rel.split(path.sep)) {
+			if (!segment || segment === ".") continue;
+			current = path.join(current, segment);
+			refuseSymlink(current);
+		}
+	}
+}
+
+function readFileNoFollow(filePath: string): string | null {
+	const flags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0);
+	try {
+		const fd = fs.openSync(filePath, flags);
+		try {
+			return fs.readFileSync(fd, "utf-8");
+		} finally {
+			fs.closeSync(fd);
+		}
+	} catch (err) {
+		if (err instanceof Error && "code" in err && err.code === "ENOENT") {
+			return null;
+		}
+		throw err;
+	}
+}
+
+function writeFileNoFollow(filePath: string, content: string, baseDir: string = process.cwd()): void {
+	refuseSymlinkAncestors(filePath, baseDir);
 	refuseSymlink(filePath);
 	const flags = fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_TRUNC | (fs.constants.O_NOFOLLOW ?? 0);
 	const fd = fs.openSync(filePath, flags, 0o644);
@@ -292,14 +325,15 @@ async function writeSessionNotes(note: SessionNote, outputDir: string): Promise<
 	let existingNotes: SessionNote[] = [];
 	if (fileStat?.isFile()) {
 		try {
-			existingNotes = JSON.parse(fs.readFileSync(filepath, "utf-8"));
+			const raw = readFileNoFollow(filepath);
+			existingNotes = raw ? JSON.parse(raw) : [];
 		} catch {
 			existingNotes = [];
 		}
 	}
 
 	existingNotes.push(note);
-	writeFileNoFollow(filepath, JSON.stringify(existingNotes, null, 2));
+	writeFileNoFollow(filepath, JSON.stringify(existingNotes, null, 2), outputDir);
 
 	return filepath;
 }

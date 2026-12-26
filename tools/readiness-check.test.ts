@@ -3,6 +3,15 @@ import { chmod, mkdir, mkdtemp, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { marked } from "marked";
+import {
+	goAdapter,
+	javaAdapter,
+	javascriptAdapter,
+	pythonAdapter,
+	rustAdapter,
+	typescriptAdapter,
+} from "./lib/adapters/index.js";
+import type { CheckContext } from "./lib/check-registry.js";
 import { scoreToLevel } from "./lib/scoring.js";
 
 const LAUNCHER = join(import.meta.dir, "readiness-check.sh");
@@ -396,13 +405,13 @@ test("names from the assessed folder cannot add lines, Markdown or terminal code
 }, 60000);
 
 for (const flag of ["--static-only", "--no-exec"] as const) {
-	test(`${flag} skips every subprocess check across typescript, rust, and java`, async () => {
+	test(`${flag} skips every subprocess check across all six language identifiers`, async () => {
 		const directory = await mkdtemp(join(tmpdir(), "readiness-static-"));
 		const bin = join(directory, "bin");
 		const marker = join(directory, "exec-marker");
 		try {
 			await mkdir(bin);
-			for (const tool of ["bunx", "cargo", "mvn", "git"]) {
+			for (const tool of ["bunx", "cargo", "mvn", "git", "go", "golangci-lint", "ruff", "pytest", "uv"]) {
 				await Bun.write(join(bin, tool), `#!/bin/sh\necho ${tool} >> '${marker}'\nexit 1\n`);
 				await chmod(join(bin, tool), 0o755);
 			}
@@ -411,13 +420,16 @@ for (const flag of ["--static-only", "--no-exec"] as const) {
 				'{"name":"static-fixture","scripts":{"build":"echo x","test":"echo y"}}',
 			);
 			await Bun.write(join(directory, "biome.json"), "{}");
+			await Bun.write(join(directory, "go.mod"), "module example.com/static\n\ngo 1.24\n");
+			await Bun.write(join(directory, "pyproject.toml"), '[project]\nname = "s"\n[tool.ruff]\n[build-system]\n');
+			await Bun.write(join(directory, "uv.lock"), "");
 			await Bun.write(join(directory, "Cargo.toml"), '[package]\nname = "s"\nversion = "0.1.0"\n');
 			await Bun.write(join(directory, "build.gradle"), "plugins { id 'java' }\n");
 			await Bun.write(join(directory, "gradlew"), `#!/bin/sh\necho gradlew >> '${marker}'\nexit 1\n`);
 			await chmod(join(directory, "gradlew"), 0o755);
 			await Bun.write(join(directory, "CLAUDE.md"), "# Fixture\n");
 
-			for (const language of ["typescript", "rust", "java"] as const) {
+			for (const language of ["typescript", "javascript", "go", "python", "rust", "java"] as const) {
 				const checker = Bun.spawn([LAUNCHER, `--language=${language}`, flag, "--format=json"], {
 					cwd: directory,
 					env: { PATH: `${bin}:${PATH}`, HOME: directory },
@@ -437,10 +449,66 @@ for (const flag of ["--static-only", "--no-exec"] as const) {
 	}, 60000);
 }
 
-test("checker refuses symlink targets for --output and .readiness-notes", async () => {
+test("direct adapter calls honor staticOnly without skipBuild or skipTests", async () => {
+	const directory = await mkdtemp(join(tmpdir(), "readiness-static-direct-"));
+	try {
+		await Bun.write(join(directory, "package.json"), '{"name":"d","scripts":{"build":"x","test":"y"}}');
+		await Bun.write(join(directory, "biome.json"), "{}");
+		await Bun.write(join(directory, "go.mod"), "module example.com/d\n\ngo 1.24\n");
+		await Bun.write(join(directory, "pyproject.toml"), '[project]\nname = "d"\n[tool.ruff]\n[build-system]\n');
+		await Bun.write(join(directory, "uv.lock"), "");
+		await Bun.write(join(directory, "Cargo.toml"), '[package]\nname = "d"\nversion = "0.1.0"\n');
+		await Bun.write(join(directory, "pom.xml"), "<project></project>");
+		await Bun.write(join(directory, "CLAUDE.md"), "# Direct\n");
+
+		const serialChecks = [
+			"zero-lint-errors",
+			"build-succeeds",
+			"deps-installed",
+			"tests-pass",
+			"tests-fast",
+			"claude-md-recent",
+		];
+		const adapters = [typescriptAdapter, javascriptAdapter, goAdapter, pythonAdapter, rustAdapter, javaAdapter];
+		for (const adapter of adapters) {
+			const ctx: CheckContext = {
+				app: {
+					id: ".",
+					name: "d",
+					path: directory,
+					relativePath: ".",
+					type: "app",
+					language: adapter.language,
+					manifest: "package.json",
+					manifestPath: join(directory, "package.json"),
+					isRoot: true,
+				},
+				repoRoot: directory,
+				options: { staticOnly: true },
+			};
+			for (const id of serialChecks) {
+				if (id === "deps-installed" && adapter.language !== "rust" && adapter.language !== "java") continue;
+				const runner = adapter.getRunner(id);
+				if (!runner) continue;
+				const result = await runner(ctx);
+				expect({ language: adapter.language, id, skipped: result.skipped, details: result.details }).toMatchObject({
+					language: adapter.language,
+					id,
+					skipped: true,
+				});
+			}
+		}
+	} finally {
+		await rm(directory, { recursive: true, force: true });
+	}
+});
+
+test("checker refuses symlink targets for --output, parent directory, and .readiness-notes", async () => {
 	const directory = await mkdtemp(join(tmpdir(), "readiness-symlink-"));
+	const externalDir = await mkdtemp(join(tmpdir(), "readiness-external-"));
 	const victim = join(directory, "victim.txt");
 	const linkOut = join(directory, "out.json");
+	const parentLink = join(directory, "reports");
 	const notesLink = join(directory, ".readiness-notes");
 	try {
 		await Bun.write(join(directory, "package.json"), '{"name":"sym-fixture"}');
@@ -460,6 +528,21 @@ test("checker refuses symlink targets for --output and .readiness-notes", async 
 		expect(outErr).toContain("symlink");
 		expect(await Bun.file(victim).text()).toBe("keep-me");
 
+		await symlink(externalDir, parentLink);
+		const parentRun = Bun.spawn(
+			[LAUNCHER, "--language=typescript", "--static-only", "--format=json", "--output=reports/out.json"],
+			{
+				cwd: directory,
+				env: { ...process.env, PATH },
+				stdout: "ignore",
+				stderr: "pipe",
+			},
+		);
+		const parentErr = await new Response(parentRun.stderr).text();
+		expect(await parentRun.exited).toBe(2);
+		expect(parentErr).toContain("symlink");
+		expect(await Bun.file(join(externalDir, "out.json")).exists()).toBe(false);
+
 		await symlink(directory, notesLink);
 		const notesRun = Bun.spawn([LAUNCHER, "--language=typescript", "--static-only", "--notes", "--format=json"], {
 			cwd: directory,
@@ -472,5 +555,6 @@ test("checker refuses symlink targets for --output and .readiness-notes", async 
 		expect(notesErr).toContain("symlink");
 	} finally {
 		await rm(directory, { recursive: true, force: true });
+		await rm(externalDir, { recursive: true, force: true });
 	}
 }, 60000);

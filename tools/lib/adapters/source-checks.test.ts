@@ -342,12 +342,30 @@ test("go and python console-logs-minimal exclude test files and migrated rust/ja
 });
 
 test("rust and java parity runners detect configured libraries and tasks", async () => {
-	const cargo =
+	expect(
+		(
+			await run(goAdapter, "integration-tests", {
+				WORKSPACE: "",
+				"pkg/api/BUILD.bazel": "go_test(name = 'api_test')\n",
+			})
+		).pass,
+	).toBe(true);
+	expect(
+		(
+			await run(goAdapter, "integration-tests", {
+				WORKSPACE: "",
+				"vendor/BUILD.bazel": "go_test(name = 'vendored_test')\n",
+			})
+		).pass,
+	).toBe(false);
+
+	const rustCargo =
 		'[package]\nname="app"\nversion="0.1.0"\n[dependencies]\njsonwebtoken="9"\naudit-log="1"\nstatsig="1"\ntestcontainers="0.20"\n';
-	expect((await run(rustAdapter, "auth-implementation", { "Cargo.toml": cargo })).pass).toBe(true);
-	expect((await run(rustAdapter, "audit-logging", { "Cargo.toml": cargo })).pass).toBe(true);
-	expect((await run(rustAdapter, "ab-testing", { "Cargo.toml": cargo })).pass).toBe(true);
-	expect((await run(rustAdapter, "test-isolation", { "Cargo.toml": cargo })).tool).toBe("testcontainers");
+	expect((await run(rustAdapter, "auth-implementation", { "Cargo.toml": rustCargo })).pass).toBe(true);
+	expect((await run(rustAdapter, "audit-logging", { "Cargo.toml": rustCargo })).pass).toBe(true);
+	expect((await run(rustAdapter, "ab-testing", { "Cargo.toml": rustCargo })).pass).toBe(true);
+	expect((await run(rustAdapter, "test-isolation", { "Cargo.toml": rustCargo })).tool).toBe("testcontainers");
+	expect((await run(rustAdapter, "test-isolation", { "Cargo.toml": "" })).skipped).toBe(true);
 	expect(
 		(
 			await run(rustAdapter, "common-aliases", {
@@ -358,8 +376,16 @@ test("rust and java parity runners detect configured libraries and tasks", async
 	expect(
 		(
 			await run(rustAdapter, "ci-tasks-aligned", {
-				"Cargo.toml": cargo,
+				"Cargo.toml": rustCargo,
 				".github/workflows/ci.yml": "on: push\n",
+			})
+		).pass,
+	).toBe(false);
+	expect(
+		(
+			await run(rustAdapter, "ci-tasks-aligned", {
+				"Cargo.toml": rustCargo,
+				".github/workflows/ci.yml": "run: cargo test\n",
 			})
 		).pass,
 	).toBe(true);
@@ -370,6 +396,7 @@ test("rust and java parity runners detect configured libraries and tasks", async
 	expect((await run(javaAdapter, "audit-logging", { "pom.xml": pom })).pass).toBe(true);
 	expect((await run(javaAdapter, "ab-testing", { "pom.xml": pom })).pass).toBe(true);
 	expect((await run(javaAdapter, "test-isolation", { "pom.xml": pom })).tool).toBe("mockito");
+	expect((await run(javaAdapter, "test-isolation", { "pom.xml": "" })).skipped).toBe(true);
 	expect((await run(javaAdapter, "common-aliases", { "pom.xml": pom })).pass).toBe(true);
 	expect(
 		(
@@ -378,5 +405,40 @@ test("rust and java parity runners detect configured libraries and tasks", async
 				".github/workflows/ci.yml": "on: push\n",
 			})
 		).pass,
+	).toBe(false);
+	expect(
+		(
+			await run(javaAdapter, "ci-tasks-aligned", {
+				"pom.xml": pom,
+				".github/workflows/ci.yml": "run: mvn test\n",
+			})
+		).pass,
 	).toBe(true);
+	expect(
+		(
+			await run(javaAdapter, "ci-tasks-aligned", {
+				"build.gradle": "plugins { id 'java' }\n",
+				".github/workflows/ci.yml": "run: ./gradlew check\n",
+			})
+		).pass,
+	).toBe(true);
+
+	// Adversarial large whitespace-heavy inputs must complete quickly (no quadratic backtracking).
+	const start = Date.now();
+	expect(
+		(
+			await run(javaAdapter, "ci-runs-tests", {
+				"build.gradle": "",
+				".github/workflows/ci.yml": `gradlew ${"a ".repeat(60000)}\n`,
+			})
+		).pass,
+	).toBe(false);
+	expect(
+		(
+			await run(rustAdapter, "common-aliases", {
+				Makefile: `${" ".repeat(40000)}notarget\n`,
+			})
+		).pass,
+	).toBe(false);
+	expect(Date.now() - start).toBeLessThan(1000);
 });

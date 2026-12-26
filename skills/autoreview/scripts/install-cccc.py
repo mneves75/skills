@@ -46,7 +46,40 @@ def download(url: str) -> bytes:
     return data
 
 
-def install(destination: Path, pin: dict, system: str, machine: str) -> None:
+def _load_cached_archive(cached: Path) -> bytes | None:
+    if not os.path.lexists(cached):
+        return None
+    if cached.is_symlink() or not cached.is_file():
+        raise ValueError(f"Cached archive must be a regular file: {cached}")
+    if cached.stat().st_size > MAX_ARCHIVE:
+        raise ValueError("Cached archive exceeds download size limit")
+    return cached.read_bytes()
+
+
+def _store_cached_archive(cache_dir: Path, asset: str, data: bytes) -> None:
+    if os.path.lexists(cache_dir) and cache_dir.is_symlink():
+        raise ValueError(f"Refusing symlinked cache directory: {cache_dir}")
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    target_path = cache_dir / asset
+    if os.path.lexists(target_path) and target_path.is_symlink():
+        raise ValueError(f"Refusing symlinked cache entry: {target_path}")
+    with tempfile.NamedTemporaryFile(dir=cache_dir, prefix=".cccc-cache-", delete=False) as tmp:
+        tmp_path = Path(tmp.name)
+        try:
+            tmp.write(data)
+        except BaseException:
+            tmp_path.unlink(missing_ok=True)
+            raise
+    os.replace(tmp_path, target_path)
+
+
+def install(
+    destination: Path,
+    pin: dict,
+    system: str,
+    machine: str,
+    cache_dir: Path | None = None,
+) -> None:
     triple = target(system, machine)
     # lexists also detects dangling symlinks. The final hard link is exclusive,
     # so another installer winning after this preflight cannot be overwritten.
@@ -56,9 +89,17 @@ def install(destination: Path, pin: dict, system: str, machine: str) -> None:
         raise FileNotFoundError(f"Destination directory must already exist: {destination.parent}")
     asset = f"cccc-v{pin['version']}-{triple}.tar.gz"
     url = f"https://github.com/moznion/cccc/releases/download/v{pin['version']}/{asset}"
-    data = download(url)
+    cached = (cache_dir / asset) if cache_dir is not None else None
+    from_cache = False
+    data = _load_cached_archive(cached) if cached is not None else None
+    if data is not None:
+        from_cache = True
+    else:
+        data = download(url)
     if hashlib.sha256(data).hexdigest() != pin["sha256"][triple]:
         raise ValueError("SHA-256 mismatch; no binary installed")
+    if cache_dir is not None and not from_cache:
+        _store_cached_archive(cache_dir, asset, data)
     with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as package:
         members = package.getmembers()
         binaries = [member for member in members if member.name == "cccc"]
@@ -77,15 +118,20 @@ def install(destination: Path, pin: dict, system: str, machine: str) -> None:
             if result.stdout.strip() != f"cccc {pin['version']}":
                 raise ValueError("Unexpected cccc version; no binary installed")
             os.link(staged, destination)
-    print(f"Installed cccc {pin['version']}: {destination} ({triple}, SHA-256 verified)")
+    source = "cached archive" if from_cache else "download"
+    print(f"Installed cccc {pin['version']}: {destination} ({triple}, {source}, SHA-256 verified)")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("destination", type=Path, help="new binary path in an existing directory")
+    parser.add_argument("--cache-dir", type=Path, default=None,
+                        help="optional directory caching the verified release archive")
     args = parser.parse_args()
+    cache_dir = args.cache_dir.absolute() if args.cache_dir is not None else None
     try:
-        install(args.destination.absolute(), release(), platform.system(), platform.machine())
+        install(args.destination.absolute(), release(), platform.system(), platform.machine(),
+                cache_dir=cache_dir)
     except (OSError, ValueError, KeyError, tarfile.TarError, subprocess.SubprocessError) as error:
         print(f"cccc installation failed: {error}", file=sys.stderr)
         return 1

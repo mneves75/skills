@@ -96,8 +96,26 @@ def _refuse_symlink(path: Path) -> None:
 
 def _refuse_db_symlinks(db_path: Path) -> None:
     _refuse_symlink(db_path.parent)
-    for suffix in ("", "-wal", "-shm"):
+    for suffix in ("", "-wal", "-shm", "-journal"):
         _refuse_symlink(Path(f"{db_path}{suffix}"))
+
+
+def _tighten_db_permissions(db_path: Path) -> None:
+    """Strip group/other permissions on the SRS directory and DB files without widening owner bits."""
+    if os.name != "posix":
+        return
+    for candidate in (
+        db_path.parent,
+        db_path,
+        Path(f"{db_path}-wal"),
+        Path(f"{db_path}-shm"),
+        Path(f"{db_path}-journal"),
+    ):
+        if not candidate.exists() or candidate.is_symlink():
+            continue
+        mode = candidate.stat().st_mode & 0o777
+        if mode & 0o077:
+            os.chmod(candidate, mode & ~0o077)
 
 
 def connect() -> sqlite3.Connection:
@@ -106,6 +124,7 @@ def connect() -> sqlite3.Connection:
     _refuse_db_symlinks(path)
     if not path.exists():
         raise SrsError(f"Database not found at {path}. Run 'init' first.")
+    _tighten_db_permissions(path)
     conn = sqlite3.connect(str(path))
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys=ON")
@@ -139,11 +158,7 @@ def init_db() -> Path:
         conn.executescript(SCHEMA)
     finally:
         conn.close()
-    if os.name == "posix":
-        for suffix in ("", "-wal", "-shm"):
-            candidate = Path(f"{db_path}{suffix}")
-            if candidate.exists() and not candidate.is_symlink():
-                os.chmod(candidate, 0o600)
+    _tighten_db_permissions(db_path)
     print(f"Initialized SRS database at {db_path}")
     return db_path
 

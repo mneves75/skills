@@ -245,6 +245,11 @@ class TerminalOutput(unittest.TestCase):
         if os.name == "posix":
             self.assertEqual(os.stat(db_path.parent).st_mode & 0o777, 0o700)
             self.assertEqual(os.stat(db_path).st_mode & 0o777, 0o600)
+            db_path.parent.chmod(0o755)
+            db_path.chmod(0o644)
+            self.cli("stats")
+            self.assertEqual(os.stat(db_path.parent).st_mode & 0o777, 0o700)
+            self.assertEqual(os.stat(db_path).st_mode & 0o777, 0o600)
 
         with tempfile.TemporaryDirectory() as other:
             dir_link_root = Path(other) / "dir-link"
@@ -264,6 +269,15 @@ class TerminalOutput(unittest.TestCase):
             )
             self.assertEqual(done_file.returncode, 1)
             self.assertIn("Refusing symlink path", done_file.stderr)
+
+            journal_link_root = Path(other) / "journal-link"
+            (journal_link_root / ".ai-learn").mkdir(parents=True)
+            (journal_link_root / ".ai-learn" / "srs.db-journal").symlink_to(db_path)
+            done_journal = subprocess.run(
+                [sys.executable, str(SCRIPT), "stats"], cwd=journal_link_root, capture_output=True, text=True
+            )
+            self.assertEqual(done_journal.returncode, 1)
+            self.assertIn("Refusing symlink path", done_journal.stderr)
 
 
 if __name__ == "__main__":

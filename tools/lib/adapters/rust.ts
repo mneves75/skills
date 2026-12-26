@@ -12,7 +12,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import type { CheckContext, CheckResult, CheckRunner } from "../check-registry.js";
+import { type CheckContext, type CheckResult, type CheckRunner, runCachedCommand } from "../check-registry.js";
 import { runCommand } from "../command.js";
 import { dirExists, fileExists, readText } from "../files.js";
 import { getContextDependencies, hasLibrary } from "../readiness/deps/index.js";
@@ -256,6 +256,9 @@ const rustSpecificRunners: Record<string, CheckRunner> = {
 	},
 
 	"build-succeeds": async (ctx: CheckContext): Promise<CheckResult> => {
+		if (ctx.options.staticOnly) {
+			return { pass: true, skipped: true, details: "Skipped via --static-only" };
+		}
 		if (ctx.options.skipBuild) {
 			return { pass: true, skipped: true, details: "Skipped via --skip-build" };
 		}
@@ -316,16 +319,17 @@ const rustSpecificRunners: Record<string, CheckRunner> = {
 	},
 
 	"tests-pass": async (ctx: CheckContext): Promise<CheckResult> => {
+		if (ctx.options.staticOnly) {
+			return { pass: true, skipped: true, details: "Skipped via --static-only" };
+		}
 		if (ctx.options.skipTests) {
 			return { pass: true, skipped: true, details: "Skipped via --skip-tests" };
 		}
 
-		try {
-			await runCommand(180000)`cd ${ctx.app.path} && cargo test 2>&1`;
-			return { pass: true, details: "All tests pass" };
-		} catch {
-			return { pass: false, details: "Tests failed" };
-		}
+		const res = await runCachedCommand(ctx, "cargo test", async () => {
+			await runCommand(300000)`cd ${ctx.app.path} && cargo test 2>&1`;
+		});
+		return res.ok ? { pass: true, details: "All tests pass" } : { pass: false, details: "Tests failed" };
 	},
 
 	"integration-tests": async (ctx: CheckContext): Promise<CheckResult> => {
@@ -378,21 +382,23 @@ const rustSpecificRunners: Record<string, CheckRunner> = {
 	},
 
 	"tests-fast": async (ctx: CheckContext): Promise<CheckResult> => {
+		if (ctx.options.staticOnly) {
+			return { pass: true, skipped: true, details: "Skipped via --static-only" };
+		}
 		if (ctx.options.skipTests) {
 			return { pass: true, skipped: true, details: "Skipped via --skip-tests" };
 		}
 
-		const start = Date.now();
-		try {
+		const res = await runCachedCommand(ctx, "cargo test", async () => {
 			await runCommand(300000)`cd ${ctx.app.path} && cargo test 2>&1`;
-			const elapsed = Date.now() - start;
-			return {
-				pass: elapsed < 300000,
-				details: `${Math.floor(elapsed / 1000)}s`,
-			};
-		} catch {
+		});
+		if (!res.ok) {
 			return { pass: false, details: "Tests failed" };
 		}
+		return {
+			pass: res.durationMs < 300000,
+			details: `${Math.floor(res.durationMs / 1000)}s`,
+		};
 	},
 
 	// =========================================================================
@@ -450,7 +456,7 @@ const rustSpecificRunners: Record<string, CheckRunner> = {
 				details: "Test isolation library configured",
 			};
 		}
-		return { pass: true, details: "Assumed isolated (not verified)" };
+		return { pass: true, skipped: true, details: "Test isolation not verified" };
 	},
 
 	"auth-implementation": async (ctx: CheckContext): Promise<CheckResult> => {
@@ -487,7 +493,11 @@ const rustSpecificRunners: Record<string, CheckRunner> = {
 		for (const file of taskFiles) {
 			const content = await readText(path.join(ctx.app.path, file));
 			if (!content) continue;
-			const found = commonTargets.filter((t) => new RegExp(`^\\s*(?:\\[tasks\\.${t}\\]|${t}\\s*:)`, "m").test(content));
+			const lines = content.slice(0, 1024 * 1024).split("\n");
+			const found = commonTargets.filter((t) => {
+				const pattern = new RegExp(`^[ \\t]*(?:\\[tasks\\.${t}\\]|${t}[ \\t]*:)`);
+				return lines.some((line) => pattern.test(line));
+			});
 			if (found.length >= 3) {
 				return {
 					pass: true,
@@ -500,13 +510,28 @@ const rustSpecificRunners: Record<string, CheckRunner> = {
 	},
 
 	"ci-tasks-aligned": async (ctx: CheckContext): Promise<CheckResult> => {
-		const hasCI = dirExists(path.join(ctx.repoRoot, ".github/workflows"));
-		const hasCargo = await fileExists(path.join(ctx.app.path, "Cargo.toml"));
-		const hasMakefile = await fileExists(path.join(ctx.app.path, "Makefile"));
-		if (hasCI && (hasCargo || hasMakefile)) {
-			return { pass: true, details: "CI and Cargo/Makefile present" };
+		const appWorkflows = path.join(ctx.app.path, ".github/workflows");
+		const repoWorkflows = path.join(ctx.repoRoot, ".github/workflows");
+		const workflowsDir = dirExists(appWorkflows) ? appWorkflows : repoWorkflows;
+		if (!dirExists(workflowsDir)) {
+			return { pass: false, details: "CI workflows missing" };
 		}
-		return { pass: false, details: "CI or Cargo.toml/Makefile missing" };
+		const hasTaskFile =
+			(await fileExists(path.join(ctx.app.path, "Cargo.toml"))) ||
+			(await fileExists(path.join(ctx.app.path, "Makefile"))) ||
+			(await fileExists(path.join(ctx.app.path, "justfile"))) ||
+			(await fileExists(path.join(ctx.app.path, "Justfile")));
+		if (!hasTaskFile) {
+			return { pass: false, details: "Cargo.toml/Makefile/justfile missing" };
+		}
+		const aligned = await hasWorkflowMatch(
+			workflowsDir,
+			/\b(?:cargo[ \t]+(?:test|build|check|clippy)|make[ \t]+(?:test|build|lint|check)|just[ \t]+(?:test|build|lint|check))\b/,
+		);
+		if (aligned) {
+			return { pass: true, details: "CI workflows invoke Cargo/Make/Just tasks" };
+		}
+		return { pass: false, details: "CI workflows do not invoke Cargo/Make/Just tasks" };
 	},
 
 	"ab-testing": async (ctx: CheckContext): Promise<CheckResult> => {

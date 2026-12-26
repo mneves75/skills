@@ -20,6 +20,7 @@ import {
 	createLanguageAdapter,
 	findTaskRunner,
 	hasMatchingFile,
+	hasMatchingFileContent,
 	hasWorkflowMatch,
 } from "./base.js";
 
@@ -351,11 +352,14 @@ const goSpecificRunners: Record<string, CheckRunner> = {
 				(await fileExists(path.join(basePath, "WORKSPACE"))) ||
 				(await fileExists(path.join(basePath, "WORKSPACE.bazel")))
 			) {
-				for (const buildFile of ["BUILD", "BUILD.bazel"]) {
-					const content = await readText(path.join(basePath, buildFile));
-					if (content && /\b(?:go_test|integration)\b/.test(content)) {
-						return { pass: true, details: "Bazel integration tests" };
-					}
+				if (
+					await hasMatchingFileContent(
+						basePath,
+						(name) => name === "BUILD" || name === "BUILD.bazel",
+						/\b(?:go_test|integration)\b/,
+					)
+				) {
+					return { pass: true, details: "Bazel integration tests" };
 				}
 			}
 		}

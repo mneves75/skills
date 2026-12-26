@@ -8,7 +8,7 @@
  * while inheriting common patterns from the shared check library.
  */
 
-import { readdir } from "node:fs/promises";
+import { lstat, readdir } from "node:fs/promises";
 import path from "node:path";
 import type { CheckResult, CheckRunner, LanguageAdapter } from "../check-registry.js";
 import { sharedChecks } from "../checks/shared.js";
@@ -152,6 +152,40 @@ function stripStringLiterals(line: string, file: string): string {
 	return line.replace(code, (match, literal) => (literal === undefined ? match : '""'));
 }
 
+const MAX_SCAN_BYTES = 1024 * 1024;
+
+async function readScanText(filePath: string): Promise<string | null> {
+	const stat = await lstat(filePath).catch(() => null);
+	if (!stat?.isFile() || stat.size > MAX_SCAN_BYTES) return null;
+	return readText(filePath);
+}
+
+/**
+ * Return true when any regular file under `root` matching `predicate` has a line matching `pattern`.
+ * Hidden directories, SCAN_SKIP_DIRS, symlinks, and files larger than MAX_SCAN_BYTES are skipped.
+ */
+export async function hasMatchingFileContent(
+	root: string,
+	predicate: (filename: string) => boolean,
+	pattern: RegExp,
+): Promise<boolean> {
+	const entries = await readdir(root, { withFileTypes: true }).catch(() => []);
+	for (const entry of entries) {
+		if (entry.name.startsWith(".") || SCAN_SKIP_DIRS.has(entry.name)) continue;
+		const full = path.join(root, entry.name);
+		if (entry.isDirectory()) {
+			if (await hasMatchingFileContent(full, predicate, pattern)) return true;
+		} else if (entry.isFile() && predicate(entry.name)) {
+			const text = await readScanText(full);
+			if (text === null) continue;
+			for (const line of text.split("\n")) {
+				if (pattern.test(line)) return true;
+			}
+		}
+	}
+	return false;
+}
+
 /**
  * Count source lines under `root` matching `pattern` in files with the given extensions.
  * String literals are ignored. Hidden directories (`.git`, `.venv`) and SCAN_SKIP_DIRS are not scanned; unreadable files are skipped.
@@ -164,7 +198,7 @@ export async function countSourceMatches(
 ): Promise<number> {
 	let count = 0;
 	for await (const file of sourceFiles(root, new Set(extensions), options)) {
-		const text = await readText(file);
+		const text = await readScanText(file);
 		if (text === null) continue;
 		for (const line of text.split("\n")) {
 			if (pattern.test(stripStringLiterals(line, file))) count++;
@@ -184,7 +218,7 @@ export async function hasSourceMatch(
 	options?: SourceScanOptions,
 ): Promise<boolean> {
 	for await (const file of sourceFiles(root, new Set(extensions), options)) {
-		const text = await readText(file);
+		const text = await readScanText(file);
 		if (text === null) continue;
 		for (const line of text.split("\n")) {
 			if (pattern.test(stripStringLiterals(line, file))) return true;
@@ -194,15 +228,22 @@ export async function hasSourceMatch(
 }
 
 /**
- * Return true when any regular `.yml`/`.yaml` file directly inside `workflowsDir` matches `pattern`.
+ * Return true when any regular `.yml`/`.yaml` file directly inside `workflowsDir` has a line matching `pattern`.
  */
-export async function hasWorkflowMatch(workflowsDir: string, pattern: RegExp): Promise<boolean> {
+export async function hasWorkflowMatch(
+	workflowsDir: string,
+	pattern: RegExp | ((line: string) => boolean),
+): Promise<boolean> {
 	const entries = await readdir(workflowsDir, { withFileTypes: true }).catch(() => []);
 	for (const entry of entries) {
 		if (!entry.isFile()) continue;
 		if (!entry.name.endsWith(".yml") && !entry.name.endsWith(".yaml")) continue;
-		const text = await readText(path.join(workflowsDir, entry.name));
-		if (text !== null && pattern.test(text)) return true;
+		const text = await readScanText(path.join(workflowsDir, entry.name));
+		if (text === null) continue;
+		for (const line of text.split("\n")) {
+			const matched = typeof pattern === "function" ? pattern(line) : pattern.test(line);
+			if (matched) return true;
+		}
 	}
 	return false;
 }
@@ -214,7 +255,7 @@ export async function hasWorkflowMatch(workflowsDir: string, pattern: RegExp): P
 export async function findTaskRunner(appPath: string, extraFiles: readonly string[] = []): Promise<CheckResult> {
 	// A rule line is `name [name...]:` or `::`; `NAME :=`, `::=` and `:::=` assign variables.
 	const targets =
-		(await readText(path.join(appPath, "Makefile")))?.match(/^[\w%$][\w./ \t%$()-]*:(?!:*=)/gm)?.length ?? 0;
+		(await readScanText(path.join(appPath, "Makefile")))?.match(/^[\w%$][\w./ \t%$()-]*:(?!:*=)/gm)?.length ?? 0;
 	if (targets > 0)
 		return {
 			pass: true,

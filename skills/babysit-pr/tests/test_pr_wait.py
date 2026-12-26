@@ -810,13 +810,13 @@ class PrWaitTest(unittest.TestCase):
 
     def test_unicode_bidi_controls_are_stripped_from_comment_output(self) -> None:
         self.write([check("build", "pending")], checks_exit=8)
-        self.with_comment("alice", "User", "safe \u202eevil\u2066\u200f\ufeff text")
+        self.with_comment("alice", "User", "olá — café \u202eevil\u2066\u200f\ufeff\u200b\u00ad\U000e0041 text")
         self.seed_state()
         proc = self.run_wait("7", "--repo", "o/r", "--until", "any-change", "--interval", "5")
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        for ch in ("\u202e", "\u2066", "\u200f", "\ufeff"):
+        for ch in ("\u202e", "\u2066", "\u200f", "\ufeff", "\u200b", "\u00ad", "\U000e0041"):
             self.assertNotIn(ch, proc.stdout)
-        self.assertIn('"safe evil text"', proc.stdout)
+        self.assertIn('"olá — café evil text"', proc.stdout)
 
 
 if __name__ == "__main__":

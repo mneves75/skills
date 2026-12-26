@@ -36,7 +36,7 @@ export function registerStandardChecks(): void {
 
 		defineCheck("strict-mode", "style", 3, "Strict mode enabled"),
 
-		defineCheck("zero-lint-errors", "style", 4, "Zero lint errors"),
+		defineCheck("zero-lint-errors", "style", 4, "Zero lint errors", { serial: true }),
 
 		// =========================================================================
 		// PILLAR 2: BUILD SYSTEM
@@ -55,9 +55,9 @@ export function registerStandardChecks(): void {
 
 		defineCheck("no-deprecated-deps", "build", 3, "No deprecated dependencies"),
 
-		defineCheck("build-succeeds", "build", 3, "Build succeeds"),
+		defineCheck("build-succeeds", "build", 3, "Build succeeds", { serial: true }),
 
-		defineCheck("deps-installed", "build", 2, "Dependencies installed"),
+		defineCheck("deps-installed", "build", 2, "Dependencies installed", { serial: true }),
 
 		// =========================================================================
 		// PILLAR 3: TESTING
@@ -66,7 +66,7 @@ export function registerStandardChecks(): void {
 
 		defineCheck("test-coverage", "testing", 5, "Coverage threshold defined"),
 
-		defineCheck("tests-pass", "testing", 2, "Tests pass"),
+		defineCheck("tests-pass", "testing", 2, "Tests pass", { serial: true }),
 
 		defineCheck("integration-tests", "testing", 3, "Integration tests exist"),
 
@@ -74,7 +74,7 @@ export function registerStandardChecks(): void {
 
 		defineCheck("test-isolation", "testing", 3, "Tests are isolated"),
 
-		defineCheck("tests-fast", "testing", 4, "Tests complete in <5 minutes"),
+		defineCheck("tests-fast", "testing", 4, "Tests complete in <5 minutes", { serial: true }),
 
 		defineCheck("tests-exist", "testing", 1, "At least one test exists"),
 
@@ -99,7 +99,7 @@ export function registerStandardChecks(): void {
 
 		defineCheck("claude-md-concise", "documentation", 4, "CLAUDE.md is concise (<300 lines)"),
 
-		defineCheck("claude-md-recent", "documentation", 5, "CLAUDE.md updated within 30 days"),
+		defineCheck("claude-md-recent", "documentation", 5, "CLAUDE.md updated within 30 days", { serial: true }),
 
 		// =========================================================================
 		// PILLAR 5: DEVELOPMENT ENVIRONMENT
@@ -167,7 +167,7 @@ export function registerStandardChecks(): void {
 		// =========================================================================
 		defineCheck("task-definitions", "taskdiscovery", 1, "Task definitions exist"),
 
-		defineCheck("npm-scripts", "taskdiscovery", 1, "NPM scripts defined"),
+		defineCheck("npm-scripts", "taskdiscovery", 1, "NPM scripts defined", { serial: true }),
 
 		defineCheck("makefile", "taskdiscovery", 2, "Makefile exists"),
 
