@@ -55,17 +55,21 @@ function parseCargoInvocation(args: readonly string[]): { subcommand: string; su
 	return null;
 }
 
+function hasLibtestNoopFlag(tail: readonly string[]): boolean {
+	return tail.includes("--list") || tail.includes("-h") || tail.includes("--help");
+}
+
 function hasCargoTestRun(subArgs: readonly string[]): boolean {
 	const { head, tail } = splitAtDoubleDash(subArgs);
 	if (head.includes("--no-run") || head.includes("--list")) return false;
-	if (tail.includes("--list") || tail.includes("-h") || tail.includes("--help")) return false;
+	if (hasLibtestNoopFlag(tail)) return false;
 	return true;
 }
 
 function isCargoNextestRun(subArgs: readonly string[]): boolean {
 	const { head, tail } = splitAtDoubleDash(subArgs);
 	if (head.includes("--no-run") || head.includes("--list")) return false;
-	if (tail.includes("--no-run") || tail.includes("--list") || tail.includes("-h") || tail.includes("--help")) {
+	if (tail.includes("--no-run") || hasLibtestNoopFlag(tail)) {
 		return false;
 	}
 	for (let i = 0; i < head.length; i++) {
@@ -601,7 +605,7 @@ const rustSpecificRunners: Record<string, CheckRunner> = {
 					inv.subcommand === "build" ||
 					inv.subcommand === "check" ||
 					inv.subcommand === "clippy" ||
-					(inv.subcommand === "test" && !splitAtDoubleDash(inv.subArgs).tail.includes("--list")) ||
+					(inv.subcommand === "test" && !hasLibtestNoopFlag(splitAtDoubleDash(inv.subArgs).tail)) ||
 					(inv.subcommand === "nextest" && isCargoNextestRun(inv.subArgs))
 				);
 			}

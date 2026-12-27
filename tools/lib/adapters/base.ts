@@ -260,6 +260,7 @@ function isIdentChar(ch: string): boolean {
 interface HeredocSpec {
 	delimiter: string;
 	stripTabs: boolean;
+	quoted: boolean;
 }
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
@@ -327,7 +328,7 @@ function isHeredocDelimiterStop(ch: string): boolean {
 function parseHeredocOperator(
 	script: string,
 	start: number,
-): { delimiter: string; stripTabs: boolean; nextIndex: number } | null {
+): { delimiter: string; stripTabs: boolean; quoted: boolean; nextIndex: number } | null {
 	if (script[start + 2] === "<") return null;
 	let p = start + 2;
 	let stripTabs = false;
@@ -338,6 +339,8 @@ function parseHeredocOperator(
 	while (p < script.length && (script[p] === " " || script[p] === "\t")) p++;
 	let delimiter = "";
 	let quote: "" | "'" | '"' = "";
+	let sawDelimiter = false;
+	let quoted = false;
 	while (p < script.length) {
 		const ch = script[p] ?? "";
 		if (quote === "'") {
@@ -360,25 +363,37 @@ function parseHeredocOperator(
 			continue;
 		}
 		if (ch === "\\" && p + 1 < script.length) {
+			sawDelimiter = true;
+			quoted = true;
 			delimiter += script[p + 1] ?? "";
 			p += 2;
 			continue;
 		}
 		if (ch === "'" || ch === '"') {
+			sawDelimiter = true;
+			quoted = true;
 			quote = ch;
 			p++;
 			continue;
 		}
 		if (isHeredocDelimiterStop(ch)) break;
+		sawDelimiter = true;
 		delimiter += ch;
 		p++;
 	}
-	return delimiter ? { delimiter, stripTabs, nextIndex: p } : null;
+	return sawDelimiter ? { delimiter, stripTabs, quoted, nextIndex: p } : null;
+}
+
+function endsWithOddBackslashes(line: string): boolean {
+	let count = 0;
+	for (let i = line.length - 1; i >= 0 && line[i] === "\\"; i--) count++;
+	return count % 2 === 1;
 }
 
 function consumeHeredocs(script: string, start: number, queue: readonly HeredocSpec[]): number {
 	let p = start;
-	for (const { delimiter, stripTabs } of queue) {
+	for (const { delimiter, stripTabs, quoted } of queue) {
+		let continued = false;
 		while (p < script.length) {
 			const nl = script.indexOf("\n", p);
 			const lineEnd = nl === -1 ? script.length : nl;
@@ -390,10 +405,89 @@ function consumeHeredocs(script: string, start: number, queue: readonly HeredocS
 				line = line.slice(s);
 			}
 			p = nl === -1 ? script.length : nl + 1;
-			if (line === delimiter) break;
+			if (!continued && line === delimiter) break;
+			continued = !quoted && endsWithOddBackslashes(line);
 		}
 	}
 	return p;
+}
+
+function skipArithmetic(script: string, start: number): number {
+	let depth = 2;
+	let quote: "" | "'" | '"' = "";
+	for (let p = start; p < script.length; p++) {
+		const ch = script[p] ?? "";
+		if (quote === "'") {
+			if (ch === "'") quote = "";
+			continue;
+		}
+		if (quote === '"') {
+			if (ch === "\\" && p + 1 < script.length) p++;
+			else if (ch === '"') quote = "";
+			continue;
+		}
+		if (ch === "\\" && p + 1 < script.length) {
+			p++;
+			continue;
+		}
+		if (ch === "'" || ch === '"') {
+			quote = ch;
+			continue;
+		}
+		if (ch === "(") depth++;
+		else if (ch === ")") {
+			depth--;
+			if (depth === 0) return p + 1;
+		}
+	}
+	return script.length;
+}
+
+function consumeShellWord(script: string, start: number): number {
+	let p = start;
+	while (p < script.length && (script[p] === " " || script[p] === "\t")) p++;
+	let quote: "" | "'" | '"' = "";
+	while (p < script.length) {
+		const ch = script[p] ?? "";
+		if (quote === "'") {
+			if (ch === "'") quote = "";
+			p++;
+			continue;
+		}
+		if (quote === '"') {
+			if (ch === "\\" && p + 1 < script.length) p += 2;
+			else {
+				if (ch === '"') quote = "";
+				p++;
+			}
+			continue;
+		}
+		if (ch === "\\" && p + 1 < script.length) {
+			p += 2;
+			continue;
+		}
+		if (ch === "$" && script[p + 1] === "(" && script[p + 2] === "(") {
+			p = skipArithmetic(script, p + 3);
+			continue;
+		}
+		if (ch === "'" || ch === '"') {
+			quote = ch;
+			p++;
+			continue;
+		}
+		if (isHeredocDelimiterStop(ch)) break;
+		p++;
+	}
+	return p;
+}
+
+function isDigitsOnly(value: string): boolean {
+	if (!value) return false;
+	for (let i = 0; i < value.length; i++) {
+		const ch = value[i] ?? "";
+		if (ch < "0" || ch > "9") return false;
+	}
+	return true;
 }
 
 function splitShellCommands(script: string): ShellToken[][] {
@@ -413,6 +507,15 @@ function splitShellCommands(script: string): ShellToken[][] {
 		inToken = false;
 		envPrefixValid = true;
 		isEnv = false;
+	};
+	const flushOrDropFd = (): void => {
+		if (inToken && !isEnv && isDigitsOnly(text)) {
+			text = "";
+			inToken = false;
+			envPrefixValid = true;
+			return;
+		}
+		flushToken();
 	};
 	const flushCommand = (): void => {
 		flushToken();
@@ -462,6 +565,23 @@ function splitShellCommands(script: string): ShellToken[][] {
 			i++;
 			continue;
 		}
+		if (ch === "$" && next === "(" && script[i + 2] === "(") {
+			const end = skipArithmetic(script, i + 3);
+			if (!isEnv) envPrefixValid = false;
+			inToken = true;
+			text += script.slice(i, end);
+			i = end - 1;
+			continue;
+		}
+		if (ch === "(" && !inToken && next === "(") {
+			const end = skipArithmetic(script, i + 2);
+			inToken = true;
+			envPrefixValid = false;
+			text += script.slice(i, end);
+			flushToken();
+			i = end - 1;
+			continue;
+		}
 		if (ch === "'" || ch === '"') {
 			if (!isEnv) envPrefixValid = false;
 			inToken = true;
@@ -473,18 +593,36 @@ function splitShellCommands(script: string): ShellToken[][] {
 			continue;
 		}
 		if (ch === "<" && next === "<") {
-			flushToken();
+			flushOrDropFd();
 			if (script[i + 2] === "<") {
-				i += 2;
+				i = consumeShellWord(script, i + 3) - 1;
 				continue;
 			}
 			const parsed = parseHeredocOperator(script, i);
 			if (parsed) {
-				pendingHeredocs.push({ delimiter: parsed.delimiter, stripTabs: parsed.stripTabs });
+				pendingHeredocs.push({
+					delimiter: parsed.delimiter,
+					stripTabs: parsed.stripTabs,
+					quoted: parsed.quoted,
+				});
 				i = parsed.nextIndex - 1;
 				continue;
 			}
 			i++;
+			continue;
+		}
+		if (ch === "&" && next === ">") {
+			flushToken();
+			const opEnd = script[i + 2] === ">" ? i + 3 : i + 2;
+			i = consumeShellWord(script, opEnd) - 1;
+			continue;
+		}
+		if (ch === "<" || ch === ">") {
+			flushOrDropFd();
+			const twoChar =
+				(ch === ">" && (next === ">" || next === "&" || next === "|")) ||
+				(ch === "<" && (next === "&" || next === ">"));
+			i = consumeShellWord(script, i + (twoChar ? 2 : 1)) - 1;
 			continue;
 		}
 		if (ch === "\r" && next === "\n") {
