@@ -15,7 +15,7 @@ import path from "node:path";
 import { hasMatchingFile, hasSourceMatch } from "../adapters/base.js";
 import type { CheckContext, CheckResult, CheckRunner } from "../check-registry.js";
 import { runCommand } from "../command.js";
-import { dirExists, fileExists, readText } from "../files.js";
+import { dirExists, fileExists, readJson, readText } from "../files.js";
 import { getContextDependencies, hasLibraryCategory } from "../readiness/deps/index.js";
 
 // ============================================================================
@@ -915,17 +915,21 @@ export const sharedChecks: Record<string, CheckRunner> = {
 
 		// Check for package.json scripts
 		const pkgPath = path.join(appPath, "package.json");
-		if (await fileExists(pkgPath)) {
-			try {
-				const pkg = await Bun.file(pkgPath).json();
-				if (pkg.scripts && Object.keys(pkg.scripts).length > 0) {
-					return {
-						pass: true,
-						details: `${Object.keys(pkg.scripts).length} npm scripts`,
-					};
-				}
-			} catch {
-				/* ignore parse errors */
+		const pkg = await readJson<{ scripts?: unknown }>(pkgPath);
+		if (
+			pkg &&
+			typeof pkg === "object" &&
+			!Array.isArray(pkg) &&
+			pkg.scripts &&
+			typeof pkg.scripts === "object" &&
+			!Array.isArray(pkg.scripts)
+		) {
+			const scriptCount = Object.keys(pkg.scripts).length;
+			if (scriptCount > 0) {
+				return {
+					pass: true,
+					details: `${scriptCount} npm scripts`,
+				};
 			}
 		}
 
@@ -1069,14 +1073,18 @@ export const sharedChecks: Record<string, CheckRunner> = {
 
 		// Check for npm/package.json setup script
 		const pkgPath = path.join(appPath, "package.json");
-		if (await fileExists(pkgPath)) {
-			try {
-				const pkg = await Bun.file(pkgPath).json();
-				if (pkg.scripts?.setup || pkg.scripts?.bootstrap || pkg.scripts?.init) {
-					return { pass: true, details: "npm script" };
-				}
-			} catch {
-				/* ignore */
+		const pkg = await readJson<{ scripts?: unknown }>(pkgPath);
+		if (
+			pkg &&
+			typeof pkg === "object" &&
+			!Array.isArray(pkg) &&
+			pkg.scripts &&
+			typeof pkg.scripts === "object" &&
+			!Array.isArray(pkg.scripts)
+		) {
+			const scripts = pkg.scripts as Record<string, unknown>;
+			if (scripts["setup"] || scripts["bootstrap"] || scripts["init"]) {
+				return { pass: true, details: "npm script" };
 			}
 		}
 

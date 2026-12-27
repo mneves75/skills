@@ -311,7 +311,7 @@ test("go and python console-logs-minimal exclude test files and migrated rust/ja
 	expect(
 		(
 			await run(rustAdapter, "ci-runs-tests", {
-				".github/workflows/ci.yml": "run: cargo test\n",
+				".github/workflows/ci.yml": "jobs:\n  test:\n    steps:\n      - run: cargo test\n",
 			})
 		).pass,
 	).toBe(true);
@@ -335,7 +335,7 @@ test("go and python console-logs-minimal exclude test files and migrated rust/ja
 	expect(
 		(
 			await run(javaAdapter, "ci-runs-tests", {
-				".github/workflows/ci.yml": "run: ./gradlew check test\n",
+				".github/workflows/ci.yml": "jobs:\n  test:\n    steps:\n      - run: ./gradlew check test\n",
 			})
 		).pass,
 	).toBe(true);
@@ -520,6 +520,126 @@ test("rust and java parity runners detect configured libraries and tasks", async
 	).toBe(true);
 	expect(
 		(
+			await run(rustAdapter, "ci-runs-tests", {
+				"Cargo.toml": rustCargo,
+				".github/workflows/ci.yml": "steps:\n  - run: >\n      echo\n      cargo test\n",
+			})
+		).pass,
+	).toBe(false);
+	expect(
+		(
+			await run(rustAdapter, "ci-runs-tests", {
+				"Cargo.toml": rustCargo,
+				".github/workflows/ci.yml": 'steps:\n  - run: |\n      echo "hello\n      cargo test\n      world"\n',
+			})
+		).pass,
+	).toBe(false);
+	expect(
+		(
+			await run(rustAdapter, "ci-runs-tests", {
+				"Cargo.toml": rustCargo,
+				".github/workflows/ci.yml": "steps:\n  - env:\n      run: cargo test\n    run: echo ok\n",
+			})
+		).pass,
+	).toBe(false);
+	expect(
+		(
+			await run(rustAdapter, "ci-runs-tests", {
+				"Cargo.toml": rustCargo,
+				".github/workflows/ci.yml": "steps:\n  - run: |\n      # comment\n      cargo test\n",
+			})
+		).pass,
+	).toBe(true);
+	expect(
+		(
+			await run(rustAdapter, "ci-runs-tests", {
+				"Cargo.toml": rustCargo,
+				".github/workflows/ci.yml": "steps:\n  - run: cargo build --bin test\n",
+			})
+		).pass,
+	).toBe(false);
+	expect(
+		(
+			await run(rustAdapter, "ci-tasks-aligned", {
+				"Cargo.toml": rustCargo,
+				".github/workflows/ci.yml": "steps:\n  - run: cargo build --bin test\n",
+			})
+		).pass,
+	).toBe(true);
+	expect(
+		(
+			await run(rustAdapter, "ci-runs-tests", {
+				"Cargo.toml": rustCargo,
+				".github/workflows/ci.yml": "steps:\n  - run: cargo help test\n",
+			})
+		).pass,
+	).toBe(false);
+	expect(
+		(
+			await run(rustAdapter, "ci-tasks-aligned", {
+				"Cargo.toml": rustCargo,
+				".github/workflows/ci.yml": "steps:\n  - run: cargo help test\n",
+			})
+		).pass,
+	).toBe(false);
+	expect(
+		(
+			await run(rustAdapter, "ci-runs-tests", {
+				"Cargo.toml": rustCargo,
+				".github/workflows/ci.yml": "steps:\n  - run: cargo test --help\n",
+			})
+		).pass,
+	).toBe(false);
+	expect(
+		(
+			await run(rustAdapter, "ci-runs-tests", {
+				"Cargo.toml": rustCargo,
+				".github/workflows/ci.yml": "steps:\n  - run: cargo +nightly --locked test\n",
+			})
+		).pass,
+	).toBe(true);
+	expect(
+		(
+			await run(rustAdapter, "ci-runs-tests", {
+				"Cargo.toml": rustCargo,
+				".github/workflows/ci.yml": "steps:\n  - run: cargo nextest run\n",
+			})
+		).pass,
+	).toBe(true);
+	expect(
+		(
+			await run(javaAdapter, "ci-runs-tests", {
+				"pom.xml": pom,
+				".github/workflows/ci.yml": "steps:\n  - run: |\n      mvn \\\n        -B clean \\\n        verify\n",
+			})
+		).pass,
+	).toBe(true);
+	expect(
+		(
+			await run(javaAdapter, "ci-runs-tests", {
+				"pom.xml": pom,
+				".github/workflows/ci.yml": "steps:\n  - run: mvn --help verify\n",
+			})
+		).pass,
+	).toBe(false);
+	expect(
+		(
+			await run(javaAdapter, "ci-runs-tests", {
+				"pom.xml": pom,
+				".github/workflows/ci.yml": "steps:\n  - run: mvn -DskipTests=TRUE verify\n",
+			})
+		).pass,
+	).toBe(false);
+	expect(
+		(
+			await run(javaAdapter, "ci-runs-tests", {
+				"build.gradle": "plugins { id 'java' }\n",
+				".github/workflows/ci.yml": "steps:\n  - run: ./gradlew check --dry-run\n",
+			})
+		).pass,
+	).toBe(false);
+	expect(
+		(
 			await run(javaAdapter, "ci-runs-tests", {
 				"pom.xml": pom,
 				".github/workflows/ci.yml": 'steps:\n  - run: echo "help && mvn test && more"\n',
@@ -623,7 +743,7 @@ test("rust and java parity runners detect configured libraries and tasks", async
 		(
 			await run(javaAdapter, "ci-runs-tests", {
 				"build.gradle": "",
-				".github/workflows/ci.yml": `steps:\n  - run: ${" #".repeat(80000)}\r\n  - run: ${" ".repeat(160000)}\u2028\n`,
+				".github/workflows/ci.yml": `steps:\n  - run: ${" #".repeat(80000)}\r  - run: ${" ".repeat(160000)}\u2028\n`,
 			})
 		).pass,
 	).toBe(false);

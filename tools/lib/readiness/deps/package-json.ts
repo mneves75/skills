@@ -8,6 +8,7 @@
  */
 
 import path from "node:path";
+import { readJson } from "../../files.js";
 import type { Dependency, DependencyManifest, ManifestType } from "./types.js";
 
 // ============================================================================
@@ -36,12 +37,10 @@ interface PackageJson {
  */
 export async function parsePackageJson(filepath: string): Promise<DependencyManifest | null> {
 	try {
-		const file = Bun.file(filepath);
-		if (!(await file.exists())) {
+		const pkg = await readJson<PackageJson>(filepath);
+		if (!pkg || typeof pkg !== "object" || Array.isArray(pkg)) {
 			return null;
 		}
-
-		const pkg: PackageJson = await file.json();
 		const manifestType = detectPackageManager(filepath, pkg);
 
 		const dependencies: Dependency[] = [];

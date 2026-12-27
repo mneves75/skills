@@ -25,6 +25,43 @@ import {
 	LINE_SPLIT_RE,
 } from "./base.js";
 
+const CARGO_GLOBAL_VALUE_FLAGS = new Set(["-C", "--color", "--config", "-Z"]);
+const CARGO_NOOP_FLAGS = new Set(["-h", "--help", "-V", "--version", "--list"]);
+const NEXTEST_VALUE_FLAGS = new Set(["-P", "--profile", "--config-file", "--manifest-path", "--target-dir", "--color"]);
+const TASK_NOOP_FLAGS = new Set(["-h", "--help", "-n", "--dry-run", "--just-print"]);
+
+function parseCargoInvocation(args: readonly string[]): { subcommand: string; subArgs: readonly string[] } | null {
+	let i = 0;
+	if ((args[0] ?? "").startsWith("+")) i = 1;
+	for (; i < args.length; i++) {
+		const arg = args[i] ?? "";
+		if (CARGO_NOOP_FLAGS.has(arg)) return null;
+		if (CARGO_GLOBAL_VALUE_FLAGS.has(arg)) {
+			i++;
+			continue;
+		}
+		if (arg.startsWith("-")) continue;
+		const subArgs = args.slice(i + 1);
+		if (subArgs.some((a) => a === "-h" || a === "--help")) return null;
+		return { subcommand: arg, subArgs };
+	}
+	return null;
+}
+
+function isCargoNextestRun(subArgs: readonly string[]): boolean {
+	if (subArgs.includes("--no-run")) return false;
+	for (let i = 0; i < subArgs.length; i++) {
+		const arg = subArgs[i] ?? "";
+		if (NEXTEST_VALUE_FLAGS.has(arg)) {
+			i++;
+			continue;
+		}
+		if (arg.startsWith("-")) continue;
+		return arg === "run";
+	}
+	return false;
+}
+
 // ============================================================================
 // Rust-Specific Check Runners
 // ============================================================================
@@ -445,13 +482,15 @@ const rustSpecificRunners: Record<string, CheckRunner> = {
 			return { pass: false, details: "No CI workflows" };
 		}
 
-		const found = await hasWorkflowCommand(
-			workflowsDir,
-			(cmd, args) =>
-				cmd === "cargo" &&
-				!args.includes("--no-run") &&
-				(args.includes("test") || (args.includes("nextest") && args.includes("run"))),
-		);
+		const found = await hasWorkflowCommand(workflowsDir, (cmd, args) => {
+			if (cmd !== "cargo") return false;
+			const inv = parseCargoInvocation(args);
+			if (!inv) return false;
+			return (
+				(inv.subcommand === "test" && !inv.subArgs.includes("--no-run")) ||
+				(inv.subcommand === "nextest" && isCargoNextestRun(inv.subArgs))
+			);
+		});
 		return { pass: found, details: found ? "Tests in CI" : "No tests in CI" };
 	},
 
@@ -539,13 +578,27 @@ const rustSpecificRunners: Record<string, CheckRunner> = {
 		}
 		const aligned = await hasWorkflowCommand(workflowsDir, (cmd, args) => {
 			if (hasCargo && cmd === "cargo") {
-				return args.some((a) => a === "test" || a === "build" || a === "check" || a === "clippy");
+				const inv = parseCargoInvocation(args);
+				if (!inv) return false;
+				return (
+					inv.subcommand === "test" ||
+					inv.subcommand === "build" ||
+					inv.subcommand === "check" ||
+					inv.subcommand === "clippy" ||
+					(inv.subcommand === "nextest" && isCargoNextestRun(inv.subArgs))
+				);
 			}
 			if (hasMake && cmd === "make") {
-				return args.some((a) => a === "test" || a === "build" || a === "lint" || a === "check");
+				return (
+					!args.some((a) => TASK_NOOP_FLAGS.has(a)) &&
+					args.some((a) => a === "test" || a === "build" || a === "lint" || a === "check")
+				);
 			}
 			if (hasJust && cmd === "just") {
-				return args.some((a) => a === "test" || a === "build" || a === "lint" || a === "check");
+				return (
+					!args.some((a) => TASK_NOOP_FLAGS.has(a)) &&
+					args.some((a) => a === "test" || a === "build" || a === "lint" || a === "check")
+				);
 			}
 			return false;
 		});

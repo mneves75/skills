@@ -257,69 +257,62 @@ function isIdentChar(ch: string): boolean {
 	return isIdentStart(ch) || (ch >= "0" && ch <= "9");
 }
 
-function parseRunDirective(line: string): { indent: number; rest: string } | null {
-	let i = 0;
-	while (i < line.length && (line[i] === " " || line[i] === "\t")) i++;
-	if (line[i] === "-" && (line[i + 1] === " " || line[i + 1] === "\t")) {
-		i += 2;
-		while (i < line.length && (line[i] === " " || line[i] === "\t")) i++;
-	}
-	if (!line.startsWith("run:", i)) return null;
-	const after = i + 4;
-	if (after < line.length && line[after] !== " " && line[after] !== "\t") return null;
-	return { indent: i, rest: line.slice(after).trim() };
+function isLineBreak(ch: string): boolean {
+	return ch === "\n" || ch === "\r" || ch === "\u2028" || ch === "\u2029";
 }
 
-function isBlockScalarHeader(trimmed: string): boolean {
-	if (!trimmed || (trimmed[0] !== "|" && trimmed[0] !== ">")) return false;
-	let pos = 1;
-	let sawChomp = false;
-	let sawDigit = false;
-	while (pos < trimmed.length) {
-		const ch = trimmed[pos] ?? "";
-		if (!sawChomp && (ch === "+" || ch === "-")) {
-			sawChomp = true;
-			pos++;
-		} else if (!sawDigit && ch >= "1" && ch <= "9") {
-			sawDigit = true;
-			pos++;
-		} else {
-			break;
-		}
-	}
-	if (pos === trimmed.length) return true;
-	if (trimmed[pos] !== " " && trimmed[pos] !== "\t") return false;
-	while (pos < trimmed.length && (trimmed[pos] === " " || trimmed[pos] === "\t")) pos++;
-	return pos === trimmed.length || trimmed[pos] === "#";
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function unwrapYamlScalar(trimmed: string): string {
-	const quote = trimmed[0];
-	if (quote !== '"' && quote !== "'") return trimmed;
-	let out = "";
-	for (let i = 1; i < trimmed.length; i++) {
-		const ch = trimmed[i] ?? "";
-		if (quote === '"' && ch === "\\" && i + 1 < trimmed.length) {
-			const next = trimmed[i + 1] ?? "";
-			out += next === "n" ? "\n" : next === "r" ? "\r" : next === "t" ? "\t" : next;
-			i++;
-			continue;
+function collectStepRuns(steps: unknown, seen: Set<object>, out: string[]): void {
+	if (!Array.isArray(steps) || seen.has(steps)) return;
+	seen.add(steps);
+	for (const step of steps) {
+		if (!isPlainRecord(step) || seen.has(step)) continue;
+		seen.add(step);
+		if (Object.hasOwn(step, "run") && typeof step["run"] === "string") {
+			out.push(step["run"]);
 		}
-		if (ch === quote) {
-			if (quote === "'" && trimmed[i + 1] === "'") {
-				out += "'";
-				i++;
-				continue;
+	}
+}
+
+function extractWorkflowRunScripts(parsed: unknown): string[] {
+	const out: string[] = [];
+	const seen = new Set<object>();
+	const docs = Array.isArray(parsed) ? parsed : [parsed];
+	for (const doc of docs) {
+		if (!isPlainRecord(doc) || seen.has(doc)) continue;
+		seen.add(doc);
+		if (Object.hasOwn(doc, "steps")) {
+			collectStepRuns(doc["steps"], seen, out);
+		}
+		if (Object.hasOwn(doc, "runs")) {
+			const runs = doc["runs"];
+			if (isPlainRecord(runs) && !seen.has(runs) && Object.hasOwn(runs, "steps")) {
+				seen.add(runs);
+				collectStepRuns(runs["steps"], seen, out);
 			}
-			const tail = trimmed.slice(i + 1).trimStart();
-			return tail === "" || tail[0] === "#" ? out : trimmed;
 		}
-		out += ch;
+		if (Object.hasOwn(doc, "jobs")) {
+			const jobs = doc["jobs"];
+			if (isPlainRecord(jobs) && !seen.has(jobs)) {
+				seen.add(jobs);
+				for (const jobName of Object.keys(jobs)) {
+					const job = jobs[jobName];
+					if (!isPlainRecord(job) || seen.has(job)) continue;
+					seen.add(job);
+					if (Object.hasOwn(job, "steps")) {
+						collectStepRuns(job["steps"], seen, out);
+					}
+				}
+			}
+		}
 	}
-	return trimmed;
+	return out;
 }
 
-function splitShellCommandLine(line: string): ShellToken[][] {
+function splitShellCommands(script: string): ShellToken[][] {
 	const commands: ShellToken[][] = [];
 	let current: ShellToken[] = [];
 	let text = "";
@@ -344,17 +337,24 @@ function splitShellCommandLine(line: string): ShellToken[][] {
 		}
 	};
 
-	for (let i = 0; i < line.length; i++) {
-		const ch = line[i] ?? "";
+	for (let i = 0; i < script.length; i++) {
+		const ch = script[i] ?? "";
+		const next = script[i + 1] ?? "";
 		if (quote === "'") {
 			if (ch === "'") quote = "";
 			else text += ch;
 			continue;
 		}
 		if (quote === '"') {
-			if (ch === "\\" && i + 1 < line.length) {
-				text += line[i + 1] ?? "";
-				i++;
+			if (ch === "\\" && i + 1 < script.length) {
+				if (next === "\r" && script[i + 2] === "\n") {
+					i += 2;
+				} else if (next === "\n" || next === "\r") {
+					i++;
+				} else {
+					text += next;
+					i++;
+				}
 			} else if (ch === '"') {
 				quote = "";
 			} else {
@@ -362,10 +362,18 @@ function splitShellCommandLine(line: string): ShellToken[][] {
 			}
 			continue;
 		}
-		if (ch === "\\" && i + 1 < line.length) {
+		if (ch === "\\" && i + 1 < script.length) {
+			if (next === "\r" && script[i + 2] === "\n") {
+				i += 2;
+				continue;
+			}
+			if (next === "\n" || next === "\r") {
+				i++;
+				continue;
+			}
 			envPrefixValid = false;
 			inToken = true;
-			text += line[i + 1] ?? "";
+			text += next;
 			i++;
 			continue;
 		}
@@ -375,12 +383,18 @@ function splitShellCommandLine(line: string): ShellToken[][] {
 			quote = ch;
 			continue;
 		}
-		if (ch === "#" && !inToken) break;
+		if (ch === "#" && !inToken) {
+			while (i + 1 < script.length && !isLineBreak(script[i + 1] ?? "")) i++;
+			continue;
+		}
+		if (isLineBreak(ch)) {
+			flushCommand();
+			continue;
+		}
 		if (ch === " " || ch === "\t") {
 			flushToken();
 			continue;
 		}
-		const next = line[i + 1] ?? "";
 		if ((ch === "&" && next === "&") || (ch === "|" && next === "|")) {
 			flushCommand();
 			i++;
@@ -404,8 +418,8 @@ function splitShellCommandLine(line: string): ShellToken[][] {
 	return commands;
 }
 
-function matchesCommandLine(rawLine: string, predicate: (cmd: string, args: readonly string[]) => boolean): boolean {
-	for (const tokens of splitShellCommandLine(rawLine)) {
+function matchesCommandScript(script: string, predicate: (cmd: string, args: readonly string[]) => boolean): boolean {
+	for (const tokens of splitShellCommands(script)) {
 		let idx = 0;
 		while (idx < tokens.length && tokens[idx]?.isEnv) {
 			idx++;
@@ -426,7 +440,8 @@ function matchesCommandLine(rawLine: string, predicate: (cmd: string, args: read
 
 /**
  * Return true when any regular `.yml`/`.yaml` workflow directly inside `workflowsDir` executes a `run:` command
- * matching `predicate`. Comments, `name:`/`id:`/`uses:` values, and non-command lines are ignored.
+ * matching `predicate`. Uses Bun.YAML.parse and inspects only step `run` scripts (ignoring `env.run`, `name:`,
+ * `id:`, `uses:`, folded non-command text, and quoted multiline strings).
  */
 export async function hasWorkflowCommand(
 	workflowsDir: string,
@@ -438,26 +453,14 @@ export async function hasWorkflowCommand(
 		if (!entry.name.endsWith(".yml") && !entry.name.endsWith(".yaml")) continue;
 		const text = await readBoundedText(path.join(workflowsDir, entry.name));
 		if (text === null) continue;
-		let inRunBlock = false;
-		let runIndent = 0;
-		for (const line of text.split(LINE_SPLIT_RE)) {
-			if (inRunBlock) {
-				if (!line.trim()) continue;
-				const indent = line.length - line.trimStart().length;
-				if (indent > runIndent) {
-					if (matchesCommandLine(line, predicate)) return true;
-					continue;
-				}
-				inRunBlock = false;
-			}
-			const directive = parseRunDirective(line);
-			if (!directive) continue;
-			if (isBlockScalarHeader(directive.rest)) {
-				inRunBlock = true;
-				runIndent = directive.indent;
-				continue;
-			}
-			if (matchesCommandLine(unwrapYamlScalar(directive.rest), predicate)) return true;
+		let parsed: unknown;
+		try {
+			parsed = Bun.YAML.parse(text);
+		} catch {
+			continue;
+		}
+		for (const script of extractWorkflowRunScripts(parsed)) {
+			if (matchesCommandScript(script, predicate)) return true;
 		}
 	}
 	return false;

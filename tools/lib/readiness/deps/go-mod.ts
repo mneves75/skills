@@ -7,6 +7,7 @@
  * Supports require blocks, replace directives, and indirect dependencies.
  */
 
+import { readBoundedText } from "../../files.js";
 import type { Dependency, DependencyManifest } from "./types.js";
 
 // ============================================================================
@@ -18,12 +19,10 @@ import type { Dependency, DependencyManifest } from "./types.js";
  */
 export async function parseGoMod(filepath: string): Promise<DependencyManifest | null> {
 	try {
-		const file = Bun.file(filepath);
-		if (!(await file.exists())) {
+		const content = await readBoundedText(filepath);
+		if (content === null) {
 			return null;
 		}
-
-		const content = await file.text();
 		const dependencies: Dependency[] = [];
 		const devDependencies: Dependency[] = [];
 
@@ -31,7 +30,7 @@ export async function parseGoMod(filepath: string): Promise<DependencyManifest |
 		let goVersion: string | undefined;
 
 		// Parse line by line
-		const lines = content.split("\n");
+		const lines = content.split(/\r\n|\r|\n/);
 		let inRequireBlock = false;
 
 		for (const rawLine of lines) {

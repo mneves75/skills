@@ -69,16 +69,26 @@ const GRADLE_VALUE_FLAGS = new Set([
 	"--project-cache-dir",
 ]);
 
+const MAVEN_NOOP_FLAGS = new Set(["-h", "--help", "-v", "--version"]);
+
+const GRADLE_NOOP_FLAGS = new Set(["-h", "-?", "--help", "-v", "--version", "-m", "--dry-run"]);
+
+const MAKE_NOOP_FLAGS = new Set(["-h", "--help", "-n", "--dry-run", "--just-print"]);
+
 function isMavenTestSkipFlag(arg: string): boolean {
+	const lower = arg.toLowerCase();
 	return (
-		arg === "-DskipTests" ||
-		arg === "-DskipTests=true" ||
-		arg === "-Dmaven.test.skip" ||
-		arg === "-Dmaven.test.skip=true"
+		lower === "-dskiptests" ||
+		lower === "-dskiptests=true" ||
+		lower === "-dmaven.test.skip" ||
+		lower === "-dmaven.test.skip=true" ||
+		lower === "-dmaven.test.skip.exec" ||
+		lower === "-dmaven.test.skip.exec=true"
 	);
 }
 
 function hasMavenGoal(args: readonly string[], goals: readonly string[], requireTestsEnabled = false): boolean {
+	if (args.some((a) => MAVEN_NOOP_FLAGS.has(a))) return false;
 	if (requireTestsEnabled && args.some(isMavenTestSkipFlag)) return false;
 	for (let i = 0; i < args.length; i++) {
 		const arg = args[i] ?? "";
@@ -97,6 +107,7 @@ function matchesGradleTaskName(arg: string, tasks: readonly string[]): boolean {
 }
 
 function hasGradleTask(args: readonly string[], tasks: readonly string[], disallowExcludedTests = false): boolean {
+	if (args.some((a) => GRADLE_NOOP_FLAGS.has(a))) return false;
 	const excluded: string[] = [];
 	const executed: string[] = [];
 	for (let i = 0; i < args.length; i++) {
@@ -843,7 +854,12 @@ const javaSpecificRunners: Record<string, CheckRunner> = {
 			if (buildSystem.type === "gradle" && isGradleCmd(cmd)) {
 				return hasGradleTask(args, ["test", "check", "build", "assemble"]);
 			}
-			return hasMakefile && cmd === "make" && args.some((a) => a === "test" || a === "build" || a === "lint");
+			return (
+				hasMakefile &&
+				cmd === "make" &&
+				!args.some((a) => MAKE_NOOP_FLAGS.has(a)) &&
+				args.some((a) => a === "test" || a === "build" || a === "lint")
+			);
 		});
 		if (aligned) {
 			return {
