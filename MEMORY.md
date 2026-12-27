@@ -20,8 +20,9 @@ measure whether a *target* codebase is ready for agents.
   `C-2` invisible/bidi/tag stripping in `pr-wait`, `H-11`/`C-4` `srs_db.py` symlink refusal incl.
   `-journal` + `0700`/`0600` + `connect()` tightening, `H-12` `document.html` CSP incl. `base-uri`/
   `form-action`, `C-1`/`C-1b`/`C-1c`/`C-10` shared pre-read 1 MiB `readBoundedText` backing
-  `readText`/`readJson`/`shared.ts`/`deps/*.ts` + `Bun.YAML.parse` step-scoped `hasWorkflowCommand`
-  with multiline quote-aware shell scanning + Cargo subcommand and Maven/Gradle/Make non-exec guards
+  `readText`/`readJson`/`shared.ts`/`deps/*.ts` + `Bun.YAML.parse` root-mapping step-scoped
+  `hasWorkflowCommand` (heredoc bodies skipped, real `\n` separators) + Cargo subcommand/libtest
+  `--list`, Maven `-D`/`--define`, Gradle `--task`, and shared `hasMakeTarget`/`hasJustRecipe` guards
   + linear `parsePep508`/`extractAppName`), adds strict `--static-only`/
   `--no-exec`, honest Rust/Java parity, recursive Bazel detection, 35 dead-key removals, memoized
   static concurrency (6) + serial subprocess checks + `runCachedCommand`, `actions/cache@v5.1.0`

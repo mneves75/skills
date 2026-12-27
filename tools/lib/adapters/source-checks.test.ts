@@ -640,6 +640,181 @@ test("rust and java parity runners detect configured libraries and tasks", async
 	).toBe(false);
 	expect(
 		(
+			await run(rustAdapter, "ci-runs-tests", {
+				"Cargo.toml": rustCargo,
+				".github/workflows/ci.yml": "steps:\n  - run: |\n      cat <<'EOF'\n      cargo test\n      EOF\n",
+			})
+		).pass,
+	).toBe(false);
+	expect(
+		(
+			await run(rustAdapter, "ci-runs-tests", {
+				"Cargo.toml": rustCargo,
+				".github/workflows/ci.yml":
+					"steps:\n  - run: |\n      cat <<-EOF\n      \tcargo test\n      \tEOF\n      cargo clippy\n",
+			})
+		).pass,
+	).toBe(false);
+	expect(
+		(
+			await run(rustAdapter, "ci-tasks-aligned", {
+				"Cargo.toml": rustCargo,
+				".github/workflows/ci.yml":
+					"steps:\n  - run: |\n      cat <<-EOF\n      \tcargo test\n      \tEOF\n      cargo clippy\n",
+			})
+		).pass,
+	).toBe(true);
+	expect(
+		(
+			await run(rustAdapter, "ci-runs-tests", {
+				"Cargo.toml": rustCargo,
+				".github/workflows/ci.yml": "steps:\n  - run: echo hello\u2028cargo test\n",
+			})
+		).pass,
+	).toBe(false);
+	expect(
+		(
+			await run(rustAdapter, "ci-runs-tests", {
+				"Cargo.toml": rustCargo,
+				".github/workflows/ci.yml": "steps:\n  - run: echo hello\rcargo test\n",
+			})
+		).pass,
+	).toBe(false);
+	expect(
+		(
+			await run(rustAdapter, "ci-runs-tests", {
+				"Cargo.toml": rustCargo,
+				".github/workflows/ci.yml": 'steps:\n  - run: cat <<< "cargo test"\n',
+			})
+		).pass,
+	).toBe(false);
+	expect(
+		(
+			await run(rustAdapter, "ci-runs-tests", {
+				"Cargo.toml": rustCargo,
+				".github/workflows/ci.yml": "- steps:\n    - run: cargo test\n",
+			})
+		).pass,
+	).toBe(false);
+	expect(
+		(
+			await run(rustAdapter, "ci-runs-tests", {
+				"Cargo.toml": rustCargo,
+				".github/workflows/ci.yml": "steps:\n  - run: cargo test -- --list\n",
+			})
+		).pass,
+	).toBe(false);
+	expect(
+		(
+			await run(rustAdapter, "ci-runs-tests", {
+				"Cargo.toml": rustCargo,
+				".github/workflows/ci.yml": "steps:\n  - run: cargo test -- --nocapture\n",
+			})
+		).pass,
+	).toBe(true);
+	expect(
+		(
+			await run(javaAdapter, "ci-runs-tests", {
+				"pom.xml": pom,
+				".github/workflows/ci.yml": "steps:\n  - run: mvn --define skipTests=true verify\n",
+			})
+		).pass,
+	).toBe(false);
+	expect(
+		(
+			await run(javaAdapter, "ci-runs-tests", {
+				"pom.xml": pom,
+				".github/workflows/ci.yml": "steps:\n  - run: mvn -D skipTests=true verify\n",
+			})
+		).pass,
+	).toBe(false);
+	expect(
+		(
+			await run(javaAdapter, "ci-runs-tests", {
+				"pom.xml": pom,
+				".github/workflows/ci.yml": "steps:\n  - run: mvn verify --define=skipTests=TRUE\n",
+			})
+		).pass,
+	).toBe(false);
+	expect(
+		(
+			await run(javaAdapter, "ci-runs-tests", {
+				"pom.xml": pom,
+				".github/workflows/ci.yml": "steps:\n  - run: mvn -D skipTests=false verify\n",
+			})
+		).pass,
+	).toBe(true);
+	expect(
+		(
+			await run(javaAdapter, "ci-runs-tests", {
+				"build.gradle": "plugins { id 'java' }\n",
+				".github/workflows/ci.yml": "steps:\n  - run: ./gradlew help --task test\n",
+			})
+		).pass,
+	).toBe(false);
+	for (const badMake of [
+		"make --recon test",
+		"make --question test",
+		"make --version test",
+		"make -nk test",
+		"make -f test",
+		"make TARGET=test",
+	]) {
+		expect(
+			(
+				await run(rustAdapter, "ci-tasks-aligned", {
+					Makefile: "test:\n\ttrue\n",
+					".github/workflows/ci.yml": `steps:\n  - run: ${badMake}\n`,
+				})
+			).pass,
+		).toBe(false);
+		expect(
+			(
+				await run(javaAdapter, "ci-tasks-aligned", {
+					"pom.xml": pom,
+					Makefile: "test:\n\ttrue\n",
+					".github/workflows/ci.yml": `steps:\n  - run: ${badMake}\n`,
+				})
+			).pass,
+		).toBe(false);
+	}
+	expect(
+		(
+			await run(rustAdapter, "ci-tasks-aligned", {
+				Makefile: "test:\n\ttrue\n",
+				".github/workflows/ci.yml": "steps:\n  - run: make -j 4 test\n",
+			})
+		).pass,
+	).toBe(true);
+	expect(
+		(
+			await run(javaAdapter, "ci-tasks-aligned", {
+				"pom.xml": pom,
+				Makefile: "test:\n\ttrue\n",
+				".github/workflows/ci.yml": "steps:\n  - run: make -C sub test\n",
+			})
+		).pass,
+	).toBe(true);
+	for (const badJust of ["just --list test", "just --dry-run test"]) {
+		expect(
+			(
+				await run(rustAdapter, "ci-tasks-aligned", {
+					justfile: "test:\n\ttrue\n",
+					".github/workflows/ci.yml": `steps:\n  - run: ${badJust}\n`,
+				})
+			).pass,
+		).toBe(false);
+	}
+	expect(
+		(
+			await run(rustAdapter, "ci-tasks-aligned", {
+				justfile: "test:\n\ttrue\n",
+				".github/workflows/ci.yml": "steps:\n  - run: just test\n",
+			})
+		).pass,
+	).toBe(true);
+	expect(
+		(
 			await run(javaAdapter, "ci-runs-tests", {
 				"pom.xml": pom,
 				".github/workflows/ci.yml": 'steps:\n  - run: echo "help && mvn test && more"\n',

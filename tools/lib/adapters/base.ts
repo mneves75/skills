@@ -257,8 +257,9 @@ function isIdentChar(ch: string): boolean {
 	return isIdentStart(ch) || (ch >= "0" && ch <= "9");
 }
 
-function isLineBreak(ch: string): boolean {
-	return ch === "\n" || ch === "\r" || ch === "\u2028" || ch === "\u2029";
+interface HeredocSpec {
+	delimiter: string;
+	stripTabs: boolean;
 }
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
@@ -278,33 +279,29 @@ function collectStepRuns(steps: unknown, seen: Set<object>, out: string[]): void
 }
 
 function extractWorkflowRunScripts(parsed: unknown): string[] {
+	if (!isPlainRecord(parsed)) return [];
 	const out: string[] = [];
-	const seen = new Set<object>();
-	const docs = Array.isArray(parsed) ? parsed : [parsed];
-	for (const doc of docs) {
-		if (!isPlainRecord(doc) || seen.has(doc)) continue;
-		seen.add(doc);
-		if (Object.hasOwn(doc, "steps")) {
-			collectStepRuns(doc["steps"], seen, out);
+	const seen = new Set<object>([parsed]);
+	if (Object.hasOwn(parsed, "steps")) {
+		collectStepRuns(parsed["steps"], seen, out);
+	}
+	if (Object.hasOwn(parsed, "runs")) {
+		const runs = parsed["runs"];
+		if (isPlainRecord(runs) && !seen.has(runs) && Object.hasOwn(runs, "steps")) {
+			seen.add(runs);
+			collectStepRuns(runs["steps"], seen, out);
 		}
-		if (Object.hasOwn(doc, "runs")) {
-			const runs = doc["runs"];
-			if (isPlainRecord(runs) && !seen.has(runs) && Object.hasOwn(runs, "steps")) {
-				seen.add(runs);
-				collectStepRuns(runs["steps"], seen, out);
-			}
-		}
-		if (Object.hasOwn(doc, "jobs")) {
-			const jobs = doc["jobs"];
-			if (isPlainRecord(jobs) && !seen.has(jobs)) {
-				seen.add(jobs);
-				for (const jobName of Object.keys(jobs)) {
-					const job = jobs[jobName];
-					if (!isPlainRecord(job) || seen.has(job)) continue;
-					seen.add(job);
-					if (Object.hasOwn(job, "steps")) {
-						collectStepRuns(job["steps"], seen, out);
-					}
+	}
+	if (Object.hasOwn(parsed, "jobs")) {
+		const jobs = parsed["jobs"];
+		if (isPlainRecord(jobs) && !seen.has(jobs)) {
+			seen.add(jobs);
+			for (const jobName of Object.keys(jobs)) {
+				const job = jobs[jobName];
+				if (!isPlainRecord(job) || seen.has(job)) continue;
+				seen.add(job);
+				if (Object.hasOwn(job, "steps")) {
+					collectStepRuns(job["steps"], seen, out);
 				}
 			}
 		}
@@ -312,8 +309,96 @@ function extractWorkflowRunScripts(parsed: unknown): string[] {
 	return out;
 }
 
+function isHeredocDelimiterStop(ch: string): boolean {
+	return (
+		ch === " " ||
+		ch === "\t" ||
+		ch === "\n" ||
+		ch === "\r" ||
+		ch === ";" ||
+		ch === "|" ||
+		ch === "&" ||
+		ch === "<" ||
+		ch === ">" ||
+		ch === "#"
+	);
+}
+
+function parseHeredocOperator(
+	script: string,
+	start: number,
+): { delimiter: string; stripTabs: boolean; nextIndex: number } | null {
+	if (script[start + 2] === "<") return null;
+	let p = start + 2;
+	let stripTabs = false;
+	if (script[p] === "-") {
+		stripTabs = true;
+		p++;
+	}
+	while (p < script.length && (script[p] === " " || script[p] === "\t")) p++;
+	let delimiter = "";
+	let quote: "" | "'" | '"' = "";
+	while (p < script.length) {
+		const ch = script[p] ?? "";
+		if (quote === "'") {
+			if (ch === "'") quote = "";
+			else delimiter += ch;
+			p++;
+			continue;
+		}
+		if (quote === '"') {
+			if (ch === "\\" && p + 1 < script.length) {
+				delimiter += script[p + 1] ?? "";
+				p += 2;
+			} else if (ch === '"') {
+				quote = "";
+				p++;
+			} else {
+				delimiter += ch;
+				p++;
+			}
+			continue;
+		}
+		if (ch === "\\" && p + 1 < script.length) {
+			delimiter += script[p + 1] ?? "";
+			p += 2;
+			continue;
+		}
+		if (ch === "'" || ch === '"') {
+			quote = ch;
+			p++;
+			continue;
+		}
+		if (isHeredocDelimiterStop(ch)) break;
+		delimiter += ch;
+		p++;
+	}
+	return delimiter ? { delimiter, stripTabs, nextIndex: p } : null;
+}
+
+function consumeHeredocs(script: string, start: number, queue: readonly HeredocSpec[]): number {
+	let p = start;
+	for (const { delimiter, stripTabs } of queue) {
+		while (p < script.length) {
+			const nl = script.indexOf("\n", p);
+			const lineEnd = nl === -1 ? script.length : nl;
+			let line = script.slice(p, lineEnd);
+			if (line.endsWith("\r")) line = line.slice(0, -1);
+			if (stripTabs) {
+				let s = 0;
+				while (s < line.length && line[s] === "\t") s++;
+				line = line.slice(s);
+			}
+			p = nl === -1 ? script.length : nl + 1;
+			if (line === delimiter) break;
+		}
+	}
+	return p;
+}
+
 function splitShellCommands(script: string): ShellToken[][] {
 	const commands: ShellToken[][] = [];
+	const pendingHeredocs: HeredocSpec[] = [];
 	let current: ShellToken[] = [];
 	let text = "";
 	let inToken = false;
@@ -349,7 +434,7 @@ function splitShellCommands(script: string): ShellToken[][] {
 			if (ch === "\\" && i + 1 < script.length) {
 				if (next === "\r" && script[i + 2] === "\n") {
 					i += 2;
-				} else if (next === "\n" || next === "\r") {
+				} else if (next === "\n") {
 					i++;
 				} else {
 					text += next;
@@ -367,7 +452,7 @@ function splitShellCommands(script: string): ShellToken[][] {
 				i += 2;
 				continue;
 			}
-			if (next === "\n" || next === "\r") {
+			if (next === "\n") {
 				i++;
 				continue;
 			}
@@ -384,11 +469,33 @@ function splitShellCommands(script: string): ShellToken[][] {
 			continue;
 		}
 		if (ch === "#" && !inToken) {
-			while (i + 1 < script.length && !isLineBreak(script[i + 1] ?? "")) i++;
+			while (i + 1 < script.length && script[i + 1] !== "\n") i++;
 			continue;
 		}
-		if (isLineBreak(ch)) {
+		if (ch === "<" && next === "<") {
+			flushToken();
+			if (script[i + 2] === "<") {
+				i += 2;
+				continue;
+			}
+			const parsed = parseHeredocOperator(script, i);
+			if (parsed) {
+				pendingHeredocs.push({ delimiter: parsed.delimiter, stripTabs: parsed.stripTabs });
+				i = parsed.nextIndex - 1;
+				continue;
+			}
+			i++;
+			continue;
+		}
+		if (ch === "\r" && next === "\n") {
+			continue;
+		}
+		if (ch === "\n") {
 			flushCommand();
+			if (pendingHeredocs.length > 0) {
+				i = consumeHeredocs(script, i + 1, pendingHeredocs) - 1;
+				pendingHeredocs.length = 0;
+			}
 			continue;
 		}
 		if (ch === " " || ch === "\t") {
@@ -416,6 +523,149 @@ function splitShellCommands(script: string): ShellToken[][] {
 	}
 	flushCommand();
 	return commands;
+}
+
+const MAKE_NOOP_LONG = new Set([
+	"--help",
+	"--version",
+	"--just-print",
+	"--dry-run",
+	"--recon",
+	"--question",
+	"--touch",
+]);
+const MAKE_NOOP_SHORT = new Set(["h", "v", "n", "q", "t"]);
+const MAKE_VALUE_LONG = new Set([
+	"--directory",
+	"--file",
+	"--makefile",
+	"--include-dir",
+	"--old-file",
+	"--assume-old",
+	"--what-if",
+	"--new-file",
+	"--assume-new",
+	"--eval",
+	"--NeXT-option",
+]);
+const MAKE_VALUE_SHORT = new Set(["C", "f", "I", "o", "W", "E", "N"]);
+const MAKE_OPT_NUM_LONG = new Set(["--jobs", "--load-average", "--max-load"]);
+const NUMERIC_ARG_RE = /^\d+(?:\.\d+)?$/;
+
+export function hasMakeTarget(args: readonly string[], targets: readonly string[]): boolean {
+	let afterDoubleDash = false;
+	let matched = false;
+	for (let i = 0; i < args.length; i++) {
+		const arg = args[i] ?? "";
+		if (!afterDoubleDash) {
+			if (arg === "--") {
+				afterDoubleDash = true;
+				continue;
+			}
+			if (MAKE_NOOP_LONG.has(arg)) return false;
+			if (MAKE_VALUE_LONG.has(arg)) {
+				i++;
+				continue;
+			}
+			if (MAKE_OPT_NUM_LONG.has(arg)) {
+				if (NUMERIC_ARG_RE.test(args[i + 1] ?? "")) i++;
+				continue;
+			}
+			if (arg.startsWith("--")) continue;
+			if (arg.startsWith("-") && arg.length > 1) {
+				for (let k = 1; k < arg.length; k++) {
+					const ch = arg[k] ?? "";
+					if (MAKE_NOOP_SHORT.has(ch)) return false;
+					if (ch === "j" || ch === "l") {
+						if (k === arg.length - 1 && NUMERIC_ARG_RE.test(args[i + 1] ?? "")) i++;
+						break;
+					}
+					if (MAKE_VALUE_SHORT.has(ch)) {
+						if (k === arg.length - 1) i++;
+						break;
+					}
+				}
+				continue;
+			}
+		}
+		if (arg.includes("=")) continue;
+		if (targets.includes(arg)) matched = true;
+	}
+	return matched;
+}
+
+const JUST_NOOP_LONG = new Set([
+	"--help",
+	"--version",
+	"--dry-run",
+	"--list",
+	"--summary",
+	"--evaluate",
+	"--show",
+	"--dump",
+	"--choose",
+	"--fmt",
+	"--init",
+	"--variables",
+	"--groups",
+	"--changelog",
+	"--completions",
+	"--man",
+	"--usage",
+	"--command",
+]);
+const JUST_NOOP_SHORT = new Set(["h", "V", "n", "l", "e", "s", "c"]);
+const JUST_VALUE_LONG = new Set([
+	"--justfile",
+	"--working-directory",
+	"--color",
+	"--dotenv-filename",
+	"--dotenv-path",
+	"--shell",
+	"--shell-arg",
+	"--tempdir",
+	"--command-color",
+	"--list-heading",
+	"--list-prefix",
+]);
+const JUST_VALUE_SHORT = new Set(["f", "d"]);
+
+export function hasJustRecipe(args: readonly string[], recipes: readonly string[]): boolean {
+	let afterDoubleDash = false;
+	let matched = false;
+	for (let i = 0; i < args.length; i++) {
+		const arg = args[i] ?? "";
+		if (!afterDoubleDash) {
+			if (arg === "--") {
+				afterDoubleDash = true;
+				continue;
+			}
+			if (JUST_NOOP_LONG.has(arg)) return false;
+			if (arg === "--set") {
+				i += 2;
+				continue;
+			}
+			if (JUST_VALUE_LONG.has(arg)) {
+				i++;
+				continue;
+			}
+			if (arg.startsWith("--")) continue;
+			if (arg.startsWith("-") && arg.length > 1) {
+				for (let k = 1; k < arg.length; k++) {
+					const ch = arg[k] ?? "";
+					if (JUST_NOOP_SHORT.has(ch)) return false;
+					if (JUST_VALUE_SHORT.has(ch)) {
+						if (k === arg.length - 1) i++;
+						break;
+					}
+				}
+				continue;
+			}
+		}
+		if (arg.includes("=")) continue;
+		if (recipes.includes(arg)) matched = true;
+	}
+	return matched;
 }
 
 function matchesCommandScript(script: string, predicate: (cmd: string, args: readonly string[]) => boolean): boolean {

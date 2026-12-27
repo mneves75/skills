@@ -20,15 +20,21 @@ import {
 	countSourceMatches,
 	createLanguageAdapter,
 	findTaskRunner,
+	hasJustRecipe,
+	hasMakeTarget,
 	hasSourceMatch,
 	hasWorkflowCommand,
 	LINE_SPLIT_RE,
 } from "./base.js";
 
 const CARGO_GLOBAL_VALUE_FLAGS = new Set(["-C", "--color", "--config", "-Z"]);
-const CARGO_NOOP_FLAGS = new Set(["-h", "--help", "-V", "--version", "--list"]);
+const CARGO_NOOP_FLAGS = new Set(["-h", "--help", "-V", "--version", "--list", "--explain"]);
 const NEXTEST_VALUE_FLAGS = new Set(["-P", "--profile", "--config-file", "--manifest-path", "--target-dir", "--color"]);
-const TASK_NOOP_FLAGS = new Set(["-h", "--help", "-n", "--dry-run", "--just-print"]);
+
+function splitAtDoubleDash(args: readonly string[]): { head: readonly string[]; tail: readonly string[] } {
+	const sep = args.indexOf("--");
+	return sep === -1 ? { head: args, tail: [] } : { head: args.slice(0, sep), tail: args.slice(sep + 1) };
+}
 
 function parseCargoInvocation(args: readonly string[]): { subcommand: string; subArgs: readonly string[] } | null {
 	let i = 0;
@@ -42,16 +48,28 @@ function parseCargoInvocation(args: readonly string[]): { subcommand: string; su
 		}
 		if (arg.startsWith("-")) continue;
 		const subArgs = args.slice(i + 1);
-		if (subArgs.some((a) => a === "-h" || a === "--help")) return null;
+		const { head } = splitAtDoubleDash(subArgs);
+		if (head.some((a) => a === "-h" || a === "--help")) return null;
 		return { subcommand: arg, subArgs };
 	}
 	return null;
 }
 
+function hasCargoTestRun(subArgs: readonly string[]): boolean {
+	const { head, tail } = splitAtDoubleDash(subArgs);
+	if (head.includes("--no-run") || head.includes("--list")) return false;
+	if (tail.includes("--list") || tail.includes("-h") || tail.includes("--help")) return false;
+	return true;
+}
+
 function isCargoNextestRun(subArgs: readonly string[]): boolean {
-	if (subArgs.includes("--no-run")) return false;
-	for (let i = 0; i < subArgs.length; i++) {
-		const arg = subArgs[i] ?? "";
+	const { head, tail } = splitAtDoubleDash(subArgs);
+	if (head.includes("--no-run") || head.includes("--list")) return false;
+	if (tail.includes("--no-run") || tail.includes("--list") || tail.includes("-h") || tail.includes("--help")) {
+		return false;
+	}
+	for (let i = 0; i < head.length; i++) {
+		const arg = head[i] ?? "";
 		if (NEXTEST_VALUE_FLAGS.has(arg)) {
 			i++;
 			continue;
@@ -486,10 +504,9 @@ const rustSpecificRunners: Record<string, CheckRunner> = {
 			if (cmd !== "cargo") return false;
 			const inv = parseCargoInvocation(args);
 			if (!inv) return false;
-			return (
-				(inv.subcommand === "test" && !inv.subArgs.includes("--no-run")) ||
-				(inv.subcommand === "nextest" && isCargoNextestRun(inv.subArgs))
-			);
+			return inv.subcommand === "test"
+				? hasCargoTestRun(inv.subArgs)
+				: inv.subcommand === "nextest" && isCargoNextestRun(inv.subArgs);
 		});
 		return { pass: found, details: found ? "Tests in CI" : "No tests in CI" };
 	},
@@ -581,24 +598,18 @@ const rustSpecificRunners: Record<string, CheckRunner> = {
 				const inv = parseCargoInvocation(args);
 				if (!inv) return false;
 				return (
-					inv.subcommand === "test" ||
 					inv.subcommand === "build" ||
 					inv.subcommand === "check" ||
 					inv.subcommand === "clippy" ||
+					(inv.subcommand === "test" && !splitAtDoubleDash(inv.subArgs).tail.includes("--list")) ||
 					(inv.subcommand === "nextest" && isCargoNextestRun(inv.subArgs))
 				);
 			}
 			if (hasMake && cmd === "make") {
-				return (
-					!args.some((a) => TASK_NOOP_FLAGS.has(a)) &&
-					args.some((a) => a === "test" || a === "build" || a === "lint" || a === "check")
-				);
+				return hasMakeTarget(args, ["test", "build", "lint", "check"]);
 			}
 			if (hasJust && cmd === "just") {
-				return (
-					!args.some((a) => TASK_NOOP_FLAGS.has(a)) &&
-					args.some((a) => a === "test" || a === "build" || a === "lint" || a === "check")
-				);
+				return hasJustRecipe(args, ["test", "build", "lint", "check"]);
 			}
 			return false;
 		});

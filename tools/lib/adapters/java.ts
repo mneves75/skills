@@ -20,6 +20,7 @@ import {
 	countSourceMatches,
 	createLanguageAdapter,
 	findTaskRunner,
+	hasMakeTarget,
 	hasMatchingFile,
 	hasWorkflowCommand,
 } from "./base.js";
@@ -67,39 +68,48 @@ const GRADLE_VALUE_FLAGS = new Set([
 	"-g",
 	"--gradle-user-home",
 	"--project-cache-dir",
+	"--task",
 ]);
 
 const MAVEN_NOOP_FLAGS = new Set(["-h", "--help", "-v", "--version"]);
 
 const GRADLE_NOOP_FLAGS = new Set(["-h", "-?", "--help", "-v", "--version", "-m", "--dry-run"]);
 
-const MAKE_NOOP_FLAGS = new Set(["-h", "--help", "-n", "--dry-run", "--just-print"]);
+const MAVEN_SKIP_PROPS = new Set(["skiptests", "maven.test.skip", "maven.test.skip.exec"]);
 
-function isMavenTestSkipFlag(arg: string): boolean {
-	const lower = arg.toLowerCase();
-	return (
-		lower === "-dskiptests" ||
-		lower === "-dskiptests=true" ||
-		lower === "-dmaven.test.skip" ||
-		lower === "-dmaven.test.skip=true" ||
-		lower === "-dmaven.test.skip.exec" ||
-		lower === "-dmaven.test.skip.exec=true"
-	);
+function isSkippedMavenProperty(prop: string): boolean {
+	const eq = prop.indexOf("=");
+	const key = (eq === -1 ? prop : prop.slice(0, eq)).toLowerCase();
+	if (!MAVEN_SKIP_PROPS.has(key)) return false;
+	return eq === -1 || prop.slice(eq + 1).toLowerCase() === "true";
 }
 
 function hasMavenGoal(args: readonly string[], goals: readonly string[], requireTestsEnabled = false): boolean {
 	if (args.some((a) => MAVEN_NOOP_FLAGS.has(a))) return false;
-	if (requireTestsEnabled && args.some(isMavenTestSkipFlag)) return false;
+	let matchedGoal = false;
 	for (let i = 0; i < args.length; i++) {
 		const arg = args[i] ?? "";
+		if (arg === "-D" || arg === "--define") {
+			const next = args[++i];
+			if (requireTestsEnabled && next && isSkippedMavenProperty(next)) return false;
+			continue;
+		}
+		if (arg.startsWith("-D") && arg.length > 2) {
+			if (requireTestsEnabled && isSkippedMavenProperty(arg.slice(2))) return false;
+			continue;
+		}
+		if (arg.startsWith("--define=")) {
+			if (requireTestsEnabled && isSkippedMavenProperty(arg.slice("--define=".length))) return false;
+			continue;
+		}
 		if (MAVEN_VALUE_FLAGS.has(arg)) {
 			i++;
 			continue;
 		}
 		if (arg.startsWith("-")) continue;
-		if (goals.includes(arg)) return true;
+		if (goals.includes(arg)) matchedGoal = true;
 	}
-	return false;
+	return matchedGoal;
 }
 
 function matchesGradleTaskName(arg: string, tasks: readonly string[]): boolean {
@@ -854,12 +864,7 @@ const javaSpecificRunners: Record<string, CheckRunner> = {
 			if (buildSystem.type === "gradle" && isGradleCmd(cmd)) {
 				return hasGradleTask(args, ["test", "check", "build", "assemble"]);
 			}
-			return (
-				hasMakefile &&
-				cmd === "make" &&
-				!args.some((a) => MAKE_NOOP_FLAGS.has(a)) &&
-				args.some((a) => a === "test" || a === "build" || a === "lint")
-			);
+			return hasMakefile && cmd === "make" && hasMakeTarget(args, ["test", "build", "lint"]);
 		});
 		if (aligned) {
 			return {
