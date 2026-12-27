@@ -275,23 +275,42 @@ function isMacOsSystemRootSymlink(ancestorPath: string): boolean {
 	}
 }
 
-function refuseSymlinkAncestors(targetPath: string, baseDir: string): void {
-	const resolvedTarget = path.resolve(baseDir, targetPath);
-	const { root } = path.parse(resolvedTarget);
-	const segments = resolvedTarget.slice(root.length).split(path.sep).filter(Boolean);
-	let current = root;
+function walkAndRefuseSymlinks(startDir: string, segments: readonly string[]): void {
+	let current = startDir;
 	for (let i = 0; i < segments.length; i++) {
-		current = path.join(current, segments[i] ?? "");
+		const seg = segments[i] ?? "";
+		if (seg === ".") continue;
 		const isFinal = i === segments.length - 1;
+		if (seg === "..") {
+			current = path.dirname(current);
+			if (!isFinal && isMacOsSystemRootSymlink(current)) continue;
+			refuseSymlink(current);
+			continue;
+		}
+		current = path.join(current, seg);
 		if (!isFinal && isMacOsSystemRootSymlink(current)) continue;
 		refuseSymlink(current);
 	}
 }
 
-function readFileNoFollow(filePath: string): string | null {
+function refuseSymlinkAncestors(targetPath: string, baseDir: string): string {
+	const isAbs = path.isAbsolute(targetPath);
+	const rawRoot = isAbs ? path.parse(targetPath).root : path.resolve(baseDir);
+	const rawSegments = (isAbs ? targetPath.slice(rawRoot.length) : targetPath).split(path.sep).filter(Boolean);
+	walkAndRefuseSymlinks(rawRoot, rawSegments);
+
+	const resolvedTarget = path.resolve(baseDir, targetPath);
+	const { root } = path.parse(resolvedTarget);
+	const resolvedSegments = resolvedTarget.slice(root.length).split(path.sep).filter(Boolean);
+	walkAndRefuseSymlinks(root, resolvedSegments);
+	return resolvedTarget;
+}
+
+function readFileNoFollow(filePath: string, baseDir: string = process.cwd()): string | null {
+	const resolvedPath = refuseSymlinkAncestors(filePath, baseDir);
 	const flags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0);
 	try {
-		const fd = fs.openSync(filePath, flags);
+		const fd = fs.openSync(resolvedPath, flags);
 		try {
 			return fs.readFileSync(fd, "utf-8");
 		} finally {
@@ -306,10 +325,10 @@ function readFileNoFollow(filePath: string): string | null {
 }
 
 function writeFileNoFollow(filePath: string, content: string, baseDir: string = process.cwd()): void {
-	refuseSymlinkAncestors(filePath, baseDir);
-	refuseSymlink(filePath);
+	const resolvedPath = refuseSymlinkAncestors(filePath, baseDir);
+	refuseSymlink(resolvedPath);
 	const flags = fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_TRUNC | (fs.constants.O_NOFOLLOW ?? 0);
-	const fd = fs.openSync(filePath, flags, 0o644);
+	const fd = fs.openSync(resolvedPath, flags, 0o644);
 	try {
 		fs.writeFileSync(fd, content, "utf-8");
 	} finally {
@@ -318,7 +337,7 @@ function writeFileNoFollow(filePath: string, content: string, baseDir: string = 
 }
 
 async function writeSessionNotes(note: SessionNote, outputDir: string): Promise<string> {
-	const notesDir = path.join(outputDir, ".readiness-notes");
+	const notesDir = refuseSymlinkAncestors(path.join(outputDir, ".readiness-notes"), outputDir);
 	const dirStat = refuseSymlink(notesDir);
 	if (!dirStat) {
 		fs.mkdirSync(notesDir, { recursive: true });
@@ -333,7 +352,7 @@ async function writeSessionNotes(note: SessionNote, outputDir: string): Promise<
 	let existingNotes: SessionNote[] = [];
 	if (fileStat?.isFile()) {
 		try {
-			const raw = readFileNoFollow(filepath);
+			const raw = readFileNoFollow(filepath, outputDir);
 			existingNotes = raw ? JSON.parse(raw) : [];
 		} catch {
 			existingNotes = [];

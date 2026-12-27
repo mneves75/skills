@@ -577,6 +577,21 @@ test("checker refuses symlink targets for --output, parent directory, and .readi
 		expect(parentErr).toContain("symlink");
 		expect(await Bun.file(join(externalDir, "out.json")).exists()).toBe(false);
 
+		const parentDotDotRun = Bun.spawn(
+			[LAUNCHER, "--language=typescript", "--static-only", "--format=json", "--output=reports/../dotdot-out.json"],
+			{
+				cwd: directory,
+				env: { ...process.env, PATH },
+				stdout: "ignore",
+				stderr: "pipe",
+			},
+		);
+		const parentDotDotErr = await new Response(parentDotDotRun.stderr).text();
+		expect(await parentDotDotRun.exited).toBe(2);
+		expect(parentDotDotErr).toContain("symlink");
+		expect(await Bun.file(join(directory, "dotdot-out.json")).exists()).toBe(false);
+		expect(await Bun.file(join(externalDir, "dotdot-out.json")).exists()).toBe(false);
+
 		// Folder names starting with ".." and external nested ancestor symlinks must also be rejected.
 		await symlink(externalDir, dotdotLink);
 		const dotdotRun = Bun.spawn(

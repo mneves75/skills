@@ -22,7 +22,7 @@ import {
 	findTaskRunner,
 	hasSourceMatch,
 	hasWorkflowCommand,
-	hasWorkflowMatch,
+	LINE_SPLIT_RE,
 } from "./base.js";
 
 // ============================================================================
@@ -445,7 +445,13 @@ const rustSpecificRunners: Record<string, CheckRunner> = {
 			return { pass: false, details: "No CI workflows" };
 		}
 
-		const found = await hasWorkflowMatch(workflowsDir, /\bcargo\s+test\b/);
+		const found = await hasWorkflowCommand(
+			workflowsDir,
+			(cmd, args) =>
+				cmd === "cargo" &&
+				!args.includes("--no-run") &&
+				(args.includes("test") || (args.includes("nextest") && args.includes("run"))),
+		);
 		return { pass: found, details: found ? "Tests in CI" : "No tests in CI" };
 	},
 
@@ -500,7 +506,7 @@ const rustSpecificRunners: Record<string, CheckRunner> = {
 		for (const file of taskFiles) {
 			const content = await readBoundedText(path.join(ctx.app.path, file));
 			if (!content) continue;
-			const lines = content.split("\n");
+			const lines = content.split(LINE_SPLIT_RE);
 			const found = commonTargets.filter((t) => {
 				const pattern = new RegExp(`^[ \\t]*(?:\\[tasks\\.${t}\\]|${t}[ \\t]*:)`);
 				return lines.some((line) => pattern.test(line));

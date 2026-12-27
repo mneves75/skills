@@ -27,24 +27,18 @@ export function dirExists(dirpath: string): boolean {
 	}
 }
 
-export async function readJson<T>(filepath: string): Promise<T | null> {
+export async function readJson<T>(filepath: string, maxBytes = MAX_SCAN_BYTES): Promise<T | null> {
+	const text = await readBoundedText(filepath, maxBytes);
+	if (text === null) return null;
 	try {
-		const file = Bun.file(filepath);
-		if (!(await file.exists())) return null;
-		return await file.json();
+		return JSON.parse(text);
 	} catch {
 		return null;
 	}
 }
 
-export async function readText(filepath: string): Promise<string | null> {
-	try {
-		const file = Bun.file(filepath);
-		if (!(await file.exists())) return null;
-		return await file.text();
-	} catch {
-		return null;
-	}
+export async function readText(filepath: string, maxBytes = MAX_SCAN_BYTES): Promise<string | null> {
+	return readBoundedText(filepath, maxBytes);
 }
 
 /**

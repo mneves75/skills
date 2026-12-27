@@ -32,8 +32,98 @@ function isGradleCmd(cmd: string): boolean {
 	return cmd === "gradle" || cmd === "gradlew" || cmd === "./gradlew" || cmd.endsWith("/gradlew");
 }
 
-function hasGradleTask(args: readonly string[], tasks: readonly string[]): boolean {
-	return args.some((a) => tasks.includes(a) || tasks.some((t) => a.endsWith(`:${t}`)));
+const MAVEN_VALUE_FLAGS = new Set([
+	"-f",
+	"--file",
+	"-pl",
+	"--projects",
+	"-P",
+	"--activate-profiles",
+	"-s",
+	"--settings",
+	"-gs",
+	"--global-settings",
+	"-t",
+	"--toolchains",
+	"-gt",
+	"--global-toolchains",
+	"-l",
+	"--log-file",
+	"-T",
+	"--threads",
+	"-rf",
+	"--resume-from",
+]);
+
+const GRADLE_VALUE_FLAGS = new Set([
+	"-b",
+	"--build-file",
+	"-c",
+	"--settings-file",
+	"-I",
+	"--init-script",
+	"-p",
+	"--project-dir",
+	"-g",
+	"--gradle-user-home",
+	"--project-cache-dir",
+]);
+
+function isMavenTestSkipFlag(arg: string): boolean {
+	return (
+		arg === "-DskipTests" ||
+		arg === "-DskipTests=true" ||
+		arg === "-Dmaven.test.skip" ||
+		arg === "-Dmaven.test.skip=true"
+	);
+}
+
+function hasMavenGoal(args: readonly string[], goals: readonly string[], requireTestsEnabled = false): boolean {
+	if (requireTestsEnabled && args.some(isMavenTestSkipFlag)) return false;
+	for (let i = 0; i < args.length; i++) {
+		const arg = args[i] ?? "";
+		if (MAVEN_VALUE_FLAGS.has(arg)) {
+			i++;
+			continue;
+		}
+		if (arg.startsWith("-")) continue;
+		if (goals.includes(arg)) return true;
+	}
+	return false;
+}
+
+function matchesGradleTaskName(arg: string, tasks: readonly string[]): boolean {
+	return tasks.includes(arg) || tasks.some((t) => arg.endsWith(`:${t}`));
+}
+
+function hasGradleTask(args: readonly string[], tasks: readonly string[], disallowExcludedTests = false): boolean {
+	const excluded: string[] = [];
+	const executed: string[] = [];
+	for (let i = 0; i < args.length; i++) {
+		const arg = args[i] ?? "";
+		if (arg === "-x" || arg === "--exclude-task") {
+			const next = args[i + 1];
+			if (next) {
+				excluded.push(next);
+				i++;
+			}
+			continue;
+		}
+		if (arg.startsWith("--exclude-task=")) {
+			excluded.push(arg.slice("--exclude-task=".length));
+			continue;
+		}
+		if (GRADLE_VALUE_FLAGS.has(arg)) {
+			i++;
+			continue;
+		}
+		if (arg.startsWith("-")) continue;
+		executed.push(arg);
+	}
+	if (disallowExcludedTests && excluded.some((t) => matchesGradleTaskName(t, ["test", "check"]))) {
+		return false;
+	}
+	return executed.some((a) => matchesGradleTaskName(a, tasks));
 }
 
 async function readJavaBuildText(appPath: string): Promise<string> {
@@ -579,11 +669,14 @@ const javaSpecificRunners: Record<string, CheckRunner> = {
 			return { pass: false, details: "No CI workflows" };
 		}
 
+		const buildSystem = await detectBuildSystem(ctx.app.path);
+		const allowMaven = buildSystem.type === "maven" || buildSystem.type === null;
+		const allowGradle = buildSystem.type === "gradle" || buildSystem.type === null;
 		const found = await hasWorkflowCommand(
 			workflowsDir,
 			(cmd, args) =>
-				(isMavenCmd(cmd) && args.some((a) => a === "test" || a === "verify")) ||
-				(isGradleCmd(cmd) && hasGradleTask(args, ["test", "check"])),
+				(allowMaven && isMavenCmd(cmd) && hasMavenGoal(args, ["test", "verify"], true)) ||
+				(allowGradle && isGradleCmd(cmd) && hasGradleTask(args, ["test", "check"], true)),
 		);
 		return { pass: found, details: found ? "Tests in CI" : "No tests in CI" };
 	},
@@ -745,7 +838,7 @@ const javaSpecificRunners: Record<string, CheckRunner> = {
 		const hasMakefile = await fileExists(path.join(ctx.app.path, "Makefile"));
 		const aligned = await hasWorkflowCommand(workflowsDir, (cmd, args) => {
 			if (buildSystem.type === "maven" && isMavenCmd(cmd)) {
-				return args.some((a) => a === "test" || a === "verify" || a === "package" || a === "compile");
+				return hasMavenGoal(args, ["test", "verify", "package", "compile"]);
 			}
 			if (buildSystem.type === "gradle" && isGradleCmd(cmd)) {
 				return hasGradleTask(args, ["test", "check", "build", "assemble"]);

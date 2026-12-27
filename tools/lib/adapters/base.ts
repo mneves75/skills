@@ -152,6 +152,10 @@ function stripStringLiterals(line: string, file: string): string {
 	return line.replace(code, (match, literal) => (literal === undefined ? match : '""'));
 }
 
+export const LINE_SPLIT_RE = /\r\n|\r|\n|\u2028|\u2029/;
+
+const MAKEFILE_TARGET_RE = /^[\w%$][\w./ \t%$()-]*:(?!:*=)/;
+
 /**
  * Return true when any regular file under `root` matching `predicate` has a line matching `pattern`.
  * Hidden directories, SCAN_SKIP_DIRS, symlinks, and files larger than MAX_SCAN_BYTES are skipped.
@@ -170,7 +174,7 @@ export async function hasMatchingFileContent(
 		} else if (entry.isFile() && predicate(entry.name)) {
 			const text = await readBoundedText(full);
 			if (text === null) continue;
-			for (const line of text.split("\n")) {
+			for (const line of text.split(LINE_SPLIT_RE)) {
 				if (pattern.test(line)) return true;
 			}
 		}
@@ -192,7 +196,7 @@ export async function countSourceMatches(
 	for await (const file of sourceFiles(root, new Set(extensions), options)) {
 		const text = await readBoundedText(file);
 		if (text === null) continue;
-		for (const line of text.split("\n")) {
+		for (const line of text.split(LINE_SPLIT_RE)) {
 			if (pattern.test(stripStringLiterals(line, file))) count++;
 		}
 	}
@@ -212,7 +216,7 @@ export async function hasSourceMatch(
 	for await (const file of sourceFiles(root, new Set(extensions), options)) {
 		const text = await readBoundedText(file);
 		if (text === null) continue;
-		for (const line of text.split("\n")) {
+		for (const line of text.split(LINE_SPLIT_RE)) {
 			if (pattern.test(stripStringLiterals(line, file))) return true;
 		}
 	}
@@ -232,7 +236,7 @@ export async function hasWorkflowMatch(
 		if (!entry.name.endsWith(".yml") && !entry.name.endsWith(".yaml")) continue;
 		const text = await readBoundedText(path.join(workflowsDir, entry.name));
 		if (text === null) continue;
-		for (const line of text.split("\n")) {
+		for (const line of text.split(LINE_SPLIT_RE)) {
 			const matched = typeof pattern === "function" ? pattern(line) : pattern.test(line);
 			if (matched) return true;
 		}
@@ -240,34 +244,182 @@ export async function hasWorkflowMatch(
 	return false;
 }
 
-function stripOuterQuotes(value: string): string {
-	if (value.length >= 2) {
-		const first = value[0];
-		const last = value[value.length - 1];
-		if ((first === "'" && last === "'") || (first === '"' && last === '"')) {
-			return value.slice(1, -1);
+interface ShellToken {
+	text: string;
+	isEnv: boolean;
+}
+
+function isIdentStart(ch: string): boolean {
+	return (ch >= "A" && ch <= "Z") || (ch >= "a" && ch <= "z") || ch === "_";
+}
+
+function isIdentChar(ch: string): boolean {
+	return isIdentStart(ch) || (ch >= "0" && ch <= "9");
+}
+
+function parseRunDirective(line: string): { indent: number; rest: string } | null {
+	let i = 0;
+	while (i < line.length && (line[i] === " " || line[i] === "\t")) i++;
+	if (line[i] === "-" && (line[i + 1] === " " || line[i + 1] === "\t")) {
+		i += 2;
+		while (i < line.length && (line[i] === " " || line[i] === "\t")) i++;
+	}
+	if (!line.startsWith("run:", i)) return null;
+	const after = i + 4;
+	if (after < line.length && line[after] !== " " && line[after] !== "\t") return null;
+	return { indent: i, rest: line.slice(after).trim() };
+}
+
+function isBlockScalarHeader(trimmed: string): boolean {
+	if (!trimmed || (trimmed[0] !== "|" && trimmed[0] !== ">")) return false;
+	let pos = 1;
+	let sawChomp = false;
+	let sawDigit = false;
+	while (pos < trimmed.length) {
+		const ch = trimmed[pos] ?? "";
+		if (!sawChomp && (ch === "+" || ch === "-")) {
+			sawChomp = true;
+			pos++;
+		} else if (!sawDigit && ch >= "1" && ch <= "9") {
+			sawDigit = true;
+			pos++;
+		} else {
+			break;
 		}
 	}
-	return value;
+	if (pos === trimmed.length) return true;
+	if (trimmed[pos] !== " " && trimmed[pos] !== "\t") return false;
+	while (pos < trimmed.length && (trimmed[pos] === " " || trimmed[pos] === "\t")) pos++;
+	return pos === trimmed.length || trimmed[pos] === "#";
+}
+
+function unwrapYamlScalar(trimmed: string): string {
+	const quote = trimmed[0];
+	if (quote !== '"' && quote !== "'") return trimmed;
+	let out = "";
+	for (let i = 1; i < trimmed.length; i++) {
+		const ch = trimmed[i] ?? "";
+		if (quote === '"' && ch === "\\" && i + 1 < trimmed.length) {
+			const next = trimmed[i + 1] ?? "";
+			out += next === "n" ? "\n" : next === "r" ? "\r" : next === "t" ? "\t" : next;
+			i++;
+			continue;
+		}
+		if (ch === quote) {
+			if (quote === "'" && trimmed[i + 1] === "'") {
+				out += "'";
+				i++;
+				continue;
+			}
+			const tail = trimmed.slice(i + 1).trimStart();
+			return tail === "" || tail[0] === "#" ? out : trimmed;
+		}
+		out += ch;
+	}
+	return trimmed;
+}
+
+function splitShellCommandLine(line: string): ShellToken[][] {
+	const commands: ShellToken[][] = [];
+	let current: ShellToken[] = [];
+	let text = "";
+	let inToken = false;
+	let quote: "" | "'" | '"' = "";
+	let envPrefixValid = true;
+	let isEnv = false;
+
+	const flushToken = (): void => {
+		if (!inToken) return;
+		current.push({ text, isEnv });
+		text = "";
+		inToken = false;
+		envPrefixValid = true;
+		isEnv = false;
+	};
+	const flushCommand = (): void => {
+		flushToken();
+		if (current.length > 0) {
+			commands.push(current);
+			current = [];
+		}
+	};
+
+	for (let i = 0; i < line.length; i++) {
+		const ch = line[i] ?? "";
+		if (quote === "'") {
+			if (ch === "'") quote = "";
+			else text += ch;
+			continue;
+		}
+		if (quote === '"') {
+			if (ch === "\\" && i + 1 < line.length) {
+				text += line[i + 1] ?? "";
+				i++;
+			} else if (ch === '"') {
+				quote = "";
+			} else {
+				text += ch;
+			}
+			continue;
+		}
+		if (ch === "\\" && i + 1 < line.length) {
+			envPrefixValid = false;
+			inToken = true;
+			text += line[i + 1] ?? "";
+			i++;
+			continue;
+		}
+		if (ch === "'" || ch === '"') {
+			if (!isEnv) envPrefixValid = false;
+			inToken = true;
+			quote = ch;
+			continue;
+		}
+		if (ch === "#" && !inToken) break;
+		if (ch === " " || ch === "\t") {
+			flushToken();
+			continue;
+		}
+		const next = line[i + 1] ?? "";
+		if ((ch === "&" && next === "&") || (ch === "|" && next === "|")) {
+			flushCommand();
+			i++;
+			continue;
+		}
+		if (ch === ";" || ch === "|") {
+			flushCommand();
+			continue;
+		}
+		if (!isEnv && envPrefixValid) {
+			if (ch === "=" && text.length > 0) {
+				isEnv = true;
+			} else if (!(text.length === 0 ? isIdentStart(ch) : isIdentChar(ch))) {
+				envPrefixValid = false;
+			}
+		}
+		inToken = true;
+		text += ch;
+	}
+	flushCommand();
+	return commands;
 }
 
 function matchesCommandLine(rawLine: string, predicate: (cmd: string, args: readonly string[]) => boolean): boolean {
-	const stripped = rawLine
-		.trim()
-		.replace(/(?:^|[ \t])#.*$/, "")
-		.trim();
-	if (!stripped) return false;
-	for (const segment of stripped.split(/&&|\|\||[;|]/)) {
-		const tokens = segment
-			.trim()
-			.split(/[ \t]+/)
-			.filter(Boolean);
+	for (const tokens of splitShellCommandLine(rawLine)) {
 		let idx = 0;
-		while (idx < tokens.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[idx] ?? "")) {
+		while (idx < tokens.length && tokens[idx]?.isEnv) {
 			idx++;
 		}
 		const cmd = tokens[idx];
-		if (cmd && predicate(cmd, tokens.slice(idx + 1))) return true;
+		if (
+			cmd &&
+			predicate(
+				cmd.text,
+				tokens.slice(idx + 1).map((t) => t.text),
+			)
+		) {
+			return true;
+		}
 	}
 	return false;
 }
@@ -288,8 +440,7 @@ export async function hasWorkflowCommand(
 		if (text === null) continue;
 		let inRunBlock = false;
 		let runIndent = 0;
-		for (const rawLine of text.split("\n")) {
-			const line = rawLine.endsWith("\r") ? rawLine.slice(0, -1) : rawLine;
+		for (const line of text.split(LINE_SPLIT_RE)) {
 			if (inRunBlock) {
 				if (!line.trim()) continue;
 				const indent = line.length - line.trimStart().length;
@@ -299,16 +450,14 @@ export async function hasWorkflowCommand(
 				}
 				inRunBlock = false;
 			}
-			const runMatch = /^([ \t]*(?:-[ \t]+)?)run:[ \t]*(.*)$/.exec(line);
-			if (!runMatch) continue;
-			const keyIndent = (runMatch[1] ?? "").length;
-			const value = (runMatch[2] ?? "").trim();
-			if (/^[|>][+-]?\d*$/.test(value)) {
+			const directive = parseRunDirective(line);
+			if (!directive) continue;
+			if (isBlockScalarHeader(directive.rest)) {
 				inRunBlock = true;
-				runIndent = keyIndent;
+				runIndent = directive.indent;
 				continue;
 			}
-			if (matchesCommandLine(stripOuterQuotes(value), predicate)) return true;
+			if (matchesCommandLine(unwrapYamlScalar(directive.rest), predicate)) return true;
 		}
 	}
 	return false;
@@ -320,8 +469,13 @@ export async function hasWorkflowCommand(
  */
 export async function findTaskRunner(appPath: string, extraFiles: readonly string[] = []): Promise<CheckResult> {
 	// A rule line is `name [name...]:` or `::`; `NAME :=`, `::=` and `:::=` assign variables.
-	const targets =
-		(await readBoundedText(path.join(appPath, "Makefile")))?.match(/^[\w%$][\w./ \t%$()-]*:(?!:*=)/gm)?.length ?? 0;
+	const makefile = await readBoundedText(path.join(appPath, "Makefile"));
+	let targets = 0;
+	if (makefile) {
+		for (const line of makefile.split(LINE_SPLIT_RE)) {
+			if (MAKEFILE_TARGET_RE.test(line)) targets++;
+		}
+	}
 	if (targets > 0)
 		return {
 			pass: true,

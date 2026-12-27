@@ -121,3 +121,25 @@ test("discoverApps handles blank-line-heavy Cargo and pyproject manifests in lin
 	expect(res.apps[0]?.name).toBe("linear-rs");
 	expect(Date.now() - start).toBeLessThan(1000);
 });
+
+test("discoverApps skips oversized package.json, Cargo.toml, and pyproject.toml manifests", async () => {
+	const pad = "x".repeat(1024 * 1024 + 16);
+
+	const nodeDir = await mkdtemp(join(tmpdir(), "readiness-big-node-"));
+	directories.push(nodeDir);
+	await Bun.write(join(nodeDir, "package.json"), JSON.stringify({ name: "oversized-node", pad }));
+	const nodeRes = await discoverApps(nodeDir);
+	expect(nodeRes.apps[0]?.name).not.toBe("oversized-node");
+
+	const rustDir = await mkdtemp(join(tmpdir(), "readiness-big-rust-"));
+	directories.push(rustDir);
+	await Bun.write(join(rustDir, "Cargo.toml"), `[package]\nname = "oversized-rust"\n#${pad}\n`);
+	const rustRes = await discoverApps(rustDir);
+	expect(rustRes.apps[0]?.name).not.toBe("oversized-rust");
+
+	const pyDir = await mkdtemp(join(tmpdir(), "readiness-big-py-"));
+	directories.push(pyDir);
+	await Bun.write(join(pyDir, "pyproject.toml"), `[project]\nname = "oversized-py"\n#${pad}\n`);
+	const pyRes = await discoverApps(pyDir);
+	expect(pyRes.apps[0]?.name).not.toBe("oversized-py");
+});

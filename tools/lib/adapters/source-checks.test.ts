@@ -462,16 +462,153 @@ test("rust and java parity runners detect configured libraries and tasks", async
 		).pass,
 	).toBe(true);
 
-	// Adversarial large whitespace-heavy inputs must complete quickly (no quadratic backtracking).
+	expect(
+		(
+			await run(rustAdapter, "ci-runs-tests", {
+				"Cargo.toml": rustCargo,
+				".github/workflows/ci.yml": "steps:\n  - name: cargo test\n  - uses: actions/checkout@v4\n",
+			})
+		).pass,
+	).toBe(false);
+	expect(
+		(
+			await run(rustAdapter, "ci-runs-tests", {
+				"Cargo.toml": rustCargo,
+				".github/workflows/ci.yml": "steps:\n  - run: cargo test --no-run\n",
+			})
+		).pass,
+	).toBe(false);
+	expect(
+		(
+			await run(rustAdapter, "ci-runs-tests", {
+				"Cargo.toml": rustCargo,
+				".github/workflows/ci.yml": 'steps:\n  - run: echo "a; cargo test ; b"\n',
+			})
+		).pass,
+	).toBe(false);
+	expect(
+		(
+			await run(rustAdapter, "ci-tasks-aligned", {
+				"Cargo.toml": rustCargo,
+				".github/workflows/ci.yml": 'steps:\n  - run: echo "a; cargo test ; b"\n',
+			})
+		).pass,
+	).toBe(false);
+	expect(
+		(
+			await run(rustAdapter, "ci-runs-tests", {
+				"Cargo.toml": rustCargo,
+				".github/workflows/ci.yml": 'steps:\n  - run: FOO="a b" cargo test\n',
+			})
+		).pass,
+	).toBe(true);
+	expect(
+		(
+			await run(rustAdapter, "ci-tasks-aligned", {
+				"Cargo.toml": rustCargo,
+				".github/workflows/ci.yml": 'steps:\n  - run: "cargo test" # x\n',
+			})
+		).pass,
+	).toBe(true);
+	expect(
+		(
+			await run(rustAdapter, "ci-runs-tests", {
+				"Cargo.toml": rustCargo,
+				".github/workflows/ci.yml": "steps:\n  - run: cargo test\n",
+			})
+		).pass,
+	).toBe(true);
+	expect(
+		(
+			await run(javaAdapter, "ci-runs-tests", {
+				"pom.xml": pom,
+				".github/workflows/ci.yml": 'steps:\n  - run: echo "help && mvn test && more"\n',
+			})
+		).pass,
+	).toBe(false);
+	expect(
+		(
+			await run(javaAdapter, "ci-tasks-aligned", {
+				"pom.xml": pom,
+				".github/workflows/ci.yml": 'steps:\n  - run: echo "help && mvn test && more"\n',
+			})
+		).pass,
+	).toBe(false);
+	expect(
+		(
+			await run(javaAdapter, "ci-runs-tests", {
+				"pom.xml": pom,
+				".github/workflows/ci.yml": "steps:\n  - run: | # tests\n      mvn -B clean verify\n",
+			})
+		).pass,
+	).toBe(true);
+	expect(
+		(
+			await run(javaAdapter, "ci-runs-tests", {
+				"pom.xml": pom,
+				".github/workflows/ci.yml": "steps:\n  - run: ./gradlew check\n",
+			})
+		).pass,
+	).toBe(false);
+	expect(
+		(
+			await run(javaAdapter, "ci-runs-tests", {
+				"pom.xml": pom,
+				".github/workflows/ci.yml": "steps:\n  - run: mvn -DskipTests verify\n",
+			})
+		).pass,
+	).toBe(false);
+	expect(
+		(
+			await run(javaAdapter, "ci-runs-tests", {
+				"build.gradle": "plugins { id 'java' }\n",
+				".github/workflows/ci.yml": "steps:\n  - run: mvn verify\n",
+			})
+		).pass,
+	).toBe(false);
+	expect(
+		(
+			await run(javaAdapter, "ci-runs-tests", {
+				"build.gradle": "plugins { id 'java' }\n",
+				".github/workflows/ci.yml": "steps:\n  - run: ./gradlew assemble -x test\n",
+			})
+		).pass,
+	).toBe(false);
+	expect(
+		(
+			await run(javaAdapter, "ci-runs-tests", {
+				"build.gradle": "plugins { id 'java' }\n",
+				".github/workflows/ci.yml": "steps:\n  - run: ./gradlew check -x test\n",
+			})
+		).pass,
+	).toBe(false);
+	expect(
+		(
+			await run(javaAdapter, "ci-runs-tests", {
+				"build.gradle": "plugins { id 'java' }\n",
+				".github/workflows/ci.yml": "steps:\n  - run: ./gradlew build -x test\n",
+			})
+		).pass,
+	).toBe(false);
+
+	// Adversarial large whitespace-heavy and embedded line-separator inputs must complete quickly (no quadratic backtracking).
 	const start = Date.now();
 	expect(
 		(
 			await run(javaAdapter, "ci-runs-tests", {
 				"build.gradle": "",
-				".github/workflows/ci.yml": `gradlew ${"a ".repeat(60000)}\n`,
+				".github/workflows/ci.yml": `steps:\n  - run: gradlew ${"a ".repeat(60000)}\n`,
 			})
 		).pass,
 	).toBe(false);
+	expect(
+		(
+			await run(javaAdapter, "ci-runs-tests", {
+				"build.gradle": "",
+				".github/workflows/ci.yml": `steps:\n  - run: gradlew ${"a ".repeat(2000)} test\n`,
+			})
+		).pass,
+	).toBe(true);
 	expect(
 		(
 			await run(rustAdapter, "common-aliases", {
@@ -480,4 +617,15 @@ test("rust and java parity runners detect configured libraries and tasks", async
 		).pass,
 	).toBe(false);
 	expect(Date.now() - start).toBeLessThan(1000);
+
+	const c10Start = Date.now();
+	expect(
+		(
+			await run(javaAdapter, "ci-runs-tests", {
+				"build.gradle": "",
+				".github/workflows/ci.yml": `steps:\n  - run: ${" #".repeat(80000)}\r\n  - run: ${" ".repeat(160000)}\u2028\n`,
+			})
+		).pass,
+	).toBe(false);
+	expect(Date.now() - c10Start).toBeLessThan(500);
 });
