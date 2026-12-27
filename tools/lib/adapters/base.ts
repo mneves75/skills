@@ -310,7 +310,7 @@ function extractWorkflowRunScripts(parsed: unknown): string[] {
 	return out;
 }
 
-function isHeredocDelimiterStop(ch: string): boolean {
+function isShellWordStop(ch: string): boolean {
 	return (
 		ch === " " ||
 		ch === "\t" ||
@@ -320,9 +320,25 @@ function isHeredocDelimiterStop(ch: string): boolean {
 		ch === "|" ||
 		ch === "&" ||
 		ch === "<" ||
-		ch === ">" ||
-		ch === "#"
+		ch === ">"
 	);
+}
+
+function skipInlineSpaceAndContinuations(script: string, start: number): number {
+	let p = start;
+	while (p < script.length) {
+		const ch = script[p] ?? "";
+		if (ch === " " || ch === "\t") {
+			p++;
+		} else if (ch === "\\" && script[p + 1] === "\n") {
+			p += 2;
+		} else if (ch === "\\" && script[p + 1] === "\r" && script[p + 2] === "\n") {
+			p += 3;
+		} else {
+			break;
+		}
+	}
+	return p;
 }
 
 function parseHeredocOperator(
@@ -336,7 +352,7 @@ function parseHeredocOperator(
 		stripTabs = true;
 		p++;
 	}
-	while (p < script.length && (script[p] === " " || script[p] === "\t")) p++;
+	p = skipInlineSpaceAndContinuations(script, p);
 	let delimiter = "";
 	let quote: "" | "'" | '"' = "";
 	let sawDelimiter = false;
@@ -351,8 +367,14 @@ function parseHeredocOperator(
 		}
 		if (quote === '"') {
 			if (ch === "\\" && p + 1 < script.length) {
-				delimiter += script[p + 1] ?? "";
-				p += 2;
+				if (script[p + 1] === "\r" && script[p + 2] === "\n") {
+					p += 3;
+				} else if (script[p + 1] === "\n") {
+					p += 2;
+				} else {
+					delimiter += script[p + 1] ?? "";
+					p += 2;
+				}
 			} else if (ch === '"') {
 				quote = "";
 				p++;
@@ -363,6 +385,14 @@ function parseHeredocOperator(
 			continue;
 		}
 		if (ch === "\\" && p + 1 < script.length) {
+			if (script[p + 1] === "\r" && script[p + 2] === "\n") {
+				p += 3;
+				continue;
+			}
+			if (script[p + 1] === "\n") {
+				p += 2;
+				continue;
+			}
 			sawDelimiter = true;
 			quoted = true;
 			delimiter += script[p + 1] ?? "";
@@ -376,7 +406,8 @@ function parseHeredocOperator(
 			p++;
 			continue;
 		}
-		if (isHeredocDelimiterStop(ch)) break;
+		if (ch === "#" && !sawDelimiter) break;
+		if (isShellWordStop(ch)) break;
 		sawDelimiter = true;
 		delimiter += ch;
 		p++;
@@ -393,7 +424,8 @@ function endsWithOddBackslashes(line: string): boolean {
 function consumeHeredocs(script: string, start: number, queue: readonly HeredocSpec[]): number {
 	let p = start;
 	for (const { delimiter, stripTabs, quoted } of queue) {
-		let continued = false;
+		let logicalLine = "";
+		let tooLong = false;
 		while (p < script.length) {
 			const nl = script.indexOf("\n", p);
 			const lineEnd = nl === -1 ? script.length : nl;
@@ -405,8 +437,25 @@ function consumeHeredocs(script: string, start: number, queue: readonly HeredocS
 				line = line.slice(s);
 			}
 			p = nl === -1 ? script.length : nl + 1;
-			if (!continued && line === delimiter) break;
-			continued = !quoted && endsWithOddBackslashes(line);
+			if (!quoted && endsWithOddBackslashes(line)) {
+				const part = line.slice(0, -1);
+				if (!tooLong) {
+					if (logicalLine.length + part.length > delimiter.length) {
+						tooLong = true;
+						logicalLine = "";
+					} else {
+						logicalLine += part;
+					}
+				}
+				continue;
+			}
+			if (!tooLong) {
+				if (logicalLine.length + line.length === delimiter.length && logicalLine + line === delimiter) {
+					break;
+				}
+			}
+			logicalLine = "";
+			tooLong = false;
 		}
 	}
 	return p;
@@ -444,9 +493,9 @@ function skipArithmetic(script: string, start: number): number {
 }
 
 function consumeShellWord(script: string, start: number): number {
-	let p = start;
-	while (p < script.length && (script[p] === " " || script[p] === "\t")) p++;
+	let p = skipInlineSpaceAndContinuations(script, start);
 	let quote: "" | "'" | '"' = "";
+	let sawWord = false;
 	while (p < script.length) {
 		const ch = script[p] ?? "";
 		if (quote === "'") {
@@ -455,27 +504,48 @@ function consumeShellWord(script: string, start: number): number {
 			continue;
 		}
 		if (quote === '"') {
-			if (ch === "\\" && p + 1 < script.length) p += 2;
-			else {
+			if (ch === "\\" && p + 1 < script.length) {
+				if (script[p + 1] === "\r" && script[p + 2] === "\n") {
+					p += 3;
+				} else if (script[p + 1] === "\n") {
+					p += 2;
+				} else {
+					sawWord = true;
+					p += 2;
+				}
+			} else {
 				if (ch === '"') quote = "";
 				p++;
 			}
 			continue;
 		}
 		if (ch === "\\" && p + 1 < script.length) {
+			if (script[p + 1] === "\r" && script[p + 2] === "\n") {
+				p += 3;
+				continue;
+			}
+			if (script[p + 1] === "\n") {
+				p += 2;
+				continue;
+			}
+			sawWord = true;
 			p += 2;
 			continue;
 		}
 		if (ch === "$" && script[p + 1] === "(" && script[p + 2] === "(") {
+			sawWord = true;
 			p = skipArithmetic(script, p + 3);
 			continue;
 		}
 		if (ch === "'" || ch === '"') {
+			sawWord = true;
 			quote = ch;
 			p++;
 			continue;
 		}
-		if (isHeredocDelimiterStop(ch)) break;
+		if (ch === "#" && !sawWord) break;
+		if (isShellWordStop(ch)) break;
+		sawWord = true;
 		p++;
 	}
 	return p;

@@ -938,6 +938,110 @@ test("rust and java parity runners detect configured libraries and tasks", async
 			).pass,
 		).toBe(false);
 	}
+	for (const continuedRedir of ["cargo > \\\n  test", "cargo <<< \\\n  test"]) {
+		const indented = continuedRedir
+			.split("\n")
+			.map((l) => `      ${l}`)
+			.join("\n");
+		expect(
+			(
+				await run(rustAdapter, "ci-runs-tests", {
+					"Cargo.toml": rustCargo,
+					".github/workflows/ci.yml": `steps:\n  - run: |\n${indented}\n`,
+				})
+			).pass,
+		).toBe(false);
+		expect(
+			(
+				await run(rustAdapter, "ci-tasks-aligned", {
+					"Cargo.toml": rustCargo,
+					".github/workflows/ci.yml": `steps:\n  - run: |\n${indented}\n`,
+				})
+			).pass,
+		).toBe(false);
+	}
+	expect(
+		(
+			await run(rustAdapter, "ci-runs-tests", {
+				"Cargo.toml": rustCargo,
+				".github/workflows/ci.yml": "steps:\n  - run: |\n      cargo > foo\\\n      bar test\n",
+			})
+		).pass,
+	).toBe(true);
+	expect(
+		(
+			await run(rustAdapter, "ci-tasks-aligned", {
+				"Cargo.toml": rustCargo,
+				".github/workflows/ci.yml": "steps:\n  - run: |\n      cargo > foo\\\n      bar test\n",
+			})
+		).pass,
+	).toBe(true);
+	expect(
+		(
+			await run(rustAdapter, "ci-runs-tests", {
+				"Cargo.toml": rustCargo,
+				".github/workflows/ci.yml": "steps:\n  - run: cargo test <<<foo#bar --help\n",
+			})
+		).pass,
+	).toBe(false);
+	expect(
+		(
+			await run(rustAdapter, "ci-tasks-aligned", {
+				"Cargo.toml": rustCargo,
+				".github/workflows/ci.yml": "steps:\n  - run: cargo test <<<foo#bar --help\n",
+			})
+		).pass,
+	).toBe(false);
+	expect(
+		(
+			await run(rustAdapter, "ci-runs-tests", {
+				"Cargo.toml": rustCargo,
+				".github/workflows/ci.yml": "steps:\n  - run: cargo test <<<foo#bar -- --nocapture\n",
+			})
+		).pass,
+	).toBe(true);
+	expect(
+		(
+			await run(rustAdapter, "ci-tasks-aligned", {
+				"Cargo.toml": rustCargo,
+				".github/workflows/ci.yml": "steps:\n  - run: cargo test <<<foo#bar -- --nocapture\n",
+			})
+		).pass,
+	).toBe(true);
+	expect(
+		(
+			await run(rustAdapter, "ci-runs-tests", {
+				"Cargo.toml": rustCargo,
+				".github/workflows/ci.yml": "steps:\n  - run: |\n      cat <<EOF\n      EO\\\n      F\n      cargo test\n",
+			})
+		).pass,
+	).toBe(true);
+	expect(
+		(
+			await run(rustAdapter, "ci-tasks-aligned", {
+				"Cargo.toml": rustCargo,
+				".github/workflows/ci.yml": "steps:\n  - run: |\n      cat <<EOF\n      EO\\\n      F\n      cargo test\n",
+			})
+		).pass,
+	).toBe(true);
+	expect(
+		(
+			await run(rustAdapter, "ci-runs-tests", {
+				"Cargo.toml": rustCargo,
+				".github/workflows/ci.yml":
+					"steps:\n  - run: |\n      cat <<'EOF'\n      EO\\\n      F\n      cargo test\n      EOF\n",
+			})
+		).pass,
+	).toBe(false);
+	expect(
+		(
+			await run(rustAdapter, "ci-tasks-aligned", {
+				"Cargo.toml": rustCargo,
+				".github/workflows/ci.yml":
+					"steps:\n  - run: |\n      cat <<'EOF'\n      EO\\\n      F\n      cargo test\n      EOF\n",
+			})
+		).pass,
+	).toBe(false);
 	expect(
 		(
 			await run(javaAdapter, "ci-runs-tests", {
