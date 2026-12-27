@@ -8,11 +8,11 @@
  * while inheriting common patterns from the shared check library.
  */
 
-import { lstat, readdir } from "node:fs/promises";
+import { readdir } from "node:fs/promises";
 import path from "node:path";
 import type { CheckResult, CheckRunner, LanguageAdapter } from "../check-registry.js";
 import { sharedChecks } from "../checks/shared.js";
-import { fileExists, readText } from "../files.js";
+import { fileExists, readBoundedText } from "../files.js";
 import type { Language } from "../language-detection.js";
 
 // ============================================================================
@@ -152,14 +152,6 @@ function stripStringLiterals(line: string, file: string): string {
 	return line.replace(code, (match, literal) => (literal === undefined ? match : '""'));
 }
 
-const MAX_SCAN_BYTES = 1024 * 1024;
-
-async function readScanText(filePath: string): Promise<string | null> {
-	const stat = await lstat(filePath).catch(() => null);
-	if (!stat?.isFile() || stat.size > MAX_SCAN_BYTES) return null;
-	return readText(filePath);
-}
-
 /**
  * Return true when any regular file under `root` matching `predicate` has a line matching `pattern`.
  * Hidden directories, SCAN_SKIP_DIRS, symlinks, and files larger than MAX_SCAN_BYTES are skipped.
@@ -176,7 +168,7 @@ export async function hasMatchingFileContent(
 		if (entry.isDirectory()) {
 			if (await hasMatchingFileContent(full, predicate, pattern)) return true;
 		} else if (entry.isFile() && predicate(entry.name)) {
-			const text = await readScanText(full);
+			const text = await readBoundedText(full);
 			if (text === null) continue;
 			for (const line of text.split("\n")) {
 				if (pattern.test(line)) return true;
@@ -198,7 +190,7 @@ export async function countSourceMatches(
 ): Promise<number> {
 	let count = 0;
 	for await (const file of sourceFiles(root, new Set(extensions), options)) {
-		const text = await readScanText(file);
+		const text = await readBoundedText(file);
 		if (text === null) continue;
 		for (const line of text.split("\n")) {
 			if (pattern.test(stripStringLiterals(line, file))) count++;
@@ -218,7 +210,7 @@ export async function hasSourceMatch(
 	options?: SourceScanOptions,
 ): Promise<boolean> {
 	for await (const file of sourceFiles(root, new Set(extensions), options)) {
-		const text = await readScanText(file);
+		const text = await readBoundedText(file);
 		if (text === null) continue;
 		for (const line of text.split("\n")) {
 			if (pattern.test(stripStringLiterals(line, file))) return true;
@@ -238,11 +230,85 @@ export async function hasWorkflowMatch(
 	for (const entry of entries) {
 		if (!entry.isFile()) continue;
 		if (!entry.name.endsWith(".yml") && !entry.name.endsWith(".yaml")) continue;
-		const text = await readScanText(path.join(workflowsDir, entry.name));
+		const text = await readBoundedText(path.join(workflowsDir, entry.name));
 		if (text === null) continue;
 		for (const line of text.split("\n")) {
 			const matched = typeof pattern === "function" ? pattern(line) : pattern.test(line);
 			if (matched) return true;
+		}
+	}
+	return false;
+}
+
+function stripOuterQuotes(value: string): string {
+	if (value.length >= 2) {
+		const first = value[0];
+		const last = value[value.length - 1];
+		if ((first === "'" && last === "'") || (first === '"' && last === '"')) {
+			return value.slice(1, -1);
+		}
+	}
+	return value;
+}
+
+function matchesCommandLine(rawLine: string, predicate: (cmd: string, args: readonly string[]) => boolean): boolean {
+	const stripped = rawLine
+		.trim()
+		.replace(/(?:^|[ \t])#.*$/, "")
+		.trim();
+	if (!stripped) return false;
+	for (const segment of stripped.split(/&&|\|\||[;|]/)) {
+		const tokens = segment
+			.trim()
+			.split(/[ \t]+/)
+			.filter(Boolean);
+		let idx = 0;
+		while (idx < tokens.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[idx] ?? "")) {
+			idx++;
+		}
+		const cmd = tokens[idx];
+		if (cmd && predicate(cmd, tokens.slice(idx + 1))) return true;
+	}
+	return false;
+}
+
+/**
+ * Return true when any regular `.yml`/`.yaml` workflow directly inside `workflowsDir` executes a `run:` command
+ * matching `predicate`. Comments, `name:`/`id:`/`uses:` values, and non-command lines are ignored.
+ */
+export async function hasWorkflowCommand(
+	workflowsDir: string,
+	predicate: (cmd: string, args: readonly string[]) => boolean,
+): Promise<boolean> {
+	const entries = await readdir(workflowsDir, { withFileTypes: true }).catch(() => []);
+	for (const entry of entries) {
+		if (!entry.isFile()) continue;
+		if (!entry.name.endsWith(".yml") && !entry.name.endsWith(".yaml")) continue;
+		const text = await readBoundedText(path.join(workflowsDir, entry.name));
+		if (text === null) continue;
+		let inRunBlock = false;
+		let runIndent = 0;
+		for (const rawLine of text.split("\n")) {
+			const line = rawLine.endsWith("\r") ? rawLine.slice(0, -1) : rawLine;
+			if (inRunBlock) {
+				if (!line.trim()) continue;
+				const indent = line.length - line.trimStart().length;
+				if (indent > runIndent) {
+					if (matchesCommandLine(line, predicate)) return true;
+					continue;
+				}
+				inRunBlock = false;
+			}
+			const runMatch = /^([ \t]*(?:-[ \t]+)?)run:[ \t]*(.*)$/.exec(line);
+			if (!runMatch) continue;
+			const keyIndent = (runMatch[1] ?? "").length;
+			const value = (runMatch[2] ?? "").trim();
+			if (/^[|>][+-]?\d*$/.test(value)) {
+				inRunBlock = true;
+				runIndent = keyIndent;
+				continue;
+			}
+			if (matchesCommandLine(stripOuterQuotes(value), predicate)) return true;
 		}
 	}
 	return false;
@@ -255,7 +321,7 @@ export async function hasWorkflowMatch(
 export async function findTaskRunner(appPath: string, extraFiles: readonly string[] = []): Promise<CheckResult> {
 	// A rule line is `name [name...]:` or `::`; `NAME :=`, `::=` and `:::=` assign variables.
 	const targets =
-		(await readScanText(path.join(appPath, "Makefile")))?.match(/^[\w%$][\w./ \t%$()-]*:(?!:*=)/gm)?.length ?? 0;
+		(await readBoundedText(path.join(appPath, "Makefile")))?.match(/^[\w%$][\w./ \t%$()-]*:(?!:*=)/gm)?.length ?? 0;
 	if (targets > 0)
 		return {
 			pass: true,

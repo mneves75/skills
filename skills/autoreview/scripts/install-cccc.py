@@ -46,6 +46,11 @@ def download(url: str) -> bytes:
     return data
 
 
+def _validate_cache_dir(cache_dir: Path) -> None:
+    if os.path.lexists(cache_dir) and (cache_dir.is_symlink() or not cache_dir.is_dir()):
+        raise ValueError(f"Refusing invalid or symlinked cache directory: {cache_dir}")
+
+
 def _load_cached_archive(cached: Path) -> bytes | None:
     if not os.path.lexists(cached):
         return None
@@ -57,8 +62,7 @@ def _load_cached_archive(cached: Path) -> bytes | None:
 
 
 def _store_cached_archive(cache_dir: Path, asset: str, data: bytes) -> None:
-    if os.path.lexists(cache_dir) and cache_dir.is_symlink():
-        raise ValueError(f"Refusing symlinked cache directory: {cache_dir}")
+    _validate_cache_dir(cache_dir)
     cache_dir.mkdir(parents=True, exist_ok=True)
     target_path = cache_dir / asset
     if os.path.lexists(target_path) and target_path.is_symlink():
@@ -87,6 +91,8 @@ def install(
         raise FileExistsError(f"Refusing to replace {destination}")
     if not destination.parent.is_dir():
         raise FileNotFoundError(f"Destination directory must already exist: {destination.parent}")
+    if cache_dir is not None:
+        _validate_cache_dir(cache_dir)
     asset = f"cccc-v{pin['version']}-{triple}.tar.gz"
     url = f"https://github.com/moznion/cccc/releases/download/v{pin['version']}/{asset}"
     cached = (cache_dir / asset) if cache_dir is not None else None

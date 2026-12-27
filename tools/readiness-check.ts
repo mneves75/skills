@@ -265,18 +265,26 @@ function refuseSymlink(targetPath: string): fs.Stats | null {
 	}
 }
 
+function isMacOsSystemRootSymlink(ancestorPath: string): boolean {
+	if (process.platform !== "darwin") return false;
+	if (ancestorPath !== "/var" && ancestorPath !== "/tmp" && ancestorPath !== "/etc") return false;
+	try {
+		return fs.readlinkSync(ancestorPath) === `private${ancestorPath}`;
+	} catch {
+		return false;
+	}
+}
+
 function refuseSymlinkAncestors(targetPath: string, baseDir: string): void {
-	const resolvedBase = path.resolve(baseDir);
-	const resolvedTarget = path.resolve(resolvedBase, targetPath);
-	refuseSymlink(path.dirname(resolvedTarget));
-	const rel = path.relative(resolvedBase, resolvedTarget);
-	if (rel && !rel.startsWith("..") && !path.isAbsolute(rel)) {
-		let current = resolvedBase;
-		for (const segment of rel.split(path.sep)) {
-			if (!segment || segment === ".") continue;
-			current = path.join(current, segment);
-			refuseSymlink(current);
-		}
+	const resolvedTarget = path.resolve(baseDir, targetPath);
+	const { root } = path.parse(resolvedTarget);
+	const segments = resolvedTarget.slice(root.length).split(path.sep).filter(Boolean);
+	let current = root;
+	for (let i = 0; i < segments.length; i++) {
+		current = path.join(current, segments[i] ?? "");
+		const isFinal = i === segments.length - 1;
+		if (!isFinal && isMacOsSystemRootSymlink(current)) continue;
+		refuseSymlink(current);
 	}
 }
 

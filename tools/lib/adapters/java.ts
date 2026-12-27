@@ -21,8 +21,20 @@ import {
 	createLanguageAdapter,
 	findTaskRunner,
 	hasMatchingFile,
-	hasWorkflowMatch,
+	hasWorkflowCommand,
 } from "./base.js";
+
+function isMavenCmd(cmd: string): boolean {
+	return cmd === "mvn" || cmd === "mvnw" || cmd === "./mvnw" || cmd.endsWith("/mvnw");
+}
+
+function isGradleCmd(cmd: string): boolean {
+	return cmd === "gradle" || cmd === "gradlew" || cmd === "./gradlew" || cmd.endsWith("/gradlew");
+}
+
+function hasGradleTask(args: readonly string[], tasks: readonly string[]): boolean {
+	return args.some((a) => tasks.includes(a) || tasks.some((t) => a.endsWith(`:${t}`)));
+}
 
 async function readJavaBuildText(appPath: string): Promise<string> {
 	const buildSystem = await detectBuildSystem(appPath);
@@ -567,11 +579,11 @@ const javaSpecificRunners: Record<string, CheckRunner> = {
 			return { pass: false, details: "No CI workflows" };
 		}
 
-		const found = await hasWorkflowMatch(
+		const found = await hasWorkflowCommand(
 			workflowsDir,
-			(line) =>
-				/\bmvn[ \t]+(?:test|verify)\b/.test(line) ||
-				(/(?:^|[\s"'`])(?:\.\/)?gradlew?(?:[ \t]+|$)/.test(line) && /\btest\b/.test(line)),
+			(cmd, args) =>
+				(isMavenCmd(cmd) && args.some((a) => a === "test" || a === "verify")) ||
+				(isGradleCmd(cmd) && hasGradleTask(args, ["test", "check"])),
 		);
 		return { pass: found, details: found ? "Tests in CI" : "No tests in CI" };
 	},
@@ -731,18 +743,14 @@ const javaSpecificRunners: Record<string, CheckRunner> = {
 			return { pass: false, details: "Build file missing" };
 		}
 		const hasMakefile = await fileExists(path.join(ctx.app.path, "Makefile"));
-		const aligned = await hasWorkflowMatch(workflowsDir, (line) => {
-			if (buildSystem.type === "maven" && /\bmvn[ \t]+(?:test|verify|package|compile)\b/.test(line)) {
-				return true;
+		const aligned = await hasWorkflowCommand(workflowsDir, (cmd, args) => {
+			if (buildSystem.type === "maven" && isMavenCmd(cmd)) {
+				return args.some((a) => a === "test" || a === "verify" || a === "package" || a === "compile");
 			}
-			if (
-				buildSystem.type === "gradle" &&
-				/(?:^|[\s"'`])(?:\.\/)?gradlew?(?:[ \t]+|$)/.test(line) &&
-				/\b(?:test|check|build)\b/.test(line)
-			) {
-				return true;
+			if (buildSystem.type === "gradle" && isGradleCmd(cmd)) {
+				return hasGradleTask(args, ["test", "check", "build", "assemble"]);
 			}
-			return hasMakefile && /\bmake[ \t]+(?:test|build|lint)\b/.test(line);
+			return hasMakefile && cmd === "make" && args.some((a) => a === "test" || a === "build" || a === "lint");
 		});
 		if (aligned) {
 			return {

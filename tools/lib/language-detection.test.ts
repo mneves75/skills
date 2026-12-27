@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { detectLanguage } from "./language-detection.js";
@@ -48,5 +48,20 @@ test("detectLanguage distinguishes typescript CI signals when tsconfig.json exis
 		expect(result.signals.some((s) => s.source === "ci" && s.language === "typescript")).toBe(true);
 	} finally {
 		await rm(dir, { recursive: true, force: true });
+	}
+});
+
+test("detectLanguage ignores symlinked workflow files", async () => {
+	const dir = await mkdtemp(join(tmpdir(), "readiness-lang-sym-"));
+	const outside = await mkdtemp(join(tmpdir(), "readiness-lang-out-"));
+	try {
+		await mkdir(join(dir, ".github", "workflows"), { recursive: true });
+		await Bun.write(join(outside, "target.yml"), "steps:\n  - run: cargo test\n");
+		await symlink(join(outside, "target.yml"), join(dir, ".github", "workflows", "ci.yml"));
+		const result = await detectLanguage(dir);
+		expect(result.signals.filter((s) => s.source === "ci")).toEqual([]);
+	} finally {
+		await rm(dir, { recursive: true, force: true });
+		await rm(outside, { recursive: true, force: true });
 	}
 });

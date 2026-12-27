@@ -171,3 +171,11 @@ dependencies = ["structlog", "sentry-sdk", "zope.interface[docs]>=6.0,<7"]
 	expect((await sharedChecks["structured-logging"]?.(ctx))?.pass).toBe(true);
 	expect((await sharedChecks["error-tracking"]?.(ctx))?.pass).toBe(true);
 });
+
+test("parsePyProject parses adversarial long PEP 508 operator runs in linear time", async () => {
+	const hostile = `${"=".repeat(80000)}pkg`;
+	const start = Date.now();
+	const parsed = await parse(`[project]\nname = "fast"\ndependencies = ["${hostile}"]\n`);
+	expect(parsed?.name).toBe("fast");
+	expect(Date.now() - start).toBeLessThan(500);
+});

@@ -7,6 +7,7 @@
  * Also supports requirements.txt as fallback.
  */
 
+import { readBoundedText } from "../../files.js";
 import { parseSafeToml } from "./toml.js";
 import type { Dependency, DependencyManifest, ManifestType } from "./types.js";
 
@@ -57,12 +58,10 @@ interface PoetryDep {
  */
 export async function parsePyProject(filepath: string): Promise<DependencyManifest | null> {
 	try {
-		const file = Bun.file(filepath);
-		if (!(await file.exists())) {
+		const content = await readBoundedText(filepath);
+		if (content === null) {
 			return null;
 		}
-
-		const content = await file.text();
 		const pyproject = parseSafeToml(content) as PyProject | null;
 		if (!pyproject) return null;
 
@@ -188,12 +187,10 @@ export async function parsePyProject(filepath: string): Promise<DependencyManife
  */
 export async function parseRequirementsTxt(filepath: string): Promise<DependencyManifest | null> {
 	try {
-		const file = Bun.file(filepath);
-		if (!(await file.exists())) {
+		const content = await readBoundedText(filepath);
+		if (content === null) {
 			return null;
 		}
-
-		const content = await file.text();
 		const dependencies: Dependency[] = [];
 
 		for (const line of content.split("\n")) {
@@ -255,14 +252,19 @@ function parsePep508(spec: string): Dependency | null {
 		}
 		name = extrasMatch[1] ?? name;
 	} else {
-		// Parse version constraint
-		const versionMatch = name.match(/^([a-zA-Z0-9_.-]+)([><=!~].+)$/);
-		if (versionMatch) {
-			name = versionMatch[1] ?? name;
-			version = versionMatch[2] ?? version;
+		// Parse version constraint in linear time without backtracking on operator runs.
+		const opIdx = name.search(/[><=!~]/);
+		if (opIdx !== -1) {
+			const prefix = name.slice(0, opIdx).trim();
+			const rest = name.slice(opIdx).trim();
+			if (/^[a-zA-Z0-9_.-]+$/.test(prefix) && rest && !rest.includes("\n")) {
+				name = prefix;
+				version = rest;
+			} else {
+				name = prefix;
+			}
 		} else {
-			// No version, just package name
-			name = name.replace(/[><=!~].*$/, "").trim();
+			name = name.trim();
 		}
 	}
 

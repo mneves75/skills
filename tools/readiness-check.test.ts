@@ -461,15 +461,15 @@ test("direct adapter calls honor staticOnly without skipBuild or skipTests", asy
 		await Bun.write(join(directory, "pom.xml"), "<project></project>");
 		await Bun.write(join(directory, "CLAUDE.md"), "# Direct\n");
 
-		const serialChecks = [
-			"zero-lint-errors",
-			"build-succeeds",
-			"deps-installed",
-			"tests-pass",
-			"tests-fast",
-			"claude-md-recent",
-		];
 		const adapters = [typescriptAdapter, javascriptAdapter, goAdapter, pythonAdapter, rustAdapter, javaAdapter];
+		const expectedChecks: Record<string, readonly string[]> = {
+			typescript: ["zero-lint-errors", "build-succeeds", "tests-pass", "tests-fast", "claude-md-recent"],
+			javascript: ["zero-lint-errors", "build-succeeds", "tests-pass", "tests-fast", "claude-md-recent"],
+			go: ["zero-lint-errors", "build-succeeds", "tests-pass", "tests-fast", "claude-md-recent"],
+			python: ["zero-lint-errors", "build-succeeds", "tests-pass", "tests-fast", "claude-md-recent"],
+			rust: ["zero-lint-errors", "build-succeeds", "deps-installed", "tests-pass", "tests-fast", "claude-md-recent"],
+			java: ["zero-lint-errors", "build-succeeds", "deps-installed", "tests-pass", "tests-fast", "claude-md-recent"],
+		};
 		for (const adapter of adapters) {
 			const ctx: CheckContext = {
 				app: {
@@ -486,10 +486,10 @@ test("direct adapter calls honor staticOnly without skipBuild or skipTests", asy
 				repoRoot: directory,
 				options: { staticOnly: true },
 			};
-			for (const id of serialChecks) {
-				if (id === "deps-installed" && adapter.language !== "rust" && adapter.language !== "java") continue;
+			for (const id of expectedChecks[adapter.language] ?? []) {
 				const runner = adapter.getRunner(id);
-				if (!runner) continue;
+				expect(runner).toBeDefined();
+				if (!runner) throw new Error(`missing runner ${adapter.language}:${id}`);
 				const result = await runner(ctx);
 				expect({ language: adapter.language, id, skipped: result.skipped, details: result.details }).toMatchObject({
 					language: adapter.language,
@@ -498,6 +498,37 @@ test("direct adapter calls honor staticOnly without skipBuild or skipTests", asy
 				});
 			}
 		}
+
+		// Gradle npm-scripts must also honor staticOnly without invoking ./gradlew.
+		const gradleDir = await mkdtemp(join(tmpdir(), "readiness-static-gradle-"));
+		try {
+			await Bun.write(join(gradleDir, "build.gradle"), "plugins { id 'java' }\n");
+			await Bun.write(join(gradleDir, "gradlew"), "#!/bin/sh\nexit 99\n");
+			await chmod(join(gradleDir, "gradlew"), 0o755);
+			const gradleRunner = javaAdapter.getRunner("npm-scripts");
+			expect(gradleRunner).toBeDefined();
+			if (!gradleRunner) throw new Error("missing runner java:npm-scripts");
+			const gradleResult = await gradleRunner({
+				app: {
+					id: ".",
+					name: "g",
+					path: gradleDir,
+					relativePath: ".",
+					type: "app",
+					language: "java",
+					manifest: "build.gradle",
+					manifestPath: join(gradleDir, "build.gradle"),
+					isRoot: true,
+				},
+				repoRoot: gradleDir,
+				options: { staticOnly: true },
+			});
+			expect(gradleResult.pass).toBe(true);
+			expect(gradleResult.tool).toBe("Gradle");
+			expect(gradleResult.details).toContain("--static-only");
+		} finally {
+			await rm(gradleDir, { recursive: true, force: true });
+		}
 	} finally {
 		await rm(directory, { recursive: true, force: true });
 	}
@@ -505,10 +536,13 @@ test("direct adapter calls honor staticOnly without skipBuild or skipTests", asy
 
 test("checker refuses symlink targets for --output, parent directory, and .readiness-notes", async () => {
 	const directory = await mkdtemp(join(tmpdir(), "readiness-symlink-"));
+	const externalParent = await mkdtemp(join(tmpdir(), "readiness-external-parent-"));
 	const externalDir = await mkdtemp(join(tmpdir(), "readiness-external-"));
 	const victim = join(directory, "victim.txt");
 	const linkOut = join(directory, "out.json");
 	const parentLink = join(directory, "reports");
+	const dotdotLink = join(directory, "..weird");
+	const extLink = join(externalParent, "linkdir");
 	const notesLink = join(directory, ".readiness-notes");
 	try {
 		await Bun.write(join(directory, "package.json"), '{"name":"sym-fixture"}');
@@ -543,6 +577,44 @@ test("checker refuses symlink targets for --output, parent directory, and .readi
 		expect(parentErr).toContain("symlink");
 		expect(await Bun.file(join(externalDir, "out.json")).exists()).toBe(false);
 
+		// Folder names starting with ".." and external nested ancestor symlinks must also be rejected.
+		await symlink(externalDir, dotdotLink);
+		const dotdotRun = Bun.spawn(
+			[LAUNCHER, "--language=typescript", "--static-only", "--format=json", "--output=..weird/out.json"],
+			{
+				cwd: directory,
+				env: { ...process.env, PATH },
+				stdout: "ignore",
+				stderr: "pipe",
+			},
+		);
+		const dotdotErr = await new Response(dotdotRun.stderr).text();
+		expect(await dotdotRun.exited).toBe(2);
+		expect(dotdotErr).toContain("symlink");
+		expect(await Bun.file(join(externalDir, "out.json")).exists()).toBe(false);
+
+		await symlink(externalDir, extLink);
+		await mkdir(join(externalDir, "sub"), { recursive: true });
+		const extRun = Bun.spawn(
+			[
+				LAUNCHER,
+				"--language=typescript",
+				"--static-only",
+				"--format=json",
+				`--output=${join(extLink, "sub", "out.json")}`,
+			],
+			{
+				cwd: directory,
+				env: { ...process.env, PATH },
+				stdout: "ignore",
+				stderr: "pipe",
+			},
+		);
+		const extErr = await new Response(extRun.stderr).text();
+		expect(await extRun.exited).toBe(2);
+		expect(extErr).toContain("symlink");
+		expect(await Bun.file(join(externalDir, "sub", "out.json")).exists()).toBe(false);
+
 		await symlink(directory, notesLink);
 		const notesRun = Bun.spawn([LAUNCHER, "--language=typescript", "--static-only", "--notes", "--format=json"], {
 			cwd: directory,
@@ -555,6 +627,7 @@ test("checker refuses symlink targets for --output, parent directory, and .readi
 		expect(notesErr).toContain("symlink");
 	} finally {
 		await rm(directory, { recursive: true, force: true });
+		await rm(externalParent, { recursive: true, force: true });
 		await rm(externalDir, { recursive: true, force: true });
 	}
 }, 60000);

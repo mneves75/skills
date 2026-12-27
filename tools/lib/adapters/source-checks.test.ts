@@ -385,10 +385,25 @@ test("rust and java parity runners detect configured libraries and tasks", async
 		(
 			await run(rustAdapter, "ci-tasks-aligned", {
 				"Cargo.toml": rustCargo,
-				".github/workflows/ci.yml": "run: cargo test\n",
+				".github/workflows/ci.yml": "steps:\n  - name: cargo test\n  - uses: actions/checkout@v4\n",
+			})
+		).pass,
+	).toBe(false);
+	expect(
+		(
+			await run(rustAdapter, "ci-tasks-aligned", {
+				"Cargo.toml": rustCargo,
+				".github/workflows/ci.yml": "steps:\n  - run: |\n      cargo --locked clippy\n",
 			})
 		).pass,
 	).toBe(true);
+	expect(
+		(
+			await run(rustAdapter, "common-aliases", {
+				Makefile: `build:\n\ttrue\ntest:\n\ttrue\nlint:\n\ttrue\n#${"x".repeat(1024 * 1024 + 100)}\n`,
+			})
+		).pass,
+	).toBe(false);
 
 	const pom =
 		"<project><dependencies><dependency><artifactId>spring-security-core</artifactId></dependency><dependency><artifactId>hibernate-envers</artifactId></dependency><dependency><artifactId>growthbook</artifactId></dependency><dependency><artifactId>mockito-core</artifactId></dependency></dependencies></project>";
@@ -410,7 +425,31 @@ test("rust and java parity runners detect configured libraries and tasks", async
 		(
 			await run(javaAdapter, "ci-tasks-aligned", {
 				"pom.xml": pom,
-				".github/workflows/ci.yml": "run: mvn test\n",
+				".github/workflows/ci.yml": "steps:\n  - run: |\n      # mvn test\n",
+			})
+		).pass,
+	).toBe(false);
+	expect(
+		(
+			await run(javaAdapter, "ci-tasks-aligned", {
+				"pom.xml": pom,
+				".github/workflows/ci.yml": "steps:\n  - name: gradle build\n  - run: ./gradlew build\n",
+			})
+		).pass,
+	).toBe(false);
+	expect(
+		(
+			await run(javaAdapter, "ci-tasks-aligned", {
+				"pom.xml": pom,
+				".github/workflows/ci.yml": "steps:\n  - run: mvn -B clean verify\n",
+			})
+		).pass,
+	).toBe(true);
+	expect(
+		(
+			await run(javaAdapter, "ci-runs-tests", {
+				"pom.xml": pom,
+				".github/workflows/ci.yml": "steps:\n  - run: ./mvnw test\n",
 			})
 		).pass,
 	).toBe(true);
@@ -418,7 +457,7 @@ test("rust and java parity runners detect configured libraries and tasks", async
 		(
 			await run(javaAdapter, "ci-tasks-aligned", {
 				"build.gradle": "plugins { id 'java' }\n",
-				".github/workflows/ci.yml": "run: ./gradlew check\n",
+				".github/workflows/ci.yml": "steps:\n  - run: ./gradlew check\n",
 			})
 		).pass,
 	).toBe(true);

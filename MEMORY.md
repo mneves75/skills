@@ -16,13 +16,14 @@ measure whether a *target* codebase is ready for agents.
 
 - **3.1.0 candidate** (after 3.0.4 `9fa8182`): completes actionable `plans/009` backlog and audit
   hardening (`NV-2` base-commit `pr-evidence`, `H-1` `pstack` `bun audit` + Dependabot entries, `H-5`/
-  `C-3` `O_NOFOLLOW` reads & writes + ancestor symlink refusal, `H-6` 4 MiB `runCommand` cap, `H-7`/
+  `C-3` `O_NOFOLLOW` reads & writes + full ancestor symlink refusal, `H-6` 4 MiB `runCommand` cap, `H-7`/
   `C-2` invisible/bidi/tag stripping in `pr-wait`, `H-11`/`C-4` `srs_db.py` symlink refusal incl.
   `-journal` + `0700`/`0600` + `connect()` tightening, `H-12` `document.html` CSP incl. `base-uri`/
-  `form-action`, `C-1` 1 MiB scan cap + linear regexes), adds strict `--static-only`/`--no-exec`,
-  honest Rust/Java parity, recursive Bazel detection, 35 dead-key removals, memoized static
-  concurrency (6) + serial subprocess checks + `runCachedCommand`, `actions/cache@v5.1.0` (verified
-  `cccc` archive via `--cache-dir`) + parallel `agentskills validate`, Biome `preset: "recommended"`
+  `form-action`, `C-1`/`C-1b`/`C-1c` shared pre-read 1 MiB `readBoundedText` + `run:`-scoped
+  `hasWorkflowCommand` + linear `parsePep508`/`extractAppName`), adds strict `--static-only`/
+  `--no-exec`, honest Rust/Java parity, recursive Bazel detection, 35 dead-key removals, memoized
+  static concurrency (6) + serial subprocess checks + `runCachedCommand`, `actions/cache@v5.1.0`
+  (verified `cccc` archive via `--cache-dir`, non-symlink dir validated before hit/miss) + parallel `agentskills validate`, Biome `preset: "recommended"`
   + formatting, `marked 18.4.4`, `tools/scripts/check-all.sh` (read-only `site/` freshness,
   `deploy.test.sh`, `sync-pstack.test`, strict `agentskills`), root explicit-only `openai.yaml`
   metadata, and targeted `cccc > 5` / regex tests. Binding results live in private gate records

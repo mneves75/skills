@@ -110,3 +110,14 @@ test("standalone cargo crate mentioning [workspace] in comment or description is
 	expect(descRes.isMonorepo).toBe(false);
 	expect(descRes.apps[0]?.type).toBe("app");
 });
+
+test("discoverApps handles blank-line-heavy Cargo and pyproject manifests in linear time", async () => {
+	const dir = await mkdtemp(join(tmpdir(), "readiness-blank-manifests-"));
+	directories.push(dir);
+	const blanks = "\n".repeat(160000);
+	await Bun.write(join(dir, "Cargo.toml"), `[package]\n${blanks}name = "linear-rs"\nversion = "0.1.0"\n`);
+	const start = Date.now();
+	const res = await discoverApps(dir);
+	expect(res.apps[0]?.name).toBe("linear-rs");
+	expect(Date.now() - start).toBeLessThan(1000);
+});

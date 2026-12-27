@@ -86,6 +86,19 @@ class InstallerTests(unittest.TestCase):
             self.install()
         self.assertTrue(self.destination.is_symlink())
 
+        real_dir = Path(self.temp.name) / "real-cache"
+        real_dir.mkdir()
+        (real_dir / "cccc-v1.8.0-aarch64-apple-darwin.tar.gz").write_bytes(self.data)
+        linked_dir = Path(self.temp.name) / "link-cache"
+        linked_dir.symlink_to(real_dir)
+        cache_dest = Path(self.temp.name) / "cccc-from-link"
+        release = {"version": "1.8.0", "sha256": {
+            "aarch64-apple-darwin": hashlib.sha256(self.data).hexdigest()}}
+        with mock.patch.object(self.helper, "download", side_effect=AssertionError("must refuse symlink")):
+            with self.assertRaisesRegex(ValueError, "symlinked cache directory"):
+                self.helper.install(cache_dest, release, "Darwin", "arm64", cache_dir=linked_dir)
+        self.assertFalse(cache_dest.exists())
+
     def test_unsupported_platform_and_missing_parent(self):
         with self.assertRaisesRegex(ValueError, "platform"):
             self.helper.install(self.destination, {}, "Windows", "AMD64")

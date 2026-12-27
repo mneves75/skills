@@ -15,7 +15,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { fileExists, readJson, readText } from "./files.js";
+import { fileExists, readBoundedText, readJson, readText } from "./files.js";
 import type { Language } from "./language-detection.js";
 import { parseSafeToml } from "./readiness/deps/toml.js";
 
@@ -493,8 +493,8 @@ async function extractAppName(manifestPath: string, manifestType: ManifestType):
 			return typeof name === "string" && name !== "" ? name : path.basename(path.dirname(manifestPath));
 		}
 		case "go.mod": {
-			const content = await readText(manifestPath);
-			const match = content?.match(/^module\s+(\S+)/m);
+			const content = await readBoundedText(manifestPath);
+			const match = content?.match(/^module[ \t]+(\S+)/m);
 			if (match?.[1]) {
 				// Return last part of module path
 				const parts = match[1].split("/");
@@ -503,17 +503,17 @@ async function extractAppName(manifestPath: string, manifestType: ManifestType):
 			return path.basename(path.dirname(manifestPath));
 		}
 		case "Cargo.toml": {
-			const content = await readText(manifestPath);
-			const match = content?.match(/^\s*name\s*=\s*"([^"]+)"/m);
+			const content = await readBoundedText(manifestPath);
+			const match = content?.match(/^[ \t]*name[ \t]*=[ \t]*"([^"\r\n]+)"/m);
 			return match?.[1] || path.basename(path.dirname(manifestPath));
 		}
 		case "pyproject.toml": {
-			const content = await readText(manifestPath);
-			const match = content?.match(/^\s*name\s*=\s*"([^"]+)"/m);
+			const content = await readBoundedText(manifestPath);
+			const match = content?.match(/^[ \t]*name[ \t]*=[ \t]*"([^"\r\n]+)"/m);
 			return match?.[1] || path.basename(path.dirname(manifestPath));
 		}
 		case "pom.xml": {
-			const content = await readText(manifestPath);
+			const content = await readBoundedText(manifestPath);
 			const match = content?.match(/<artifactId>([^<]+)<\/artifactId>/);
 			return match?.[1] || path.basename(path.dirname(manifestPath));
 		}

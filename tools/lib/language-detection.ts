@@ -10,7 +10,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { fileExists } from "./files.js";
+import { fileExists, readBoundedText } from "./files.js";
 
 // ============================================================================
 // Types
@@ -289,7 +289,8 @@ async function detectFromCI(repoPath: string): Promise<LanguageSignal[]> {
 		const files = fs.readdirSync(workflowsDir);
 		for (const file of files) {
 			if (file.endsWith(".yml") || file.endsWith(".yaml")) {
-				const content = await Bun.file(path.join(workflowsDir, file)).text();
+				const content = await readBoundedText(path.join(workflowsDir, file));
+				if (content === null) continue;
 				const contentLower = content.toLowerCase();
 
 				// Check for language-specific actions/commands

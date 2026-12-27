@@ -14,9 +14,16 @@ import fs from "node:fs";
 import path from "node:path";
 import { type CheckContext, type CheckResult, type CheckRunner, runCachedCommand } from "../check-registry.js";
 import { runCommand } from "../command.js";
-import { dirExists, fileExists, readText } from "../files.js";
+import { dirExists, fileExists, readBoundedText, readText } from "../files.js";
 import { getContextDependencies, hasLibrary } from "../readiness/deps/index.js";
-import { countSourceMatches, createLanguageAdapter, findTaskRunner, hasSourceMatch, hasWorkflowMatch } from "./base.js";
+import {
+	countSourceMatches,
+	createLanguageAdapter,
+	findTaskRunner,
+	hasSourceMatch,
+	hasWorkflowCommand,
+	hasWorkflowMatch,
+} from "./base.js";
 
 // ============================================================================
 // Rust-Specific Check Runners
@@ -491,9 +498,9 @@ const rustSpecificRunners: Record<string, CheckRunner> = {
 		const taskFiles = ["Makefile", "justfile", "Justfile", "Makefile.toml"];
 		const commonTargets = ["build", "test", "lint", "clippy", "run", "check", "clean"];
 		for (const file of taskFiles) {
-			const content = await readText(path.join(ctx.app.path, file));
+			const content = await readBoundedText(path.join(ctx.app.path, file));
 			if (!content) continue;
-			const lines = content.slice(0, 1024 * 1024).split("\n");
+			const lines = content.split("\n");
 			const found = commonTargets.filter((t) => {
 				const pattern = new RegExp(`^[ \\t]*(?:\\[tasks\\.${t}\\]|${t}[ \\t]*:)`);
 				return lines.some((line) => pattern.test(line));
@@ -516,18 +523,26 @@ const rustSpecificRunners: Record<string, CheckRunner> = {
 		if (!dirExists(workflowsDir)) {
 			return { pass: false, details: "CI workflows missing" };
 		}
-		const hasTaskFile =
-			(await fileExists(path.join(ctx.app.path, "Cargo.toml"))) ||
-			(await fileExists(path.join(ctx.app.path, "Makefile"))) ||
+		const hasCargo = await fileExists(path.join(ctx.app.path, "Cargo.toml"));
+		const hasMake = await fileExists(path.join(ctx.app.path, "Makefile"));
+		const hasJust =
 			(await fileExists(path.join(ctx.app.path, "justfile"))) ||
 			(await fileExists(path.join(ctx.app.path, "Justfile")));
-		if (!hasTaskFile) {
+		if (!hasCargo && !hasMake && !hasJust) {
 			return { pass: false, details: "Cargo.toml/Makefile/justfile missing" };
 		}
-		const aligned = await hasWorkflowMatch(
-			workflowsDir,
-			/\b(?:cargo[ \t]+(?:test|build|check|clippy)|make[ \t]+(?:test|build|lint|check)|just[ \t]+(?:test|build|lint|check))\b/,
-		);
+		const aligned = await hasWorkflowCommand(workflowsDir, (cmd, args) => {
+			if (hasCargo && cmd === "cargo") {
+				return args.some((a) => a === "test" || a === "build" || a === "check" || a === "clippy");
+			}
+			if (hasMake && cmd === "make") {
+				return args.some((a) => a === "test" || a === "build" || a === "lint" || a === "check");
+			}
+			if (hasJust && cmd === "just") {
+				return args.some((a) => a === "test" || a === "build" || a === "lint" || a === "check");
+			}
+			return false;
+		});
 		if (aligned) {
 			return { pass: true, details: "CI workflows invoke Cargo/Make/Just tasks" };
 		}
