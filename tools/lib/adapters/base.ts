@@ -317,12 +317,13 @@ function isShellWordStop(ch: string): boolean {
 		ch === " " ||
 		ch === "\t" ||
 		ch === "\n" ||
-		ch === "\r" ||
 		ch === ";" ||
 		ch === "|" ||
 		ch === "&" ||
 		ch === "<" ||
-		ch === ">"
+		ch === ">" ||
+		ch === "(" ||
+		ch === ")"
 	);
 }
 
@@ -738,6 +739,13 @@ function stepCmdSubst(script: string, p: number, frame: CmdSubstFrame, stack: Sp
 		return n1;
 	}
 	if (ch === "<" || ch === ">") {
+		const n1 = skipCont(script, cur + 1);
+		if (script[n1] === "(") {
+			frame.inWord = true;
+			frame.wordPure = false;
+			stack.push(makeCmdSubstFrame());
+			return n1 + 1;
+		}
 		finishCmdSubstWord(frame);
 		return stepCmdSubstRedir(script, cur, ch, frame, stack, depth);
 	}
@@ -866,6 +874,62 @@ interface ScannedWord {
 	nextIndex: number;
 }
 
+function scanWordDollar(
+	script: string,
+	dollarPos: number,
+	collectText: boolean,
+	depth: number,
+): { text: string; quoted: boolean; nextIndex: number } {
+	const n1 = skipCont(script, dollarPos + 1);
+	const c1 = script[n1] ?? "";
+	if (c1 === "'") {
+		const part = decodeAnsiCQuote(script, n1 + 1);
+		return {
+			text: collectText ? part.value : "",
+			quoted: true,
+			nextIndex: part.nextIndex > dollarPos ? part.nextIndex : dollarPos + 1,
+		};
+	}
+	if (c1 === '"') {
+		const part = scanDoubleQuotedWordPart(script, n1 + 1, collectText, depth);
+		return {
+			text: collectText ? part.text : "",
+			quoted: true,
+			nextIndex: part.nextIndex > dollarPos ? part.nextIndex : dollarPos + 1,
+		};
+	}
+	if (c1 === "{" || c1 === "(") {
+		const end = scanDollarExpansion(script, dollarPos, depth);
+		return {
+			text: collectText ? script.slice(dollarPos, end) : "",
+			quoted: false,
+			nextIndex: end > dollarPos ? end : dollarPos + 1,
+		};
+	}
+	return { text: collectText ? "$" : "", quoted: false, nextIndex: n1 };
+}
+
+function scanWordAssignSuffix(
+	script: string,
+	pos: number,
+	ch: string,
+	collectText: boolean,
+	depth: number,
+): { matched: boolean; text: string; nextIndex: number } {
+	const eq = ch === "=" ? pos : skipCont(script, pos + 1);
+	if (script[eq] !== "=") return { matched: false, text: "", nextIndex: pos };
+	const n = skipCont(script, eq + 1);
+	if (script[n] === "(") {
+		const end = skipBalancedSpan(script, n + 1, makeCmdSubstFrame(), depth);
+		return {
+			matched: true,
+			text: collectText ? script.slice(pos, end) : "",
+			nextIndex: Math.max(end, n + 1),
+		};
+	}
+	return { matched: true, text: collectText ? (ch === "=" ? "=" : "+=") : "", nextIndex: eq + 1 };
+}
+
 function scanShellWord(script: string, start: number, collectText: boolean, depth = 0): ScannedWord {
 	let p = start;
 	let text = "";
@@ -878,6 +942,17 @@ function scanShellWord(script: string, start: number, collectText: boolean, dept
 		if (p >= script.length) break;
 		const ch = script[p] ?? "";
 		if (ch === "#" && !sawWord) break;
+		if (ch === "\r" && script[p + 1] === "\n") break;
+		if (ch === "<" || ch === ">") {
+			const n1 = skipCont(script, p + 1);
+			if (script[n1] !== "(") break;
+			sawWord = true;
+			if (!isEnv) envPrefixValid = false;
+			const end = skipBalancedSpan(script, n1 + 1, makeCmdSubstFrame(), depth);
+			if (collectText) text += script.slice(p, end);
+			p = end > p ? end : p + 1;
+			continue;
+		}
 		if (isShellWordStop(ch)) break;
 		if (ch === "'") {
 			sawWord = true;
@@ -901,30 +976,10 @@ function scanShellWord(script: string, start: number, collectText: boolean, dept
 		if (ch === "$") {
 			sawWord = true;
 			if (!isEnv) envPrefixValid = false;
-			const n1 = skipCont(script, p + 1);
-			const c1 = script[n1] ?? "";
-			if (c1 === "'") {
-				quoted = true;
-				const part = decodeAnsiCQuote(script, n1 + 1);
-				if (collectText) text += part.value;
-				p = part.nextIndex > p ? part.nextIndex : p + 1;
-				continue;
-			}
-			if (c1 === '"') {
-				quoted = true;
-				const part = scanDoubleQuotedWordPart(script, n1 + 1, collectText, depth);
-				if (collectText) text += part.text;
-				p = part.nextIndex > p ? part.nextIndex : p + 1;
-				continue;
-			}
-			if (c1 === "{" || c1 === "(") {
-				const end = scanDollarExpansion(script, p, depth);
-				if (collectText) text += script.slice(p, end);
-				p = end > p ? end : p + 1;
-				continue;
-			}
-			if (collectText) text += "$";
-			p = n1;
+			const part = scanWordDollar(script, p, collectText, depth);
+			if (part.quoted) quoted = true;
+			if (collectText) text += part.text;
+			p = part.nextIndex;
 			continue;
 		}
 		if (ch === "`") {
@@ -944,8 +999,18 @@ function scanShellWord(script: string, start: number, collectText: boolean, dept
 			continue;
 		}
 		if (!isEnv && envPrefixValid) {
-			if (ch === "=" && sawWord) isEnv = true;
-			else if (!(sawWord ? isIdentChar(ch) : isIdentStart(ch))) envPrefixValid = false;
+			if ((ch === "=" || ch === "+") && sawWord) {
+				const assign = scanWordAssignSuffix(script, p, ch, collectText, depth);
+				if (assign.matched) {
+					isEnv = true;
+					if (collectText) text += assign.text;
+					p = assign.nextIndex;
+					continue;
+				}
+				envPrefixValid = false;
+			} else if (!(sawWord ? isIdentChar(ch) : isIdentStart(ch))) {
+				envPrefixValid = false;
+			}
 		}
 		sawWord = true;
 		if (collectText) text += ch;
@@ -979,6 +1044,18 @@ function parseHeredocOperator(
 		if (p >= script.length) break;
 		const ch = script[p] ?? "";
 		if (ch === "#" && !sawDelimiter) break;
+		if (ch === "\r" && script[p + 1] === "\n") break;
+		if (ch === "<" || ch === ">") {
+			const n1 = skipCont(script, p + 1);
+			if (script[n1] === "(") {
+				sawDelimiter = true;
+				const end = skipBalancedSpan(script, n1 + 1, makeCmdSubstFrame(), depth);
+				delimiter += script.slice(p, end);
+				p = end > p ? end : p + 1;
+				continue;
+			}
+			break;
+		}
 		if (isShellWordStop(ch)) break;
 		if (ch === "'") {
 			sawDelimiter = true;
@@ -1096,13 +1173,7 @@ function consumeHeredocs(script: string, start: number, queue: readonly HeredocS
 }
 
 function consumeShellWord(script: string, start: number, depth = 0): number {
-	const p = skipInlineSpaceAndContinuations(script, start);
-	const ch = script[p] ?? "";
-	if (ch === "<" || ch === ">") {
-		const n1 = skipCont(script, p + 1);
-		if (script[n1] === "(") return skipBalancedSpan(script, n1 + 1, makeCmdSubstFrame(), depth);
-	}
-	return scanShellWord(script, p, false, depth).nextIndex;
+	return scanShellWord(script, skipInlineSpaceAndContinuations(script, start), false, depth).nextIndex;
 }
 
 function isDigitsOnly(value: string): boolean {
@@ -1157,6 +1228,13 @@ function splitShellCommands(script: string): ShellToken[][] {
 				i = Math.max(end, n1 + 1) - 1;
 				continue;
 			}
+			flushCommand();
+			i = n1 - 1;
+			continue;
+		}
+		if (ch === ")") {
+			flushCommand();
+			continue;
 		}
 		if (ch === "|") {
 			flushCommand();
@@ -1181,36 +1259,32 @@ function splitShellCommands(script: string): ShellToken[][] {
 		if (ch === "<" || ch === ">") {
 			const n1 = skipCont(script, i + 1);
 			const c1 = script[n1] ?? "";
-			if (c1 === "(") {
-				const end = skipBalancedSpan(script, n1 + 1, makeCmdSubstFrame());
-				current.push({ text: script.slice(i, end), isEnv: false });
-				i = Math.max(end, n1 + 1) - 1;
-				continue;
-			}
-			if (ch === "<" && c1 === "<") {
-				const n2 = skipCont(script, n1 + 1);
-				if (script[n2] === "<") {
-					i = Math.max(consumeShellWord(script, n2 + 1), n2 + 1) - 1;
+			if (c1 !== "(") {
+				if (ch === "<" && c1 === "<") {
+					const n2 = skipCont(script, n1 + 1);
+					if (script[n2] === "<") {
+						i = Math.max(consumeShellWord(script, n2 + 1), n2 + 1) - 1;
+						continue;
+					}
+					const parsed = parseHeredocOperator(script, i);
+					if (parsed) {
+						pendingHeredocs.push({
+							delimiter: parsed.delimiter,
+							stripTabs: parsed.stripTabs,
+							quoted: parsed.quoted,
+						});
+						i = parsed.nextIndex - 1;
+						continue;
+					}
+					i = script[n2] === "-" ? n2 : n2 - 1;
 					continue;
 				}
-				const parsed = parseHeredocOperator(script, i);
-				if (parsed) {
-					pendingHeredocs.push({
-						delimiter: parsed.delimiter,
-						stripTabs: parsed.stripTabs,
-						quoted: parsed.quoted,
-					});
-					i = parsed.nextIndex - 1;
-					continue;
-				}
-				i = script[n2] === "-" ? n2 : n2 - 1;
+				const twoChar =
+					(ch === ">" && (c1 === ">" || c1 === "&" || c1 === "|")) || (ch === "<" && (c1 === "&" || c1 === ">"));
+				const opEnd = twoChar ? n1 + 1 : n1;
+				i = Math.max(consumeShellWord(script, opEnd), opEnd) - 1;
 				continue;
 			}
-			const twoChar =
-				(ch === ">" && (c1 === ">" || c1 === "&" || c1 === "|")) || (ch === "<" && (c1 === "&" || c1 === ">"));
-			const opEnd = twoChar ? n1 + 1 : n1;
-			i = Math.max(consumeShellWord(script, opEnd), opEnd) - 1;
-			continue;
 		}
 		const word = scanShellWord(script, i, true);
 		if (word.sawWord) {

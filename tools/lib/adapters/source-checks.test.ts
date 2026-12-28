@@ -1153,7 +1153,7 @@ test("rust and java parity runners detect configured libraries and tasks", async
 	).toBe(false);
 	expect(Date.now() - c10Start).toBeLessThan(500);
 
-	// Round 9 (B15-B18): unified POSIX/Bash lexer regressions (both Rust CI checks).
+	// Round 9-10 (B15-B22): unified POSIX/Bash lexer regressions (both Rust CI checks).
 	const r9Cases: readonly [string, boolean][] = [
 		// B15: strip leading tabs from assembled logical line in <<- heredocs
 		["cat <<-EOF\n\tEO\\\n\tF\ncargo test\nEOF\n", false],
@@ -1181,6 +1181,23 @@ test("rust and java parity runners detect configured libraries and tasks", async
 		["cargo test <<<$'foo\\' #bar' --help\n", false],
 		["cargo test < <(echo foo --help)\n", true],
 		[`echo ${"$"}{v:-a; cargo test}\n`, false],
+		// B19: redirection operands stop at closing paren; subshells & array assignments
+		["cargo test <<<$(echo hi 2>&1) --help\n", false],
+		["version=$(rustc --version 2>&1)\ncargo test\n", true],
+		["cargo test <<<$(echo hi >/dev/null) --help\n", false],
+		["cargo test <<<$(cat <<<foo) --help\n", false],
+		["(cargo test)\n", true],
+		["(cargo test --help)\n", false],
+		["arr=(cargo test)\n", false],
+		["arr+=(cargo test)\n", false],
+		["local arr=(cargo test)\n", false],
+		// B20 & B22: process substitutions stay part of the surrounding word (incl. inside $(...))
+		["cargo test<(echo x)\n", false],
+		["cargo test>(cat)\n", false],
+		["cargo test <<< <(echo hi)#bar --help\n", false],
+		["cargo test <(echo hi)#bar --help\n", false],
+		["cargo test <<<$(echo a <(echo hi)#bar) --help\n", false],
+		["cat <<EOF<(echo x)\nEOF\ncargo test\nEOF<(echo x)\n", false],
 	];
 	for (const [script, expected] of r9Cases) {
 		const block = script
@@ -1190,6 +1207,19 @@ test("rust and java parity runners detect configured libraries and tasks", async
 		const files = {
 			"Cargo.toml": rustCargo,
 			".github/workflows/ci.yml": `steps:\n  - run: |\n${block}\n`,
+		};
+		expect((await run(rustAdapter, "ci-runs-tests", files)).pass).toBe(expected);
+		expect((await run(rustAdapter, "ci-tasks-aligned", files)).pass).toBe(expected);
+	}
+	// B21: standalone CR preserved in words (only CRLF acts as a line terminator)
+	for (const [yamlRun, expected] of [
+		['"cargo\\rtest"', false],
+		['"cargo test\\r--help"', false],
+		['"cargo test\\r\\ncargo clippy"', true],
+	] as const) {
+		const files = {
+			"Cargo.toml": rustCargo,
+			".github/workflows/ci.yml": `steps:\n  - run: ${yamlRun}\n`,
 		};
 		expect((await run(rustAdapter, "ci-runs-tests", files)).pass).toBe(expected);
 		expect((await run(rustAdapter, "ci-tasks-aligned", files)).pass).toBe(expected);
