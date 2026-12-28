@@ -36,6 +36,7 @@ if sys.version_info < (3, 11):
     sys.exit("release-contract-check: Python 3.11 or newer is required (tomllib)")
 
 import argparse
+from collections.abc import Callable
 import json
 import os
 import dataclasses
@@ -465,12 +466,55 @@ def only_refuses(body: str) -> bool:
     return ends
 
 
+LEADING_WS = re.compile(r"\s*")
+CASE_INLINE_PREFIX = re.compile(r";;\s*|\bin\s+")
+CASE_PAT_CHAIN = re.compile(r"""["']?[\w*.=-]+["']?(?:\s*\|\s*["']?[\w*.=-]+["']?)*\s*""")
+
+
+def match_case_label(text: str, flag_alt: re.Pattern[str]) -> tuple[str, str] | None:
+    if ")" not in text:
+        return None
+
+    def try_at(start: int) -> tuple[str, str, int] | None:
+        chain = CASE_PAT_CHAIN.match(text, start)
+        if chain is None:
+            return None
+        end = chain.end()
+        if end < len(text) and text[end] == ")":
+            for raw in text[start:end].split("|"):
+                found = flag_alt.fullmatch(raw.strip())
+                if found:
+                    return found.group("flag"), text[end + 1:], end + 1
+            return "", "", end + 1
+        return "", "", end
+
+    lead = LEADING_WS.match(text)
+    lead_end = lead.end() if lead else 0
+    first = try_at(lead_end)
+    if first is not None and first[0]:
+        return first[0], first[1]
+
+    pos = 0
+    while pos < len(text):
+        prefix = CASE_INLINE_PREFIX.search(text, pos)
+        if prefix is None:
+            break
+        res = try_at(prefix.end())
+        if res is None:
+            pos = prefix.end()
+            continue
+        if res[0]:
+            return res[0], res[1]
+        pos = max(prefix.end(), res[2])
+    return None
+
+
 def lists_flag_as_available(line: Line, flag: str) -> re.Match[str] | None:
     """A usage or help line that names the flag as an option, unless it says the flag was removed."""
     if REMOVAL_WORDS.search(line.text) or re.search(r"\b(?:die|fail|bad_usage)\s+[\"']", line.text):
         return None  # says the flag was removed, or is the text of a refusal
     usage_line = re.search(r"usage", line.text, re.I)
-    help_entry = re.match(rf"""\s*(?:(?:echo|printf)\s+)?["']?\s*\[?(?P<flag>{flag})(?:\]|\s|$)""", line.text)
+    help_entry = re.match(rf"""\s*(?:(?:echo|printf)\s+)?(?:["']\s*)?\[?(?P<flag>{flag})(?:\]|\s|$)""", line.text)
     return re.search(rf"""(?<![\w-])(?P<flag>{flag})(?![\w-])""", line.text) if usage_line else help_entry
 
 
@@ -478,22 +522,21 @@ def iter_offers(lines: list[Line], flag: str, *, reject_ok: bool = False):
     """Lines where the script handles `flag` as an option: a case label, a comparison or a quoted literal.
     With reject_ok, a case arm whose whole body only refuses is not an offer, and a usage or help line
     that lists the flag as available is. Yields (line, matched flag) in file order."""
-    label = re.compile(
-        rf"""(?:^\s*|;;\s*|\bin\s+)(?:["']?[\w*.=-]+["']?\s*\|\s*)*["']?(?P<flag>{flag})["']?\s*(?:\|\s*["']?[\w*.=-]+["']?\s*)*\)(?P<rest>.*)$"""
-    )
+    flag_alt = re.compile(rf"""["']?(?P<flag>{flag})["']?""")
     compare = re.compile(rf"""(?:==?|!=)\s*["']?(?P<flag>{flag})["']?(?![\w-])""")
     quoted = re.compile(rf"""["'](?P<flag>{flag})["']""")
     skip_to = -1
     for index, line in enumerate(lines):
         if index <= skip_to:
             continue  # inside an arm that only refuses: its text is a refusal, not an offer
-        match = label.search(line.text)
-        if match:
-            body, last = arm_body(lines, index, match.group("rest"))
+        matched_label = match_case_label(line.text, flag_alt)
+        if matched_label is not None:
+            matched_flag, rest = matched_label
+            body, last = arm_body(lines, index, rest)
             if reject_ok and only_refuses(body):
                 skip_to = last
                 continue
-            yield line, match.group("flag")
+            yield line, matched_flag
             continue
         if reject_ok:
             match = lists_flag_as_available(line, flag)
@@ -538,13 +581,21 @@ SPECIFIC = r"--(?:skip|no)-[a-z0-9][a-z0-9-]*"
 SPECIFIC_NOTE = "specific skip flags; confirm none turns off a fixed guarantee (pushed source, promotion, recovery point, target parity, live proof)"
 
 
-DEPLOY_COMMAND = re.compile(
-    r"\b(?:wrangler\w*|npx|pnpm|bunx?|yarn|npm|vercel|flyctl|fly|cf|kubectl|helm|docker|make|gh|firebase|netlify|serverless|sls)\b[^\n]*?\bdeploy\b"
+DEPLOY_TOOL = re.compile(
+    r"\b(?:wrangler\w*|npx|pnpm|bunx?|yarn|npm|vercel|flyctl|fly|cf|kubectl|helm|docker|make|gh|firebase|netlify|serverless|sls)\b"
 )
+DEPLOY_WORD = re.compile(r"\bdeploy\b")
+
+
+def is_deploy_command(text: str) -> bool:
+    if "deploy" not in text:
+        return False
+    tool = DEPLOY_TOOL.search(text)
+    return tool is not None and DEPLOY_WORD.search(text, tool.end()) is not None
 
 
 def first_deploy(view: list[Line]) -> Line | None:
-    return next((l for l in view if not is_message(l.text) and DEPLOY_COMMAND.search(l.text)), None)
+    return next((l for l in view if not is_message(l.text) and is_deploy_command(l.text)), None)
 
 
 def check_mode(view: list[Line] | None) -> Result:
@@ -595,12 +646,25 @@ def without_messages(text: str) -> str:
     return re.sub(r"""\b(?:die|echo|printf|say|warn)\s+(?:"[^"]*"|'[^']*')""", "", text)
 
 
+LS_REMOTE = re.compile(r"ls-remote\b")
+LS_REMOTE_TARGET = re.compile(r"--symref|\bHEAD\b|refs/heads")
+GIT_REMOTE_SHOW = re.compile(r"\bgit\s+remote\s+show\b")
+
+
+def checks_remote_default_branch(text: str) -> bool:
+    if GIT_REMOTE_SHOW.search(text):
+        return True
+    if "ls-remote" not in text:
+        return False
+    match = LS_REMOTE.search(text)
+    return match is not None and LS_REMOTE_TARGET.search(text, match.end()) is not None
+
+
 def pushed_source(view: list[Line] | None) -> Result:
     if view is None:
         return no_script("release.pushed-source", True)
-    pattern = re.compile(r"ls-remote\b.*(?:--symref|\bHEAD\b|refs/heads)|\bgit\s+remote\s+show\b")
     for line in view:
-        if not is_message(line.text) and pattern.search(line.text):
+        if not is_message(line.text) and checks_remote_default_branch(line.text):
             return Result("release.pushed-source", PASS, f"{line.where()} asks the remote for the default branch", True)
     for index, line in enumerate(view):
         match = FETCH_BRANCH.search(line.text) if not is_message(line.text) else None
@@ -612,9 +676,34 @@ def pushed_source(view: list[Line] | None) -> Result:
     return Result("release.pushed-source", FAIL, "scripts/release.sh never asks the remote for its default branch (git ls-remote ... HEAD)", True)
 
 
-TAG_CREATE = re.compile(
-    r"\bgit\b(?:\s+(?:-C\s+\S+|-c\s+\S+|--\S+))*\s+tag\s+(?!-[ldvn]\b|--(?:list|delete|verify)\b)[^\s|;&>)]|\bgh\s+release\s+create\b"
-)
+GH_RELEASE_CREATE = re.compile(r"\bgh\s+release\s+create\b")
+GIT_WORD = re.compile(r"\bgit\b")
+GIT_OPT = re.compile(r"\s+(?:-C\s+\S+|-c\s+\S+|--\S+)")
+GIT_TAG_TAIL = re.compile(r"\s+tag\s+(?!-[ldvn]\b|--(?:list|delete|verify)\b)[^\s|;&>)]")
+
+
+def is_tag_create(text: str) -> bool:
+    if GH_RELEASE_CREATE.search(text):
+        return True
+    if "tag" not in text or "git" not in text:
+        return False
+    pos = 0
+    while pos < len(text):
+        git_match = GIT_WORD.search(text, pos)
+        if git_match is None:
+            return False
+        cur = git_match.end()
+        while True:
+            opt = GIT_OPT.match(text, cur)
+            if opt is None:
+                break
+            cur = opt.end()
+        if GIT_TAG_TAIL.match(text, cur) is not None:
+            return True
+        pos = max(cur, git_match.end())
+    return False
+
+
 VERIFY_MENTION_AS_TEST = re.compile(r"(?:^|\s)-[a-zA-Z]\s+\S*verify-live|\b(?:chmod|ls|cat|stat)\b")
 
 
@@ -656,7 +745,7 @@ def proof_is_non_fatal(view: list[Line], index: int) -> str:
 def tag_after_proof(view: list[Line] | None) -> Result:
     if view is None:
         return no_script("release.tag-after-proof", True)
-    tag = next((i for i, l in enumerate(view) if not is_message(l.text) and TAG_CREATE.search(l.text)), None)
+    tag = next((i for i, l in enumerate(view) if not is_message(l.text) and is_tag_create(l.text)), None)
     proof = next((i for i, l in enumerate(view)
                   if "verify-live" in l.text and not is_message(l.text) and not VERIFY_MENTION_AS_TEST.search(l.text)), None)
     if tag is None:
@@ -672,49 +761,152 @@ def tag_after_proof(view: list[Line] | None) -> Result:
     return Result("release.tag-after-proof", PASS, f"{view[tag].where()} tags after verify-live at {view[proof].where()}", True)
 
 
-WRITES_RELEASE_JSON = re.compile(
-    r"""(?:>>?\s*["']?[^\s"'|;&<]*release\.json)"""
-    r"""|(?:\btee\b[^\n|;&]*release\.json)"""
-    r"""|(?:(?:writeFile\w*|write_text|write_bytes|dump|dumps|save)\b[^\n]*release\.json)"""
-    r"""|(?:\bopen\s*\([^)\n]*release\.json[^)\n]*,\s*["'][wa]\+?["'])"""
-)
+REDIRECT_RELEASE_JSON = re.compile(r""">>?\s*["']?[^\s"'|;&<>]*release\.json""")
+SPLIT_CMD_SEPS = re.compile(r"[|;&]")
+TEE_WORD = re.compile(r"\btee\b")
+WRITE_CALL = re.compile(r"(?:writeFile\w*|write_text|write_bytes|dump|dumps|save)\b")
+OPEN_CALL = re.compile(r"\bopen\s*\(")
+OPEN_MODE = re.compile(r""",\s*["'][wa]\+?["']""")
+
+
+def writes_release_json(text: str) -> bool:
+    last_rel = text.rfind("release.json")
+    if last_rel == -1:
+        return False
+    if ">" in text and REDIRECT_RELEASE_JSON.search(text):
+        return True
+    if "tee" in text:
+        for segment in SPLIT_CMD_SEPS.split(text):
+            pos = segment.rfind("release.json")
+            if pos != -1 and TEE_WORD.search(segment, 0, pos):
+                return True
+    write_match = WRITE_CALL.search(text)
+    if write_match is not None and write_match.end() <= last_rel:
+        return True
+    if "open" in text:
+        for chunk in text.split(")"):
+            if "release.json" not in chunk:
+                continue
+            open_match = OPEN_CALL.search(chunk)
+            if open_match is None:
+                continue
+            pos = chunk.find("release.json", open_match.end())
+            if pos != -1 and OPEN_MODE.search(chunk, pos + len("release.json")):
+                return True
+    return False
 
 
 def evidence(view: list[Line] | None) -> Result:
     if view is None:
         return no_script("release.evidence")
     for line in view:
-        if "release.json" in line.text and WRITES_RELEASE_JSON.search(line.text):
+        if writes_release_json(line.text):
             return Result("release.evidence", PASS, f"{line.where()} writes release.json", True)
     return Result("release.evidence", FAIL, "scripts/release.sh never writes release.json (a redirect, tee or file-writing call)", True)
 
 
-ROLLBACK = re.compile(r"\b(?:wrangler|npx|pnpm|bunx?|yarn|vercel|flyctl|fly|cf|kubectl|helm|docker|git)\b.*\brollback\b")
+ROLLBACK_TOOL = re.compile(r"\b(?:wrangler|npx|pnpm|bunx?|yarn|vercel|flyctl|fly|cf|kubectl|helm|docker|git)\b")
+ROLLBACK_WORD = re.compile(r"\brollback\b")
 PRINTS = re.compile(r"\b(?:echo|printf|cat|print|console\.\w+)\b|>&2")
+
+
+def has_rollback_command(text: str) -> bool:
+    if "rollback" not in text:
+        return False
+    tool = ROLLBACK_TOOL.search(text)
+    return tool is not None and ROLLBACK_WORD.search(text, tool.end()) is not None
 
 
 def rollback(view: list[Line] | None) -> Result:
     if view is None:
         return no_script("release.rollback", True)
     for line in view:
-        if ROLLBACK.search(line.text) and PRINTS.search(line.text):
+        if has_rollback_command(line.text) and PRINTS.search(line.text):
             return Result("release.rollback", PASS, f"{line.where()} prints a rollback command", True)
     return Result("release.rollback", FAIL, "scripts/release.sh never prints a rollback command", True)
 
 
 PIN_FILES = (".nvmrc", ".node-version", ".bun-version", ".python-version", ".tool-versions")
 
+NEGATED_FILE_TEST = re.compile(r"!\s*(?:(?:\[\[?|test)\s*)?-[efr]")
+IF_KW = re.compile(r"\bif\s+")
+BANG_FILE_TEST = re.compile(r"!\s+-[efr]")
+READ_CMD = re.compile(r"\b(?:cat|cp|grep|awk|sed|read)\b")
+ASSIGN_LHS = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*)=")
+
+
+def _has_preceding_marker(text: str, pos: int, *, redir: bool) -> bool:
+    """True when the token containing `pos` is preceded by `<` (redir) or `-[efr]` (file test)."""
+    t_start = pos
+    while t_start > 0 and not text[t_start - 1].isspace():
+        if text[t_start - 1] in ("'", '"', "<"):
+            break
+        t_start -= 1
+    i = t_start
+    if i > 0 and text[i - 1] in ("'", '"'):
+        i -= 1
+    while i > 0 and text[i - 1].isspace():
+        i -= 1
+    if redir:
+        return i > 0 and text[i - 1] == "<"
+    return i >= 2 and text[i - 2] == "-" and text[i - 1] in "efr" and (i == 2 or not (text[i - 3].isalnum() or text[i - 3] == "_"))
+
+
+def _has_literal_readiness_prefix(text: str, *, redir: bool) -> bool:
+    needle = ".scratch/readiness/"
+    pos = text.find(needle)
+    while pos != -1:
+        if _has_preceding_marker(text, pos, redir=redir):
+            return True
+        pos = text.find(needle, pos + 1)
+    return False
+
+
+def make_readiness_matchers(var_name: str | None) -> tuple[Callable[[str], bool], Callable[[str], bool]]:
+    if var_name is not None:
+        ref_re = re.compile(r"\$\{?" + re.escape(var_name) + r"\b\}?")
+        redir_re = re.compile(r"""<\s*["']?\$\{?""" + re.escape(var_name) + r"\b\}?")
+        test_re = re.compile(r"""-[efr]\s+["']?\$\{?""" + re.escape(var_name) + r"\b\}?")
+
+        def has_read(candidate: str) -> bool:
+            if "$" not in candidate or var_name not in candidate:
+                return False
+            if redir_re.search(candidate):
+                return True
+            cmd = READ_CMD.search(candidate)
+            return cmd is not None and ref_re.search(candidate, cmd.end()) is not None
+
+        def has_test(candidate: str) -> bool:
+            return "$" in candidate and var_name in candidate and test_re.search(candidate) is not None
+
+        return has_read, has_test
+
+    def has_read_lit(candidate: str) -> bool:
+        last_pos = candidate.rfind(".scratch/readiness/")
+        if last_pos == -1:
+            return False
+        cmd = READ_CMD.search(candidate)
+        if cmd is not None and cmd.end() <= last_pos:
+            return True
+        return "<" in candidate and _has_literal_readiness_prefix(candidate, redir=True)
+
+    def has_test_lit(candidate: str) -> bool:
+        return ".scratch/readiness/" in candidate and _has_literal_readiness_prefix(candidate, redir=False)
+
+    return has_read_lit, has_test_lit
+
 
 def readiness_failure_branch(candidate: str, following: list[tuple[Line, str]]) -> str:
     if "||" in candidate:
         # Negated existence plus || refuses an existing record, not a missing one.
-        if re.search(r"!\s*(?:\[\[?|test)?\s*-[efr]", candidate):
+        if NEGATED_FILE_TEST.search(candidate):
             return ""
         branch = candidate.split("||", 1)[1]
         if (not branch.strip() or branch.rstrip().endswith("\\")) and following:
             branch += "\n" + following[0][1]
         return branch
-    if not re.search(r"\bif\s+.*!\s+-[efr]", candidate):
+    if_match = IF_KW.search(candidate)
+    if if_match is None or BANG_FILE_TEST.search(candidate, if_match.end()) is None:
         return ""
     branch = candidate.split("then", 1)[-1] if "then" in candidate else ""
     for _, text in following:
@@ -730,10 +922,13 @@ def readiness_branch_refuses(branch: str) -> bool:
                for statement in split_statements(branch))
 
 
-def readiness_refusal(code: list[tuple[Line, str]], ref: str, read: re.Pattern) -> Line | None:
+def readiness_refusal(
+    code: list[tuple[Line, str]],
+    has_test: Callable[[str], bool],
+    has_read: Callable[[str], bool],
+) -> Line | None:
     for index, (guard, candidate) in enumerate(code):
-        tests_file = re.search(r"-[efr]\s+[\"']?" + ref, candidate)
-        if is_message(candidate) or not (tests_file or read.search(candidate)):
+        if is_message(candidate) or not (has_test(candidate) or has_read(candidate)):
             continue
         branch = readiness_failure_branch(candidate, code[index + 1:])
         if readiness_branch_refuses(branch):
@@ -758,12 +953,11 @@ def readiness(repo: Repo, script: Path | None, view: list[Line] | None) -> Resul
     for line, text in code:
         if is_message(text) or not record_path.search(text):
             continue
-        assignment = re.search(r"\b([A-Za-z_][A-Za-z0-9_]*)=[\"']?[^\n]*\.scratch/readiness/", text)
-        ref = (r"\$\{?" + re.escape(assignment.group(1)) + r"\b\}?" if assignment
-               else r"[^\s]*\.scratch/readiness/[^\s]*")
-        read = re.compile(r"\b(?:cat|cp|grep|awk|sed|read)\b[^\n]*" + ref + r"|<\s*[\"']?" + ref)
-        reads_record = any(read.search(candidate) for _, candidate in code if not is_message(candidate))
-        guard = readiness_refusal(code, ref, read) if reads_record else None
+        rd_pos = text.rfind(".scratch/readiness/")
+        assignment = ASSIGN_LHS.search(text, 0, rd_pos) if rd_pos != -1 else None
+        has_read, has_test = make_readiness_matchers(assignment.group(1) if assignment else None)
+        reads_record = any(has_read(candidate) for _, candidate in code if not is_message(candidate))
+        guard = readiness_refusal(code, has_test, has_read) if reads_record else None
         if guard:
             return Result(check_id, PASS, f"{line.where()} reads a readiness record; refusal at {guard.where()} before deploy; function invocation is not proven", True)
     note = "guarantee 11, the readiness record, is not adopted"

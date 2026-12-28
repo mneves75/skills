@@ -17,6 +17,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unicodedata
 import unittest
 from pathlib import Path
@@ -1875,6 +1876,109 @@ class PrivateStringScan(unittest.TestCase):
             planted = Path(tmp) / "release.sh"
             planted.write_text(f"#!/usr/bin/env bash\ncd {PLANTED_HOME}\nACCOUNT_ID={PLANTED_ACCOUNT_ID}\n")
             self.assertEqual(len(find_private_strings(planted.read_text())), 2)
+
+
+class LinearTimePatterns(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.mod = load_module()
+
+    def _assert_linear(self, label: str, fn, expected) -> None:
+        t0 = time.process_time()
+        got = fn()
+        cpu = time.process_time() - t0
+        self.assertEqual(got, expected, label)
+        self.assertLess(cpu, 2.0, f"{label} took {cpu:.3f}s CPU")
+
+    def test_deploy_and_rollback_matchers_are_linear(self) -> None:
+        m = self.mod
+        deploy_adv = "wrangler " * 8000
+        self._assert_linear("deploy-neg", lambda: m.is_deploy_command(deploy_adv), False)
+        self._assert_linear("deploy-pos", lambda: m.is_deploy_command(deploy_adv + "deploy"), True)
+        self._assert_linear("deploy-tool-after", lambda: m.is_deploy_command("deploy " + deploy_adv), False)
+        rb_adv = "git " * 16000
+        self._assert_linear("rollback-neg", lambda: m.has_rollback_command(rb_adv), False)
+        self._assert_linear("rollback-pos", lambda: m.has_rollback_command(rb_adv + "rollback"), True)
+
+    def test_writes_release_json_all_four_branches_are_linear(self) -> None:
+        m = self.mod
+        pad = "a" * 64000
+        self._assert_linear("redirect-neg", lambda: m.writes_release_json(">" + pad), False)
+        self._assert_linear("redirect-pos", lambda: m.writes_release_json(f">{pad}/release.json"), True)
+        self._assert_linear("tee-neg", lambda: m.writes_release_json("tee " * 16000 + "| release.json"), False)
+        self._assert_linear("tee-pos", lambda: m.writes_release_json("tee " + "x " * 16000 + "release.json"), True)
+        self._assert_linear("write-neg", lambda: m.writes_release_json("release.json " + "dump " * 12000), False)
+        self._assert_linear("write-pos", lambda: m.writes_release_json("dump " * 12000 + "release.json"), True)
+        self._assert_linear(
+            "open-neg",
+            lambda: m.writes_release_json("open(" + "x" * 64000 + 'release.json, "r")'),
+            False,
+        )
+        self._assert_linear(
+            "open-pos",
+            lambda: m.writes_release_json("open(" + "x" * 64000 + 'release.json, "w")'),
+            True,
+        )
+        self._assert_linear(
+            "open-split-parens",
+            lambda: m.writes_release_json('open("release.json", "r"); open("other", "w")'),
+            False,
+        )
+
+    def test_pushed_source_and_tag_create_are_linear(self) -> None:
+        m = self.mod
+        ls_adv = "ls-remote " + "foo " * 16000
+        self._assert_linear("ls-remote-neg", lambda: m.checks_remote_default_branch(ls_adv), False)
+        self._assert_linear("ls-remote-pos", lambda: m.checks_remote_default_branch(ls_adv + "HEAD"), True)
+        self._assert_linear("remote-show-pos", lambda: m.checks_remote_default_branch("git remote show origin"), True)
+        tag_adv = "git " + "-C git " * 9000
+        self._assert_linear("tag-neg", lambda: m.is_tag_create(tag_adv + "status"), False)
+        self._assert_linear("tag-pos", lambda: m.is_tag_create(tag_adv + "tag v1.0.0"), True)
+        self._assert_linear("tag-verify-neg", lambda: m.is_tag_create("git tag -v v1.0.0"), False)
+        self._assert_linear("gh-release-pos", lambda: m.is_tag_create("gh release create v1.0.0"), True)
+
+    def test_case_labels_help_and_readiness_guards_are_linear(self) -> None:
+        m = self.mod
+        flag_alt = re.compile(r"""["']?(?P<flag>--check)["']?""")
+        case_adv = "in " + "a | " * 16000 + "b)"
+        self._assert_linear("case-neg", lambda: m.match_case_label(case_adv, flag_alt), None)
+        self._assert_linear(
+            "case-pos",
+            lambda: m.match_case_label("case $1 in --foo | --check) echo ok", flag_alt),
+            ("--check", " echo ok"),
+        )
+        self._assert_linear(
+            "case-leading-in",
+            lambda: m.match_case_label("in --check) ok", flag_alt),
+            ("--check", " ok"),
+        )
+        space_line = m.Line("scripts/release.sh", 1, " " * 64000)
+        self._assert_linear("help-spaces", lambda: m.lists_flag_as_available(space_line, "--check"), None)
+        self._assert_linear(
+            "readiness-bang-spaces",
+            lambda: m.readiness_failure_branch("!" + " " * 64000 + "|| die", []),
+            " die",
+        )
+        self._assert_linear(
+            "readiness-if-neg",
+            lambda: m.readiness_failure_branch("if " + "x " * 32000 + "; then die; fi", []),
+            "",
+        )
+        self._assert_linear(
+            "readiness-if-pos",
+            lambda: m.readiness_failure_branch("if " + "x " * 32000 + "! -f f; then die; fi", []),
+            " die; fi",
+        )
+        has_read, has_test = m.make_readiness_matchers(None)
+        lit_adv = "-e " * 20000 + ".scratch/readiness/abc/production.json"
+        self._assert_linear("lit-test-pos", lambda: has_test(lit_adv), True)
+        self._assert_linear("lit-read-neg", lambda: has_read(lit_adv), False)
+        self._assert_linear("lit-read-cat", lambda: has_read("cat " + "x " * 16000 + ".scratch/readiness/a/production.json"), True)
+        self._assert_linear("lit-read-redir", lambda: has_read("< " + "dir/" * 10000 + ".scratch/readiness/a/production.json"), True)
+        v_read, v_test = m.make_readiness_matchers("REC")
+        var_adv = "cat " + "x " * 16000 + "$REC"
+        self._assert_linear("var-read-pos", lambda: v_read(var_adv), True)
+        self._assert_linear("var-test-pos", lambda: v_test('[ -f "$REC" ]'), True)
 
 
 if __name__ == "__main__":

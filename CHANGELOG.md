@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.1.1] - 2026-12-28
+
+Eliminates quadratic worst-case paths found in the v3.1.0 full security audit (`Q1`, `Q2b`/`Q2c`, `C-1d` and sibling regexes in `release-contract-check.py`), adds the permanent `mvn --val verify` regression row, folds the `v3.1.0` binding result into the readiness ledger, and documents required CI checks on `main`.
+
+### Fixed
+- **Repeated YAML workflow aliases (`Q1`)**: `tools/lib/adapters/base.ts` (`collectStepRuns` / `extractWorkflowRunScripts`) deduplicates collected step `run` scripts via `seenScripts: Set<string>`, so repeated scalar aliases and mapping merges are lexed once (128 KB repeated-alias workflow: ~122 ms CPU vs 168 s in v3.1.0).
+- **Gradle dry-run and exclusion scaling (`Q2b`, `Q2c`)**: `tools/lib/adapters/java.ts` replaces the per-flag full-map rescan in `applyGradleTestDryRun` with $O(1)$ per-flag epoch tracking (`globalTestDryRunEpoch` + per-task `{ dryRun, epoch }`) and indexes `-x` / `--exclude-task` entries in `GradleExclusionIndex` (317 KB 12,000-task dry-run fixture: ~20 ms CPU; 326 KB 12,000-task exclusion fixture: ~58 ms CPU).
+- **Linear-time release-contract checks (`C-1d`)**: `skills/mneves-ship-deploy/scripts/release-contract-check.py` rewrites `DEPLOY_COMMAND`, `ROLLBACK`, `WRITES_RELEASE_JSON` (all four branches), `pushed_source` (`ls-remote`), `TAG_CREATE`, `readiness_failure_branch`, `lists_flag_as_available`, `iter_offers` case labels, and `readiness` assignment/read/test matching as linear-time helpers/scans preserving Python 3.11+ compatibility.
+- **Regression tests**: adds `["mvn --val verify", false]` and CPU-time linear-scaling tests for `Q1`, `Q2b` (plus epoch ordering edge cases), and `Q2c` in `tools/lib/adapters/source-checks.test.ts`, and adds `LinearTimePatterns` (64 KB adversarial inputs + positive controls) in `skills/mneves-ship-deploy/tests/test_release_contract_check.py`.
+
+### Changed
+- **Release docs & metadata**: re-verifies `skills/mneves-fable-orchestrator/SKILL.md` Defaults on `2026-12-28` with no model id or routing prose change; folds `v3.1.0` (`574fb96c`, PR #120) into `docs/readiness/ledger.md` and `MEMORY.md`; updates `VERSION`, `README.md`, and regenerates `site/`.
+- **Branch governance**: adds active GitHub branch ruleset `"main: require CI checks"` on `main` requiring all six CI check runs (while keeping `"main: no force-push, no delete"` unchanged).
+
 ## [3.1.0] - 2026-12-26
 
 Completes the actionable `plans/009` backlog across the readiness engine, CI, tooling, security audit hardening notes (`NV-2`, `H-1`, `H-5`, `H-6`, `H-7`, `H-11`, `H-12`), Dependabot PR #112 (`marked 18.4.4`), and explicit-only `agents/openai.yaml` metadata.

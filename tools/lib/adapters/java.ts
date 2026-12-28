@@ -278,18 +278,49 @@ function gradleProjectPrefix(taskName: string): string {
 	return taskName.slice(0, taskName.lastIndexOf(":") + 1);
 }
 
+interface GradleTaskDryRunState {
+	dryRun: boolean;
+	epoch: number;
+}
+
+interface GradleExclusionIndex {
+	allTests: boolean;
+	allChecks: boolean;
+	anyScopedTest: boolean;
+	anyScopedCheck: boolean;
+	scopedExact: Set<string>;
+	scopedTestOrCheckPrefixes: Set<string>;
+}
+
 interface GradleInvocation {
 	aborted: boolean;
-	excluded: string[];
-	taskDryRun: Map<string, boolean>;
+	excluded: GradleExclusionIndex;
+	taskDryRun: Map<string, GradleTaskDryRunState>;
 	globalTestDryRun: boolean;
+	globalTestDryRunEpoch: number;
+	dryRunEpoch: number;
+}
+
+function recordGradleExclusion(excluded: GradleExclusionIndex, rawTask: string): void {
+	const key = canonicalGradleTaskKey(rawTask);
+	if (!key.includes(":")) {
+		if (key === "test") excluded.allTests = true;
+		else if (key === "check") excluded.allChecks = true;
+		return;
+	}
+	excluded.scopedExact.add(key);
+	const isTest = matchesGradleTaskName(key, ["test"]);
+	const isCheck = matchesGradleTaskName(key, ["check"]);
+	if (isTest) excluded.anyScopedTest = true;
+	if (isCheck) excluded.anyScopedCheck = true;
+	if (isTest || isCheck) excluded.scopedTestOrCheckPrefixes.add(gradleProjectPrefix(key));
 }
 
 function scanGradleShortCluster(
 	arg: string,
 	args: readonly string[],
 	index: number,
-	excluded: string[],
+	excluded: GradleExclusionIndex,
 ): { abort: boolean; nextIndex: number } {
 	for (let k = 1; k < arg.length; k++) {
 		const ch = arg[k] ?? "";
@@ -297,7 +328,7 @@ function scanGradleShortCluster(
 		if (ch === "x") {
 			const nextIndex = k < arg.length - 1 ? index : index + 1;
 			const task = k < arg.length - 1 ? (arg[k + 1] === "=" ? arg.slice(k + 2) : arg.slice(k + 1)) : args[nextIndex];
-			if (task) excluded.push(canonicalGradleTaskKey(task));
+			if (task) recordGradleExclusion(excluded, task);
 			return { abort: false, nextIndex };
 		}
 		if (GRADLE_VALUE_SHORT.has(ch)) {
@@ -308,22 +339,31 @@ function scanGradleShortCluster(
 }
 
 function applyGradleTestDryRun(inv: GradleInvocation, currentTask: string, dryRun: boolean): void {
+	inv.dryRunEpoch++;
 	if (currentTask === "test") {
 		inv.globalTestDryRun = dryRun;
-		for (const key of inv.taskDryRun.keys()) {
-			if (matchesGradleTaskName(key, ["test"])) inv.taskDryRun.set(key, dryRun);
-		}
+		inv.globalTestDryRunEpoch = inv.dryRunEpoch;
+		inv.taskDryRun.set("test", { dryRun, epoch: inv.dryRunEpoch });
 		return;
 	}
-	inv.taskDryRun.set(currentTask, dryRun);
+	inv.taskDryRun.set(currentTask, { dryRun, epoch: inv.dryRunEpoch });
 }
 
 function parseGradleInvocation(args: readonly string[]): GradleInvocation {
 	const inv: GradleInvocation = {
 		aborted: false,
-		excluded: [],
-		taskDryRun: new Map<string, boolean>(),
+		excluded: {
+			allTests: false,
+			allChecks: false,
+			anyScopedTest: false,
+			anyScopedCheck: false,
+			scopedExact: new Set<string>(),
+			scopedTestOrCheckPrefixes: new Set<string>(),
+		},
+		taskDryRun: new Map<string, GradleTaskDryRunState>(),
 		globalTestDryRun: false,
+		globalTestDryRunEpoch: 0,
+		dryRunEpoch: 0,
 	};
 	let currentTask: string | null = null;
 	let afterDoubleDash = false;
@@ -346,11 +386,11 @@ function parseGradleInvocation(args: readonly string[]): GradleInvocation {
 			if (GRADLE_NOOP_LONG.has(arg)) return { ...inv, aborted: true };
 			if (arg === "--exclude-task") {
 				const next = args[++i];
-				if (next) inv.excluded.push(canonicalGradleTaskKey(next));
+				if (next) recordGradleExclusion(inv.excluded, next);
 				continue;
 			}
 			if (arg.startsWith("--exclude-task=")) {
-				inv.excluded.push(canonicalGradleTaskKey(arg.slice("--exclude-task=".length)));
+				recordGradleExclusion(inv.excluded, arg.slice("--exclude-task=".length));
 				continue;
 			}
 			if (GRADLE_VALUE_FLAGS.has(arg)) {
@@ -369,42 +409,47 @@ function parseGradleInvocation(args: readonly string[]): GradleInvocation {
 		}
 		const key = canonicalGradleTaskKey(arg);
 		if (!inv.taskDryRun.has(key)) {
-			inv.taskDryRun.set(key, matchesGradleTaskName(key, ["test"]) ? inv.globalTestDryRun : false);
+			const isTestTask = matchesGradleTaskName(key, ["test"]);
+			inv.taskDryRun.set(key, {
+				dryRun: isTestTask ? inv.globalTestDryRun : false,
+				epoch: isTestTask ? inv.globalTestDryRunEpoch : 0,
+			});
 		}
 		currentTask = key;
 	}
 	return inv;
 }
 
-function isGradleTaskExcluded(taskName: string, excluded: readonly string[]): boolean {
+function isGradleTaskExcluded(taskName: string, excluded: GradleExclusionIndex): boolean {
 	const taskIsCheck = taskName === "check" || taskName.endsWith(":check");
 	const taskScoped = taskName.includes(":");
-	for (const ex of excluded) {
-		const exScoped = ex.includes(":");
-		if (taskIsCheck) {
-			if (!matchesGradleTaskName(ex, ["test", "check"])) continue;
-			if (!taskScoped || !exScoped || gradleProjectPrefix(ex) === gradleProjectPrefix(taskName)) return true;
-			continue;
-		}
-		if (!exScoped) {
-			if (ex === "test") return true;
-		} else if (taskScoped) {
-			if (ex === taskName) return true;
-		} else if (matchesGradleTaskName(ex, ["test"])) {
-			return true;
-		}
+	if (taskIsCheck) {
+		if (excluded.allTests || excluded.allChecks) return true;
+		if (!taskScoped) return excluded.anyScopedTest || excluded.anyScopedCheck;
+		return excluded.scopedTestOrCheckPrefixes.has(gradleProjectPrefix(taskName));
 	}
-	return false;
+	if (excluded.allTests) return true;
+	if (taskScoped) return excluded.scopedExact.has(taskName);
+	return excluded.anyScopedTest;
+}
+
+function effectiveGradleTaskDryRun(taskName: string, inv: GradleInvocation): boolean | undefined {
+	const state = inv.taskDryRun.get(taskName);
+	if (!state) return undefined;
+	if (matchesGradleTaskName(taskName, ["test"]) && inv.globalTestDryRunEpoch > state.epoch) {
+		return inv.globalTestDryRun;
+	}
+	return state.dryRun;
 }
 
 function isGradleTaskDryRun(taskName: string, inv: GradleInvocation): boolean {
-	if (inv.taskDryRun.get(taskName) === true) return true;
+	if (effectiveGradleTaskDryRun(taskName, inv) === true) return true;
 	if (taskName === "test" || taskName === "check") {
-		return inv.globalTestDryRun || inv.taskDryRun.get(":test") === true;
+		return inv.globalTestDryRun || effectiveGradleTaskDryRun(":test", inv) === true;
 	}
 	if (!taskName.endsWith(":check")) return false;
 	const companionTest = `${gradleProjectPrefix(taskName)}test`;
-	const explicit = inv.taskDryRun.get(companionTest);
+	const explicit = effectiveGradleTaskDryRun(companionTest, inv);
 	return explicit !== undefined ? explicit : inv.globalTestDryRun;
 }
 

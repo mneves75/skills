@@ -14,7 +14,15 @@ measure whether a *target* codebase is ready for agents.
 
 ## Where things stand
 
-- **3.1.0 candidate** (after 3.0.4 `9fa8182`): completes actionable `plans/009` backlog and audit
+- **3.1.1 candidate** (after 3.1.0 `574fb96`): fixes `Q1` (`collectStepRuns` script deduplication),
+  `Q2b`/`Q2c` ($O(1)$ Gradle dry-run epoch tracking and `GradleExclusionIndex`), and `C-1d` (plus
+  sibling linear-time rewrites in `skills/mneves-ship-deploy/scripts/release-contract-check.py`);
+  adds permanent `mvn --val verify` and CPU-time linear-scaling regression tests; folds `v3.1.0`
+  into `docs/readiness/ledger.md`; re-verifies orchestrator Defaults on `2026-12-28`; adds required
+  CI ruleset on `main`; and regenerates `site/`. Binding results live in private gate records and
+  the `v3.1.1` tag message.
+- **3.1.0** (PR #120, merge `574fb96`, tag `v3.1.0`, tree `bdacdaf`, CI `52330042406`, Pages
+  `52332502305`): completes actionable `plans/009` backlog and audit
   hardening (`NV-2` base-commit `pr-evidence`, `H-1` `pstack` `bun audit` + Dependabot entries, `H-5`/
   `C-3` `O_NOFOLLOW` reads & writes + full ancestor symlink refusal, `H-6` 4 MiB `runCommand` cap, `H-7`/
   `C-2` invisible/bidi/tag stripping in `pr-wait`, `H-11`/`C-4` `srs_db.py` symlink refusal incl.
