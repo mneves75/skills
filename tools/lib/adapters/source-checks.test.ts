@@ -1344,6 +1344,11 @@ test("rust and java parity runners detect configured libraries and tasks", async
 		["./gradlew :a:check :b:test --test-dry-run", true],
 		["./gradlew :a:test --test-dry-run a:test --no-test-dry-run", true],
 		["./gradlew test --test-dry-run :a:test --no-test-dry-run :a:check", true],
+		// B40: root :test and unqualified test overlap controls
+		["./gradlew test :test --test-dry-run --no-test-dry-run", true],
+		["./gradlew :test --test-dry-run test --no-test-dry-run", true],
+		["./gradlew test --test-dry-run :test --no-test-dry-run", true],
+		["./gradlew test :test --test-dry-run :a:test", true],
 	] as const) {
 		const files = {
 			"build.gradle": "plugins { id 'java' }\n",
@@ -1378,6 +1383,10 @@ test("rust and java parity runners detect configured libraries and tasks", async
 		"./gradlew check test --test-dry-run",
 		"./gradlew :test --test-dry-run :check",
 		"./gradlew :a:test test --test-dry-run",
+		// B40: root :test and unqualified test overlap
+		"./gradlew test :test --test-dry-run",
+		"./gradlew :test --test-dry-run test",
+		"./gradlew test :test --test-dry-run :check",
 	]) {
 		expect(
 			(
@@ -1418,6 +1427,9 @@ test("rust and java parity runners detect configured libraries and tasks", async
 		["mvn -Dskiptests=true test", true],
 		["mvn -llr verify", false],
 		["mvn --legacy-local-repository verify", false],
+		// B41: Java String.trim() strips <= U+0020 only (NBSP stays part of key)
+		['mvn "-DskipTests\u00a0=true" test', true],
+		['mvn -DskipTests=true "-DskipTests =false" test', true],
 	] as const) {
 		const files = {
 			"pom.xml": pom,
@@ -1431,6 +1443,8 @@ test("rust and java parity runners detect configured libraries and tasks", async
 		"mvn -DskipTests=true -Dskiptests=false test",
 		"mvn -Dmaven.test.skip=true -DMAVEN.TEST.SKIP=false test",
 		'mvn "-DskipTests =true" test',
+		'mvn -DskipTests=true "-DskipTests\u00a0=false" test',
+		'mvn "-D\tskipTests\t=true" test',
 	]) {
 		const files = {
 			"pom.xml": pom,

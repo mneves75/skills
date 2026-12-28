@@ -165,9 +165,17 @@ function matchesFlagOrEq(arg: string, flags: ReadonlySet<string>): boolean {
 	return eq > 0 && flags.has(arg.slice(0, eq));
 }
 
+function trimJavaAscii(value: string): string {
+	let start = 0;
+	let end = value.length;
+	while (start < end && value.charCodeAt(start) <= 0x20) start++;
+	while (end > start && value.charCodeAt(end - 1) <= 0x20) end--;
+	return value.slice(start, end);
+}
+
 function recordMavenProperty(prop: string, skipState: Map<string, boolean>): void {
 	const eq = prop.indexOf("=");
-	const key = (eq <= 0 ? prop : prop.slice(0, eq)).trim();
+	const key = trimJavaAscii(eq <= 0 ? prop : prop.slice(0, eq));
 	if (!MAVEN_SKIP_PROPS.has(key)) return;
 	const value = eq <= 0 ? "true" : prop.slice(eq + 1);
 	skipState.set(key, value.toLowerCase() === "true");
@@ -385,11 +393,10 @@ function isGradleTaskExcluded(taskName: string, excluded: readonly string[]): bo
 
 function isGradleTaskDryRun(taskName: string, inv: GradleInvocation): boolean {
 	if (inv.taskDryRun.get(taskName) === true) return true;
-	const taskIsCheck = taskName === "check" || taskName.endsWith(":check");
-	if (!taskIsCheck) return false;
-	if (!taskName.includes(":")) {
+	if (taskName === "test" || taskName === "check") {
 		return inv.globalTestDryRun || inv.taskDryRun.get(":test") === true;
 	}
+	if (!taskName.endsWith(":check")) return false;
 	const companionTest = `${gradleProjectPrefix(taskName)}test`;
 	const explicit = inv.taskDryRun.get(companionTest);
 	return explicit !== undefined ? explicit : inv.globalTestDryRun;
