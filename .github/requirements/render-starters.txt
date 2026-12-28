@@ -405,9 +405,9 @@ pydyf==0.13.0 \
     --hash=sha256:3c1bd536c7161d9f472b82a8aaa27d3359a9058ec12de15302d92b3690dae7f5 \
     --hash=sha256:85b28a3af8c35e6fe1415f2b3f1d6851cb3b52f53592c2cda4db9a00a8979677
     # via weasyprint
-pyphen==0.18.1 \
-    --hash=sha256:0aa9051e15928cecadd4c632cea0258ba57215b2a197a39baa46abcdb0f47e84 \
-    --hash=sha256:dbae6fbbe4f01cb206108b43573d857c67107be9d0e38eb1b08d6fa2210634a7
+pyphen==0.19.0 \
+    --hash=sha256:2e0551b3ac0073fdde50524d9a60f7a7489553790ab5e92d848b924ba800babb \
+    --hash=sha256:6b20a4f6eb676f9ead6b76cca883a158f67dd99b167b0d05afffcc8085b03d55
     # via weasyprint
 tinycss2==1.5.1 \
     --hash=sha256:3415ba0f5839c062696996998176c4a3751d18b7edaaeeb658c9ce21ec150661 \
