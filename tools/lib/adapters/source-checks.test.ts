@@ -1338,6 +1338,12 @@ test("rust and java parity runners detect configured libraries and tasks", async
 		["./gradlew run --args foo test", true],
 		["./gradlew outgoingVariants --variant test", false],
 		["./gradlew updateDaemonJvm --jvm-vendor test", false],
+		// B35-B37: scoped task canonicalization, exact child exclusion, and companion check dry-run controls
+		["./gradlew :a:check -x :a:child:test", true],
+		["./gradlew :a:check -x :a:child:check", true],
+		["./gradlew :a:check :b:test --test-dry-run", true],
+		["./gradlew :a:test --test-dry-run a:test --no-test-dry-run", true],
+		["./gradlew test --test-dry-run :a:test --no-test-dry-run :a:check", true],
 	] as const) {
 		const files = {
 			"build.gradle": "plugins { id 'java' }\n",
@@ -1360,6 +1366,18 @@ test("rust and java parity runners detect configured libraries and tasks", async
 		"./gradlew test --test-dry-run test",
 		"./gradlew test --no-test-dry-run --test-dry-run",
 		"./gradlew :a:test --test-dry-run :b:test -x :b:test",
+		// B35-B37: task alias canonicalization, exact scoped exclusions, and lifecycle check coupling
+		"./gradlew :a:test a:test --test-dry-run",
+		"./gradlew a:test --test-dry-run :a:test",
+		"./gradlew :a:check -x :a:test",
+		"./gradlew :a:check -x a:test",
+		"./gradlew :a:test --test-dry-run :a:check",
+		"./gradlew :a:check :a:test --test-dry-run",
+		"./gradlew :a:check a:test --test-dry-run",
+		"./gradlew test --test-dry-run check",
+		"./gradlew check test --test-dry-run",
+		"./gradlew :test --test-dry-run :check",
+		"./gradlew :a:test test --test-dry-run",
 	]) {
 		expect(
 			(
@@ -1396,6 +1414,10 @@ test("rust and java parity runners detect configured libraries and tasks", async
 		["mvn --enc verify", false],
 		["mvn -- verify", true],
 		["mvn -DskipTests=true -DskipTests=false verify", true],
+		// B38 & B39: case-sensitive Maven property names and unsupported legacy local repository flag
+		["mvn -Dskiptests=true test", true],
+		["mvn -llr verify", false],
+		["mvn --legacy-local-repository verify", false],
 	] as const) {
 		const files = {
 			"pom.xml": pom,
@@ -1404,12 +1426,17 @@ test("rust and java parity runners detect configured libraries and tasks", async
 		expect((await run(javaAdapter, "ci-runs-tests", files)).pass).toBe(expected);
 		expect((await run(javaAdapter, "ci-tasks-aligned", files)).pass).toBe(expected);
 	}
-	expect(
-		(
-			await run(javaAdapter, "ci-runs-tests", {
-				"pom.xml": pom,
-				".github/workflows/ci.yml": "steps:\n  - run: mvn -BDskipTests=true verify\n",
-			})
-		).pass,
-	).toBe(false);
+	for (const badMavenSkip of [
+		"mvn -BDskipTests=true verify",
+		"mvn -DskipTests=true -Dskiptests=false test",
+		"mvn -Dmaven.test.skip=true -DMAVEN.TEST.SKIP=false test",
+		'mvn "-DskipTests =true" test',
+	]) {
+		const files = {
+			"pom.xml": pom,
+			".github/workflows/ci.yml": `steps:\n  - run: ${badMavenSkip}\n`,
+		};
+		expect((await run(javaAdapter, "ci-runs-tests", files)).pass).toBe(false);
+		expect((await run(javaAdapter, "ci-tasks-aligned", files)).pass).toBe(true);
+	}
 });
