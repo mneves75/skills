@@ -25,12 +25,7 @@ async function parse(content: string) {
 	return parsePyProject(filepath);
 }
 
-for (const path of [
-	"__proto__",
-	"constructor.prototype",
-	"constructor",
-	"prototype",
-]) {
+for (const path of ["__proto__", "constructor.prototype", "constructor", "prototype"]) {
 	for (const content of [
 		`[${path}]\n${marker} = "polluted"`,
 		`${path}.${marker} = "polluted"`,
@@ -84,9 +79,7 @@ test = ["pytest>=8.0"]
 		type: "python-pyproject",
 		name: "safe-project",
 		dependencies: [{ name: "requests", version: ">=2.0" }],
-		devDependencies: [
-			{ name: "pytest", version: ">=8.0", type: "development" },
-		],
+		devDependencies: [{ name: "pytest", version: ">=8.0", type: "development" }],
 	});
 });
 
@@ -129,9 +122,7 @@ foo = { extras = [
   "x", "y"
 ], version = "^1.0" }
 `);
-	expect(result?.dependencies).toEqual([
-		{ name: "foo", version: "^1.0", type: "production", optional: undefined },
-	]);
+	expect(result?.dependencies).toEqual([{ name: "foo", version: "^1.0", type: "production", optional: undefined }]);
 });
 
 test("preserves dependencies after multiline triple-quoted strings, full extras version ranges, and satisfies sharedChecks", async () => {
@@ -179,4 +170,12 @@ dependencies = ["structlog", "sentry-sdk", "zope.interface[docs]>=6.0,<7"]
 	};
 	expect((await sharedChecks["structured-logging"]?.(ctx))?.pass).toBe(true);
 	expect((await sharedChecks["error-tracking"]?.(ctx))?.pass).toBe(true);
+});
+
+test("parsePyProject parses adversarial long PEP 508 operator runs in linear time", async () => {
+	const hostile = `${"=".repeat(80000)}pkg`;
+	const start = Date.now();
+	const parsed = await parse(`[project]\nname = "fast"\ndependencies = ["${hostile}"]\n`);
+	expect(parsed?.name).toBe("fast");
+	expect(Date.now() - start).toBeLessThan(500);
 });

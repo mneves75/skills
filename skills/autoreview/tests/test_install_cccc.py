@@ -86,6 +86,19 @@ class InstallerTests(unittest.TestCase):
             self.install()
         self.assertTrue(self.destination.is_symlink())
 
+        real_dir = Path(self.temp.name) / "real-cache"
+        real_dir.mkdir()
+        (real_dir / "cccc-v1.8.0-aarch64-apple-darwin.tar.gz").write_bytes(self.data)
+        linked_dir = Path(self.temp.name) / "link-cache"
+        linked_dir.symlink_to(real_dir)
+        cache_dest = Path(self.temp.name) / "cccc-from-link"
+        release = {"version": "1.8.0", "sha256": {
+            "aarch64-apple-darwin": hashlib.sha256(self.data).hexdigest()}}
+        with mock.patch.object(self.helper, "download", side_effect=AssertionError("must refuse symlink")):
+            with self.assertRaisesRegex(ValueError, "symlinked cache directory"):
+                self.helper.install(cache_dest, release, "Darwin", "arm64", cache_dir=linked_dir)
+        self.assertFalse(cache_dest.exists())
+
     def test_unsupported_platform_and_missing_parent(self):
         with self.assertRaisesRegex(ValueError, "platform"):
             self.helper.install(self.destination, {}, "Windows", "AMD64")
@@ -159,6 +172,33 @@ class InstallerTests(unittest.TestCase):
                 self.install()
         self.assertEqual(list(self.destination.parent.iterdir()), [sentinel])
         self.assertEqual(sentinel.read_text(), "keep")
+
+    def test_cache_dir_reuses_verified_archive_without_downloading(self):
+        cache_dir = Path(self.temp.name) / "cache"
+        release = {"version": "1.8.0", "sha256": {
+            "aarch64-apple-darwin": hashlib.sha256(self.data).hexdigest()}}
+        with mock.patch.object(self.helper, "download", return_value=self.data) as dl, \
+             mock.patch.object(self.helper.subprocess, "run", return_value=
+                 subprocess.CompletedProcess([], 0, "cccc 1.8.0\n", "")):
+            self.helper.install(self.destination, release, "Darwin", "arm64", cache_dir=cache_dir)
+            self.assertEqual(dl.call_count, 1)
+        second = Path(self.temp.name) / "cccc-2"
+        with mock.patch.object(self.helper, "download", side_effect=AssertionError("should use cache")), \
+             mock.patch.object(self.helper.subprocess, "run", return_value=
+                 subprocess.CompletedProcess([], 0, "cccc 1.8.0\n", "")):
+            self.helper.install(second, release, "Darwin", "arm64", cache_dir=cache_dir)
+        self.assertEqual(second.read_bytes(), b"binary")
+
+    def test_cache_dir_rejects_tampered_archive(self):
+        cache_dir = Path(self.temp.name) / "cache"
+        cache_dir.mkdir()
+        (cache_dir / "cccc-v1.8.0-aarch64-apple-darwin.tar.gz").write_bytes(b"tampered")
+        release = {"version": "1.8.0", "sha256": {
+            "aarch64-apple-darwin": hashlib.sha256(self.data).hexdigest()}}
+        with mock.patch.object(self.helper, "download", side_effect=AssertionError("must fail closed")):
+            with self.assertRaisesRegex(ValueError, "SHA-256"):
+                self.helper.install(self.destination, release, "Darwin", "arm64", cache_dir=cache_dir)
+        self.assertFalse(self.destination.exists())
 
     def test_cli_bad_arguments_and_existing_destination(self):
         result = subprocess.run([sys.executable, str(SCRIPT)], capture_output=True)

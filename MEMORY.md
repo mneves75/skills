@@ -14,9 +14,28 @@ measure whether a *target* codebase is ready for agents.
 
 ## Where things stand
 
-- **3.0.4 candidate** (after 3.0.3 `00c78d2`): hardens the eval harness (`tools/scripts/eval_cli.py`),
-  readiness TOML (`parseSafeToml` via `Bun.TOML.parse`)/workspace/TS-adapter checks, flaky Bun test
-  deadlines (`Atomics.wait` daemon check), `council` `agy_member.py` credential staging and complexity
+- **3.1.0 candidate** (after 3.0.4 `9fa8182`): completes actionable `plans/009` backlog and audit
+  hardening (`NV-2` base-commit `pr-evidence`, `H-1` `pstack` `bun audit` + Dependabot entries, `H-5`/
+  `C-3` `O_NOFOLLOW` reads & writes + full ancestor symlink refusal, `H-6` 4 MiB `runCommand` cap, `H-7`/
+  `C-2` invisible/bidi/tag stripping in `pr-wait`, `H-11`/`C-4` `srs_db.py` symlink refusal incl.
+  `-journal` + `0700`/`0600` + `connect()` tightening, `H-12` `document.html` CSP incl. `base-uri`/
+  `form-action`, `C-1`/`C-1b`/`C-1c`/`C-10` shared pre-read 1 MiB `readBoundedText` backing
+  `readText`/`readJson`/`shared.ts`/`deps/*.ts` + `Bun.YAML.parse` root-mapping step-scoped
+  `hasWorkflowCommand` (heredoc bodies incl. empty/unquoted-continued skipped, redir operands
+  consumed, arithmetic `$((...))`/`((...))` preserved, real `\n` separators) + Cargo subcommand/
+  libtest `--list`/`--help`/`-h`, Maven `-D`/`--define`, Gradle `--task`, shared `hasMakeTarget`
+  (Rust/Java), and Rust `hasJustRecipe` guards + linear `parsePep508`/`extractAppName`), adds strict `--static-only`/
+  `--no-exec`, honest Rust/Java parity, recursive Bazel detection, 35 dead-key removals, memoized
+  static concurrency (6) + serial subprocess checks + `runCachedCommand`, `actions/cache@v5.1.0`
+  (verified `cccc` archive via `--cache-dir`, non-symlink dir validated before hit/miss) + parallel `agentskills validate`, Biome `preset: "recommended"`
+  + formatting, `marked 18.4.4`, `tools/scripts/check-all.sh` (read-only `site/` freshness,
+  `deploy.test.sh`, `sync-pstack.test`, strict `agentskills`), root explicit-only `openai.yaml`
+  metadata, and targeted `cccc > 5` / regex tests. Binding results live in private gate records
+  and the `v3.1.0` tag message.
+- **3.0.4** (PR #119, merge `9fa8182`, tag `v3.0.4`, tree `b634225`, CI `51819327178`, Pages
+  `51821277805`): hardens the eval harness (`tools/scripts/eval_cli.py`), readiness TOML
+  (`parseSafeToml` via `Bun.TOML.parse`)/workspace/TS-adapter checks, flaky Bun test deadlines
+  (`Atomics.wait` daemon check), `council` `agy_member.py` credential staging and complexity
   (+ `skills/council/tests/test_agy_member.py`), `srs_db.py` WAL and connection lifecycle,
   `mneves-motion-film` empty/silent-audio guards, `.githooks/pre-commit` and `init.sh` hook wiring,
   batched `marked` link extraction in `check-catalog-hygiene.py`, `routing-eval` rev 20, and

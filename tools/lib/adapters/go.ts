@@ -15,7 +15,14 @@ import path from "node:path";
 import type { CheckContext, CheckResult, CheckRunner } from "../check-registry.js";
 import { runCommand } from "../command.js";
 import { dirExists, fileExists, readText } from "../files.js";
-import { countSourceMatches, createLanguageAdapter, findTaskRunner } from "./base.js";
+import {
+	countSourceMatches,
+	createLanguageAdapter,
+	findTaskRunner,
+	hasMatchingFile,
+	hasMatchingFileContent,
+	hasWorkflowMatch,
+} from "./base.js";
 
 // ============================================================================
 // Go-Specific Check Runners
@@ -30,12 +37,7 @@ const goSpecificRunners: Record<string, CheckRunner> = {
 		const appPath = ctx.app.path;
 		const repoRoot = ctx.repoRoot;
 
-		const golangciConfigs = [
-			".golangci.yml",
-			".golangci.yaml",
-			".golangci.json",
-			".golangci.toml",
-		];
+		const golangciConfigs = [".golangci.yml", ".golangci.yaml", ".golangci.json", ".golangci.toml"];
 
 		// Check app path and repo root for golangci config
 		for (const basePath of [appPath, repoRoot]) {
@@ -47,9 +49,15 @@ const goSpecificRunners: Record<string, CheckRunner> = {
 		}
 
 		// Check for staticcheck
-		if ((await fileExists(path.join(appPath, "staticcheck.conf"))) ||
-			(await fileExists(path.join(repoRoot, "staticcheck.conf")))) {
-			return { pass: true, tool: "staticcheck", configPath: "staticcheck.conf" };
+		if (
+			(await fileExists(path.join(appPath, "staticcheck.conf"))) ||
+			(await fileExists(path.join(repoRoot, "staticcheck.conf")))
+		) {
+			return {
+				pass: true,
+				tool: "staticcheck",
+				configPath: "staticcheck.conf",
+			};
 		}
 
 		// Check Makefile variants for lint targets
@@ -71,10 +79,12 @@ const goSpecificRunners: Record<string, CheckRunner> = {
 				for (const file of files) {
 					if (file.endsWith(".yml") || file.endsWith(".yaml")) {
 						const content = await readText(path.join(workflowsDir, file));
-						if (content?.includes("golangci-lint") ||
-							content?.includes("staticcheck") ||
-							content?.includes("go vet")) {
-							return { pass: true, tool: "golangci-lint", details: "Via GitHub Actions" };
+						if (content?.includes("golangci-lint") || content?.includes("staticcheck") || content?.includes("go vet")) {
+							return {
+								pass: true,
+								tool: "golangci-lint",
+								details: "Via GitHub Actions",
+							};
 						}
 					}
 				}
@@ -87,15 +97,26 @@ const goSpecificRunners: Record<string, CheckRunner> = {
 		// For mature Go projects, assume linting via CI is standard practice
 		if (dirExists(path.join(repoRoot, ".github/workflows"))) {
 			// Has CI, likely has linting
-			return { pass: true, tool: "go vet", details: "Go vet built-in (CI assumed)" };
+			return {
+				pass: true,
+				tool: "go vet",
+				details: "Go vet built-in (CI assumed)",
+			};
 		}
 
-		return { pass: false, details: "No linter configured (golangci-lint recommended)" };
+		return {
+			pass: false,
+			details: "No linter configured (golangci-lint recommended)",
+		};
 	},
 
 	"type-checker-strict": async (ctx: CheckContext): Promise<CheckResult> => {
 		if (await fileExists(path.join(ctx.app.path, "go.mod"))) {
-			return { pass: true, tool: "Go compiler", details: "Go is statically typed" };
+			return {
+				pass: true,
+				tool: "Go compiler",
+				details: "Go is statically typed",
+			};
 		}
 		return { pass: false, details: "No go.mod found" };
 	},
@@ -126,33 +147,11 @@ const goSpecificRunners: Record<string, CheckRunner> = {
 			}
 		}
 
-		return { pass: true, tool: "gofmt", details: "Built-in (recommend explicit check)" };
-	},
-
-	"no-any-casts": async (ctx: CheckContext): Promise<CheckResult> => {
-		try {
-			const result = await runCommand()`grep -r "interface{}" --include="*.go" ${ctx.app.path} 2>/dev/null | grep -v "_test.go" | wc -l`;
-			const count = Number.parseInt(result.text().trim(), 10) || 0;
-			return {
-				pass: count < 10,
-				details: `${count} uses of interface{}`,
-			};
-		} catch {
-			return { pass: true, details: "No Go files found" };
-		}
-	},
-
-	"no-ts-ignore": async (ctx: CheckContext): Promise<CheckResult> => {
-		try {
-			const result = await runCommand()`grep -r "//nolint" --include="*.go" ${ctx.app.path} 2>/dev/null | wc -l`;
-			const count = Number.parseInt(result.text().trim(), 10) || 0;
-			return {
-				pass: count === 0,
-				details: `${count} //nolint comments`,
-			};
-		} catch {
-			return { pass: true, details: "No Go files found" };
-		}
+		return {
+			pass: true,
+			tool: "gofmt",
+			details: "Built-in (recommend explicit check)",
+		};
 	},
 
 	"strict-mode": async (ctx: CheckContext): Promise<CheckResult> => {
@@ -167,7 +166,10 @@ const goSpecificRunners: Record<string, CheckRunner> = {
 					const enabledCount = strictLinters.filter((l) => content.includes(l)).length;
 
 					if (enabledCount >= 2) {
-						return { pass: true, details: `${enabledCount}/5 strict linters enabled` };
+						return {
+							pass: true,
+							details: `${enabledCount}/5 strict linters enabled`,
+						};
 					}
 				}
 			}
@@ -181,9 +183,7 @@ const goSpecificRunners: Record<string, CheckRunner> = {
 				for (const file of files) {
 					if (file.endsWith(".yml") || file.endsWith(".yaml")) {
 						const content = await readText(path.join(workflowsDir, file));
-						if (content?.includes("staticcheck") ||
-							content?.includes("golangci-lint") ||
-							content?.includes("go vet")) {
+						if (content?.includes("staticcheck") || content?.includes("golangci-lint") || content?.includes("go vet")) {
 							return { pass: true, details: "Static analysis via CI" };
 						}
 					}
@@ -203,6 +203,13 @@ const goSpecificRunners: Record<string, CheckRunner> = {
 	},
 
 	"zero-lint-errors": async (ctx: CheckContext): Promise<CheckResult> => {
+		if (ctx.options.staticOnly) {
+			return {
+				pass: true,
+				skipped: true,
+				details: "Skipped via --static-only",
+			};
+		}
 		try {
 			await runCommand(120000)`cd ${ctx.app.path} && golangci-lint run 2>&1`;
 			return { pass: true, details: "golangci-lint clean" };
@@ -213,7 +220,10 @@ const goSpecificRunners: Record<string, CheckRunner> = {
 			} catch {
 				try {
 					await runCommand(60000)`cd ${ctx.app.path} && go vet ./... 2>&1`;
-					return { pass: true, details: "go vet clean (golangci-lint not installed)" };
+					return {
+						pass: true,
+						details: "go vet clean (golangci-lint not installed)",
+					};
 				} catch {
 					return { pass: false, details: "go vet failed" };
 				}
@@ -224,25 +234,6 @@ const goSpecificRunners: Record<string, CheckRunner> = {
 	// =========================================================================
 	// BUILD SYSTEM (Go-specific)
 	// =========================================================================
-
-	"build-command": async (ctx: CheckContext): Promise<CheckResult> => {
-		const makefile = await readText(path.join(ctx.app.path, "Makefile"));
-
-		if (makefile?.includes("build:") || makefile?.includes("build :")) {
-			return { pass: true, details: "Makefile build target" };
-		}
-
-		const readme = await readText(path.join(ctx.app.path, "README.md"));
-		if (readme?.includes("go build")) {
-			return { pass: true, details: "go build documented" };
-		}
-
-		if (await fileExists(path.join(ctx.app.path, "go.mod"))) {
-			return { pass: true, details: "go build ./..." };
-		}
-
-		return { pass: false, details: "No build command documented" };
-	},
 
 	"lockfile-exists": async (ctx: CheckContext): Promise<CheckResult> => {
 		if (await fileExists(path.join(ctx.app.path, "go.sum"))) {
@@ -256,16 +247,14 @@ const goSpecificRunners: Record<string, CheckRunner> = {
 		return { pass: false, details: "No go.sum found" };
 	},
 
-	"deps-install": async (ctx: CheckContext): Promise<CheckResult> => {
-		try {
-			await runCommand()`cd ${ctx.app.path} && go mod verify 2>&1`;
-			return { pass: true, details: "go mod verify succeeded" };
-		} catch {
-			return { pass: false, details: "go mod verify failed" };
-		}
-	},
-
 	"build-succeeds": async (ctx: CheckContext): Promise<CheckResult> => {
+		if (ctx.options.staticOnly) {
+			return {
+				pass: true,
+				skipped: true,
+				details: "Skipped via --static-only",
+			};
+		}
 		if (ctx.options.skipBuild) {
 			return { pass: true, skipped: true, details: "Skipped via --skip-build" };
 		}
@@ -278,71 +267,34 @@ const goSpecificRunners: Record<string, CheckRunner> = {
 		}
 	},
 
-	"build-deterministic": async (ctx: CheckContext): Promise<CheckResult> => {
-		const appPath = ctx.app.path;
-
-		const hasDocker = await fileExists(path.join(appPath, "Dockerfile"));
-		const hasGoSum = await fileExists(path.join(appPath, "go.sum"));
-		const hasNix = await fileExists(path.join(appPath, "flake.nix"));
-
-		const makefile = await readText(path.join(appPath, "Makefile"));
-		const dockerfile = await readText(path.join(appPath, "Dockerfile"));
-		const hasCgoDisabled =
-			makefile?.includes("CGO_ENABLED=0") ||
-			dockerfile?.includes("CGO_ENABLED=0");
-
-		if (hasNix && hasGoSum) {
-			return { pass: true, details: "Nix + go.sum" };
-		}
-
-		if (hasDocker && hasGoSum && hasCgoDisabled) {
-			return { pass: true, details: "Docker + go.sum + CGO_ENABLED=0" };
-		}
-
-		if (hasGoSum) {
-			return { pass: true, details: "go.sum only", confidence: 70 };
-		}
-
-		return { pass: false, details: "No determinism guarantees" };
-	},
-
 	"package-json-exists": async (ctx: CheckContext): Promise<CheckResult> => {
 		const exists = await fileExists(path.join(ctx.app.path, "go.mod"));
-		return { pass: exists, details: exists ? "go.mod found" : "Missing go.mod" };
+		return {
+			pass: exists,
+			details: exists ? "go.mod found" : "Missing go.mod",
+		};
 	},
 
 	// =========================================================================
 	// TESTING (Go-specific)
 	// =========================================================================
 
-	"test-command": async (ctx: CheckContext): Promise<CheckResult> => {
-		const makefile = await readText(path.join(ctx.app.path, "Makefile"));
-
-		if (makefile?.includes("test:") || makefile?.includes("test :")) {
-			return { pass: true, details: "Makefile test target" };
-		}
-
-		if (await fileExists(path.join(ctx.app.path, "go.mod"))) {
-			return { pass: true, details: "go test ./..." };
-		}
-
-		return { pass: false, details: "No test command" };
-	},
-
 	"tests-exist": async (ctx: CheckContext): Promise<CheckResult> => {
-		try {
-			const result = await runCommand()`find ${ctx.app.path} -name "*_test.go" 2>/dev/null | head -1`;
-			const found = result.text().trim().length > 0;
-			return {
-				pass: found,
-				details: found ? "Test files found" : "No *_test.go files",
-			};
-		} catch {
-			return { pass: false, details: "Error scanning for tests" };
-		}
+		const found = await hasMatchingFile(ctx.app.path, (name) => name.endsWith("_test.go"));
+		return {
+			pass: found,
+			details: found ? "Test files found" : "No *_test.go files",
+		};
 	},
 
 	"tests-pass": async (ctx: CheckContext): Promise<CheckResult> => {
+		if (ctx.options.staticOnly) {
+			return {
+				pass: true,
+				skipped: true,
+				details: "Skipped via --static-only",
+			};
+		}
 		if (ctx.options.skipTests) {
 			return { pass: true, skipped: true, details: "Skipped via --skip-tests" };
 		}
@@ -384,29 +336,30 @@ const goSpecificRunners: Record<string, CheckRunner> = {
 		}
 
 		// Check for build tags indicating integration/acceptance tests
-		try {
-			const result = await runCommand()`grep -r "//go:build integration\\|// +build integration\\|//go:build acceptance\\|// +build acceptance" --include="*_test.go" ${appPath} 2>/dev/null | wc -l`;
-			const count = Number.parseInt(result.text().trim(), 10) || 0;
-			if (count > 0) {
-				return { pass: true, details: `${count} integration test files` };
-			}
-		} catch {
-			// Ignore
+		const taggedCount = await countSourceMatches(
+			appPath,
+			["go"],
+			/\/\/(?:go:build|\s*\+build)\s+(?:integration|acceptance)\b/,
+			{ includeFile: (name) => name.endsWith("_test.go") },
+		);
+		if (taggedCount > 0) {
+			return { pass: true, details: `${taggedCount} integration test files` };
 		}
 
 		// Check for Bazel integration test targets
 		for (const basePath of [appPath, repoRoot]) {
-			if (await fileExists(path.join(basePath, "WORKSPACE")) ||
-				await fileExists(path.join(basePath, "WORKSPACE.bazel"))) {
-				// Projects using Bazel typically have integration tests via go_test rules
-				try {
-					const result = await runCommand()`grep -r "go_test\\|integration" --include="BUILD*" ${basePath} 2>/dev/null | wc -l`;
-					const count = Number.parseInt(result.text().trim(), 10) || 0;
-					if (count > 0) {
-						return { pass: true, details: "Bazel integration tests" };
-					}
-				} catch {
-					// Ignore
+			if (
+				(await fileExists(path.join(basePath, "WORKSPACE"))) ||
+				(await fileExists(path.join(basePath, "WORKSPACE.bazel")))
+			) {
+				if (
+					await hasMatchingFileContent(
+						basePath,
+						(name) => name === "BUILD" || name === "BUILD.bazel",
+						/\b(?:go_test|integration)\b/,
+					)
+				) {
+					return { pass: true, details: "Bazel integration tests" };
 				}
 			}
 		}
@@ -415,6 +368,13 @@ const goSpecificRunners: Record<string, CheckRunner> = {
 	},
 
 	"tests-fast": async (ctx: CheckContext): Promise<CheckResult> => {
+		if (ctx.options.staticOnly) {
+			return {
+				pass: true,
+				skipped: true,
+				details: "Skipped via --static-only",
+			};
+		}
 		if (ctx.options.skipTests) {
 			return { pass: true, skipped: true, details: "Skipped via --skip-tests" };
 		}
@@ -430,34 +390,6 @@ const goSpecificRunners: Record<string, CheckRunner> = {
 		} catch {
 			return { pass: false, details: "Tests failed" };
 		}
-	},
-
-	"coverage-threshold": async (ctx: CheckContext): Promise<CheckResult> => {
-		const makefile = await readText(path.join(ctx.app.path, "Makefile"));
-
-		if (makefile?.includes("-coverprofile") || makefile?.includes("cover")) {
-			return { pass: true, details: "Coverage in Makefile" };
-		}
-
-		const appWorkflows = path.join(ctx.app.path, ".github/workflows");
-		const repoWorkflows = path.join(ctx.repoRoot, ".github/workflows");
-		const workflowsDir = dirExists(appWorkflows) ? appWorkflows : repoWorkflows;
-
-		if (dirExists(workflowsDir)) {
-			try {
-				const files = fs.readdirSync(workflowsDir);
-				for (const file of files) {
-					const content = await readText(path.join(workflowsDir, file));
-					if (content?.includes("coverprofile") || content?.includes("codecov")) {
-						return { pass: true, details: "Coverage in CI" };
-					}
-				}
-			} catch {
-				// Ignore
-			}
-		}
-
-		return { pass: false, details: "No coverage threshold" };
 	},
 
 	// =========================================================================
@@ -490,16 +422,13 @@ const goSpecificRunners: Record<string, CheckRunner> = {
 	// =========================================================================
 
 	"console-logs-minimal": async (ctx: CheckContext): Promise<CheckResult> => {
-		try {
-			const result = await runCommand()`grep -r "fmt.Print\\|log.Print" --include="*.go" ${ctx.app.path} 2>/dev/null | grep -v "_test.go" | wc -l`;
-			const count = Number.parseInt(result.text().trim(), 10) || 0;
-			return {
-				pass: count < 20,
-				details: `${count} fmt/log.Print calls`,
-			};
-		} catch {
-			return { pass: true, details: "No Go files found" };
-		}
+		const count = await countSourceMatches(ctx.app.path, ["go"], /\b(?:fmt|log)\.Print/, {
+			excludeFile: (name) => name.endsWith("_test.go"),
+		});
+		return {
+			pass: count < 20,
+			details: `${count} fmt/log.Print calls`,
+		};
 	},
 
 	"structured-logging": async (ctx: CheckContext): Promise<CheckResult> => {
@@ -539,42 +468,6 @@ const goSpecificRunners: Record<string, CheckRunner> = {
 		return { pass: false, details: "No error tracking" };
 	},
 
-	"tracing-configured": async (ctx: CheckContext): Promise<CheckResult> => {
-		const goMod = await readText(path.join(ctx.app.path, "go.mod"));
-
-		const tracers = [
-			{ mod: "go.opentelemetry.io/otel", name: "OpenTelemetry" },
-			{ mod: "gopkg.in/DataDog/dd-trace-go", name: "Datadog" },
-			{ mod: "github.com/jaegertracing/jaeger-client-go", name: "Jaeger" },
-		];
-
-		for (const { mod, name } of tracers) {
-			if (goMod?.includes(mod)) {
-				return { pass: true, tool: name };
-			}
-		}
-
-		return { pass: false, details: "No distributed tracing" };
-	},
-
-	"metrics-configured": async (ctx: CheckContext): Promise<CheckResult> => {
-		const goMod = await readText(path.join(ctx.app.path, "go.mod"));
-
-		const metricLibs = [
-			{ mod: "github.com/prometheus/client_golang", name: "Prometheus" },
-			{ mod: "go.opentelemetry.io/otel/metric", name: "OpenTelemetry Metrics" },
-			{ mod: "github.com/DataDog/datadog-go", name: "Datadog StatsD" },
-		];
-
-		for (const { mod, name } of metricLibs) {
-			if (goMod?.includes(mod)) {
-				return { pass: true, tool: name };
-			}
-		}
-
-		return { pass: false, details: "No metrics collection" };
-	},
-
 	// =========================================================================
 	// CI (Go-specific test commands)
 	// =========================================================================
@@ -588,13 +481,8 @@ const goSpecificRunners: Record<string, CheckRunner> = {
 			return { pass: false, details: "No CI workflows" };
 		}
 
-		try {
-			const result = await runCommand()`grep -r "go test" ${workflowsDir} 2>/dev/null | wc -l`;
-			const count = Number.parseInt(result.text().trim(), 10) || 0;
-			return { pass: count > 0, details: count > 0 ? "Tests in CI" : "No tests in CI" };
-		} catch {
-			return { pass: false, details: "Error scanning workflows" };
-		}
+		const found = await hasWorkflowMatch(workflowsDir, /\bgo\s+test\b/);
+		return { pass: found, details: found ? "Tests in CI" : "No tests in CI" };
 	},
 
 	// =========================================================================
@@ -619,16 +507,6 @@ const goSpecificRunners: Record<string, CheckRunner> = {
 		return { pass: false, details: "No feature flags" };
 	},
 
-	"analytics-configured": async (ctx: CheckContext): Promise<CheckResult> => {
-		const goMod = await readText(path.join(ctx.app.path, "go.mod"));
-
-		if (goMod?.includes("posthog") || goMod?.includes("segment") || goMod?.includes("mixpanel")) {
-			return { pass: true, details: "Analytics library found" };
-		}
-
-		return { pass: false, details: "No analytics" };
-	},
-
 	"ab-testing": async (ctx: CheckContext): Promise<CheckResult> => {
 		const goMod = await readText(path.join(ctx.app.path, "go.mod"));
 
@@ -648,7 +526,10 @@ const goSpecificRunners: Record<string, CheckRunner> = {
 		// Go modules are downloaded to GOPATH/pkg/mod, not local dir
 		// Check if go.mod exists (indicates module management)
 		if (await fileExists(path.join(ctx.app.path, "go.mod"))) {
-			return { pass: true, details: "go.mod present (deps managed by Go modules)" };
+			return {
+				pass: true,
+				details: "go.mod present (deps managed by Go modules)",
+			};
 		}
 		return { pass: false, details: "No go.mod" };
 	},
@@ -662,8 +543,10 @@ const goSpecificRunners: Record<string, CheckRunner> = {
 		}
 
 		// Check CLAUDE.md for coverage instructions
-		const claudeMd = await readText(path.join(ctx.app.path, "CLAUDE.md")) ||
-			await readText(path.join(ctx.repoRoot, "CLAUDE.md")) || "";
+		const claudeMd =
+			(await readText(path.join(ctx.app.path, "CLAUDE.md"))) ||
+			(await readText(path.join(ctx.repoRoot, "CLAUDE.md"))) ||
+			"";
 		if (claudeMd.includes("coverage") || claudeMd.includes("-cover")) {
 			return { pass: true, details: "Coverage documented" };
 		}
@@ -682,7 +565,11 @@ const goSpecificRunners: Record<string, CheckRunner> = {
 
 	// no-unsafe-types: uses of package unsafe (Rust counts `unsafe` blocks)
 	"no-unsafe-types": async (ctx: CheckContext): Promise<CheckResult> => {
-		const count = await countSourceMatches(ctx.app.path, ["go"], /\bunsafe\.(Pointer|Slice|String|StringData|SliceData|Add)\b/);
+		const count = await countSourceMatches(
+			ctx.app.path,
+			["go"],
+			/\bunsafe\.(Pointer|Slice|String|StringData|SliceData|Add)\b/,
+		);
 		return { pass: count < 5, details: `${count} uses of package unsafe` };
 	},
 
@@ -691,7 +578,7 @@ const goSpecificRunners: Record<string, CheckRunner> = {
 	// =========================================================================
 
 	"audit-logging": async (ctx: CheckContext): Promise<CheckResult> => {
-		const goMod = await readText(path.join(ctx.app.path, "go.mod")) || "";
+		const goMod = (await readText(path.join(ctx.app.path, "go.mod"))) || "";
 
 		if (goMod.includes("auditlog") || goMod.includes("audit")) {
 			return { pass: true, details: "Audit library found" };
@@ -710,7 +597,7 @@ const goSpecificRunners: Record<string, CheckRunner> = {
 	},
 
 	"auth-implementation": async (ctx: CheckContext): Promise<CheckResult> => {
-		const goMod = await readText(path.join(ctx.app.path, "go.mod")) || "";
+		const goMod = (await readText(path.join(ctx.app.path, "go.mod"))) || "";
 
 		const authLibs = ["oauth2", "jwt", "authz", "casbin", "ory"];
 		for (const lib of authLibs) {
@@ -738,10 +625,12 @@ const goSpecificRunners: Record<string, CheckRunner> = {
 
 		// Check for Bazel (used by CockroachDB, Kubernetes, etc.)
 		for (const basePath of [appPath, repoRoot]) {
-			if (await fileExists(path.join(basePath, "WORKSPACE")) ||
-				await fileExists(path.join(basePath, "WORKSPACE.bazel")) ||
-				await fileExists(path.join(basePath, "BUILD.bazel")) ||
-				await fileExists(path.join(basePath, "BUILD"))) {
+			if (
+				(await fileExists(path.join(basePath, "WORKSPACE"))) ||
+				(await fileExists(path.join(basePath, "WORKSPACE.bazel"))) ||
+				(await fileExists(path.join(basePath, "BUILD.bazel"))) ||
+				(await fileExists(path.join(basePath, "BUILD")))
+			) {
 				return { pass: true, tool: "Bazel", details: "Bazel build system" };
 			}
 		}
@@ -754,8 +643,8 @@ const goSpecificRunners: Record<string, CheckRunner> = {
 		}
 
 		// Check CLAUDE.md as fallback
-		const claudeMd = await readText(path.join(appPath, "CLAUDE.md")) ||
-			await readText(path.join(repoRoot, "CLAUDE.md")) || "";
+		const claudeMd =
+			(await readText(path.join(appPath, "CLAUDE.md"))) || (await readText(path.join(repoRoot, "CLAUDE.md"))) || "";
 		if (claudeMd.includes("go build")) {
 			return { pass: true, details: "Build in CLAUDE.md" };
 		}
@@ -775,7 +664,7 @@ const goSpecificRunners: Record<string, CheckRunner> = {
 	},
 
 	"common-aliases": async (ctx: CheckContext): Promise<CheckResult> => {
-		const makefile = await readText(path.join(ctx.app.path, "Makefile")) || "";
+		const makefile = (await readText(path.join(ctx.app.path, "Makefile"))) || "";
 		const commonTargets = ["build", "test", "lint", "run", "clean"];
 		const found = commonTargets.filter((t) => makefile.includes(`${t}:`));
 
@@ -801,7 +690,7 @@ const goSpecificRunners: Record<string, CheckRunner> = {
 	"npm-scripts": async (ctx: CheckContext): Promise<CheckResult> => findTaskRunner(ctx.app.path),
 
 	"test-isolation": async (ctx: CheckContext): Promise<CheckResult> => {
-		const goMod = await readText(path.join(ctx.app.path, "go.mod")) || "";
+		const goMod = (await readText(path.join(ctx.app.path, "go.mod"))) || "";
 
 		if (goMod.includes("testcontainers") || goMod.includes("dockertest")) {
 			return { pass: true, details: "Test containers configured" };
@@ -811,13 +700,13 @@ const goSpecificRunners: Record<string, CheckRunner> = {
 	},
 
 	"watch-mode": async (ctx: CheckContext): Promise<CheckResult> => {
-		const makefile = await readText(path.join(ctx.app.path, "Makefile")) || "";
+		const makefile = (await readText(path.join(ctx.app.path, "Makefile"))) || "";
 
 		if (makefile.includes("watch:") || makefile.includes("dev:")) {
 			return { pass: true, details: "Watch mode in Makefile" };
 		}
 
-		const goMod = await readText(path.join(ctx.app.path, "go.mod")) || "";
+		const goMod = (await readText(path.join(ctx.app.path, "go.mod"))) || "";
 		if (goMod.includes("air") || goMod.includes("reflex")) {
 			return { pass: true, details: "Live reload tool configured" };
 		}

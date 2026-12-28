@@ -11,10 +11,10 @@
  */
 
 import path from "node:path";
-import type { CheckContext, CheckResult, CheckRunner } from "../check-registry.js";
+import { type CheckContext, type CheckResult, type CheckRunner, runCachedCommand } from "../check-registry.js";
 import { runCommand } from "../command.js";
 import { dirExists, fileExists, readJson, readText } from "../files.js";
-import { countSourceMatches, createLanguageAdapter, hasMatchingFile } from "./base.js";
+import { countSourceMatches, createLanguageAdapter, hasMatchingFile, hasWorkflowMatch } from "./base.js";
 
 // ============================================================================
 // Types
@@ -36,7 +36,10 @@ interface PackageJson {
 
 /** Keep the check failed, but distinguish a missing runner from a project failure. */
 function commandFailure(tool: "bun" | "bunx", failure: string): CheckResult {
-	return { pass: false, details: Bun.which(tool) ? failure : `Cannot run check: ${tool} is missing from PATH` };
+	return {
+		pass: false,
+		details: Bun.which(tool) ? failure : `Cannot run check: ${tool} is missing from PATH`,
+	};
 }
 
 const tsSpecificRunners: Record<string, CheckRunner> = {
@@ -48,13 +51,7 @@ const tsSpecificRunners: Record<string, CheckRunner> = {
 		const appPath = ctx.app.path;
 
 		// Check for ESLint
-		const eslintConfigs = [
-			".eslintrc.json",
-			".eslintrc.js",
-			".eslintrc.cjs",
-			"eslint.config.js",
-			"eslint.config.mjs",
-		];
+		const eslintConfigs = [".eslintrc.json", ".eslintrc.js", ".eslintrc.cjs", "eslint.config.js", "eslint.config.mjs"];
 		for (const config of eslintConfigs) {
 			if (await fileExists(path.join(appPath, config))) {
 				return { pass: true, tool: "ESLint", configPath: config };
@@ -110,36 +107,8 @@ const tsSpecificRunners: Record<string, CheckRunner> = {
 		return { pass: false, details: "No formatter configured" };
 	},
 
-	"no-any-casts": async (ctx: CheckContext): Promise<CheckResult> => {
-		try {
-			const result = await runCommand()`grep -r ": any" --include="*.ts" --include="*.tsx" ${ctx.app.path} 2>/dev/null | wc -l`;
-			const count = Number.parseInt(result.text().trim(), 10) || 0;
-			return {
-				pass: count === 0,
-				details: `${count} occurrences of ': any'`,
-			};
-		} catch {
-			return { pass: true, details: "No TypeScript files found" };
-		}
-	},
-
-	"no-ts-ignore": async (ctx: CheckContext): Promise<CheckResult> => {
-		try {
-			const result = await runCommand()`grep -r "@ts-ignore" --include="*.ts" --include="*.tsx" ${ctx.app.path} 2>/dev/null | wc -l`;
-			const count = Number.parseInt(result.text().trim(), 10) || 0;
-			return {
-				pass: count === 0,
-				details: `${count} @ts-ignore comments`,
-			};
-		} catch {
-			return { pass: true, details: "No TypeScript files found" };
-		}
-	},
-
 	"strict-mode": async (ctx: CheckContext): Promise<CheckResult> => {
-		const config = await readJson<{ compilerOptions?: { strict?: boolean } }>(
-			path.join(ctx.app.path, "tsconfig.json"),
-		);
+		const config = await readJson<{ compilerOptions?: { strict?: boolean } }>(path.join(ctx.app.path, "tsconfig.json"));
 		if (!config) {
 			return { pass: false, details: "No tsconfig.json" };
 		}
@@ -151,6 +120,13 @@ const tsSpecificRunners: Record<string, CheckRunner> = {
 	},
 
 	"zero-lint-errors": async (ctx: CheckContext): Promise<CheckResult> => {
+		if (ctx.options.staticOnly) {
+			return {
+				pass: true,
+				skipped: true,
+				details: "Skipped via --static-only",
+			};
+		}
 		const appPath = ctx.app.path;
 
 		// --no-install: a missing linter fails this check instead of fetching an unpinned package.
@@ -178,17 +154,6 @@ const tsSpecificRunners: Record<string, CheckRunner> = {
 	// BUILD SYSTEM (TypeScript-specific)
 	// =========================================================================
 
-	"build-command": async (ctx: CheckContext): Promise<CheckResult> => {
-		const pkg = await readJson<PackageJson>(
-			path.join(ctx.app.path, "package.json"),
-		);
-		const hasBuild = pkg?.scripts?.["build"] !== undefined;
-		return {
-			pass: hasBuild,
-			details: hasBuild ? "build script found" : "No build script",
-		};
-	},
-
 	"lockfile-exists": async (ctx: CheckContext): Promise<CheckResult> => {
 		const appPath = ctx.app.path;
 
@@ -209,22 +174,19 @@ const tsSpecificRunners: Record<string, CheckRunner> = {
 		return { pass: false, details: "No lockfile found" };
 	},
 
-	"deps-install": async (ctx: CheckContext): Promise<CheckResult> => {
-		const exists = dirExists(path.join(ctx.app.path, "node_modules"));
-		return {
-			pass: exists,
-			details: exists ? "node_modules exists" : "Run bun install",
-		};
-	},
-
 	"build-succeeds": async (ctx: CheckContext): Promise<CheckResult> => {
+		if (ctx.options.staticOnly) {
+			return {
+				pass: true,
+				skipped: true,
+				details: "Skipped via --static-only",
+			};
+		}
 		if (ctx.options.skipBuild) {
 			return { pass: true, skipped: true, details: "Skipped via --skip-build" };
 		}
 
-		const pkg = await readJson<PackageJson>(
-			path.join(ctx.app.path, "package.json"),
-		);
+		const pkg = await readJson<PackageJson>(path.join(ctx.app.path, "package.json"));
 		if (!pkg?.scripts?.["build"]) {
 			return { pass: true, details: "No build script defined" };
 		}
@@ -237,32 +199,6 @@ const tsSpecificRunners: Record<string, CheckRunner> = {
 		}
 	},
 
-	"build-deterministic": async (ctx: CheckContext): Promise<CheckResult> => {
-		const appPath = ctx.app.path;
-
-		const hasDocker = await fileExists(path.join(appPath, "Dockerfile"));
-		const hasNix =
-			(await fileExists(path.join(appPath, "flake.nix"))) ||
-			(await fileExists(path.join(appPath, "shell.nix")));
-		const hasLockfile =
-			(await fileExists(path.join(appPath, "bun.lockb"))) ||
-			(await fileExists(path.join(appPath, "bun.lock"))) ||
-			(await fileExists(path.join(appPath, "package-lock.json"))) ||
-			(await fileExists(path.join(appPath, "pnpm-lock.yaml")));
-
-		if (hasNix) {
-			return { pass: true, details: "Nix + lockfile" };
-		}
-		if (hasDocker && hasLockfile) {
-			return { pass: true, details: "Docker + lockfile" };
-		}
-		if (hasLockfile) {
-			return { pass: true, details: "Lockfile only", confidence: 70 };
-		}
-
-		return { pass: false, details: "No determinism guarantees" };
-	},
-
 	"package-json-exists": async (ctx: CheckContext): Promise<CheckResult> => {
 		const exists = await fileExists(path.join(ctx.app.path, "package.json"));
 		return { pass: exists, details: exists ? "Found" : "Missing" };
@@ -271,17 +207,6 @@ const tsSpecificRunners: Record<string, CheckRunner> = {
 	// =========================================================================
 	// TESTING (TypeScript-specific)
 	// =========================================================================
-
-	"test-command": async (ctx: CheckContext): Promise<CheckResult> => {
-		const pkg = await readJson<PackageJson>(
-			path.join(ctx.app.path, "package.json"),
-		);
-		const hasTest = pkg?.scripts?.["test"] !== undefined;
-		return {
-			pass: hasTest,
-			details: hasTest ? "test script found" : "No test script",
-		};
-	},
 
 	"tests-exist": async (ctx: CheckContext): Promise<CheckResult> => {
 		try {
@@ -298,26 +223,27 @@ const tsSpecificRunners: Record<string, CheckRunner> = {
 	},
 
 	"tests-pass": async (ctx: CheckContext): Promise<CheckResult> => {
+		if (ctx.options.staticOnly) {
+			return {
+				pass: true,
+				skipped: true,
+				details: "Skipped via --static-only",
+			};
+		}
 		if (ctx.options.skipTests) {
 			return { pass: true, skipped: true, details: "Skipped via --skip-tests" };
 		}
 
-		try {
-			await runCommand(120000)`cd ${ctx.app.path} && bun test 2>&1`;
-			return { pass: true, details: "All tests pass" };
-		} catch {
-			return commandFailure("bun", "Tests failed or timed out");
-		}
+		const res = await runCachedCommand(ctx, "bun test", async () => {
+			await runCommand(300000)`cd ${ctx.app.path} && bun test 2>&1`;
+		});
+		return res.ok ? { pass: true, details: "All tests pass" } : commandFailure("bun", "Tests failed or timed out");
 	},
 
 	"integration-tests": async (ctx: CheckContext): Promise<CheckResult> => {
 		const appPath = ctx.app.path;
 
-		const integrationDirs = [
-			"tests/integration",
-			"__tests__/integration",
-			"test/integration",
-		];
+		const integrationDirs = ["tests/integration", "__tests__/integration", "test/integration"];
 		const e2eDirs = ["e2e", "tests/e2e", "test/e2e"];
 
 		for (const dir of integrationDirs) {
@@ -336,44 +262,27 @@ const tsSpecificRunners: Record<string, CheckRunner> = {
 	},
 
 	"tests-fast": async (ctx: CheckContext): Promise<CheckResult> => {
+		if (ctx.options.staticOnly) {
+			return {
+				pass: true,
+				skipped: true,
+				details: "Skipped via --static-only",
+			};
+		}
 		if (ctx.options.skipTests) {
 			return { pass: true, skipped: true, details: "Skipped via --skip-tests" };
 		}
 
-		const start = Date.now();
-		try {
+		const res = await runCachedCommand(ctx, "bun test", async () => {
 			await runCommand(300000)`cd ${ctx.app.path} && bun test 2>&1`;
-			const elapsed = Date.now() - start;
-			return {
-				pass: elapsed < 300000,
-				details: `${Math.floor(elapsed / 1000)}s`,
-			};
-		} catch {
+		});
+		if (!res.ok) {
 			return commandFailure("bun", "Tests failed or timed out");
 		}
-	},
-
-	"coverage-threshold": async (ctx: CheckContext): Promise<CheckResult> => {
-		const appPath = ctx.app.path;
-
-		const pkg = await readJson<PackageJson>(
-			path.join(appPath, "package.json"),
-		);
-		if (pkg?.jest?.coverageThreshold || pkg?.c8?.checkCoverage) {
-			return { pass: true, details: "Coverage threshold configured" };
-		}
-
-		const coverageConfigs = [".nycrc", ".nycrc.json", ".c8rc.json", "vitest.config.ts"];
-		for (const config of coverageConfigs) {
-			if (await fileExists(path.join(appPath, config))) {
-				const content = await readText(path.join(appPath, config));
-				if (content?.includes("coverage") || content?.includes("threshold")) {
-					return { pass: true, details: "Coverage config found", configPath: config };
-				}
-			}
-		}
-
-		return { pass: false, details: "No coverage threshold" };
+		return {
+			pass: res.durationMs < 300000,
+			details: `${Math.floor(res.durationMs / 1000)}s`,
+		};
 	},
 
 	// =========================================================================
@@ -390,10 +299,7 @@ const tsSpecificRunners: Record<string, CheckRunner> = {
 		}
 
 		const hasCommands =
-			content.includes("bun ") ||
-			content.includes("npm ") ||
-			content.includes("pnpm ") ||
-			content.includes("yarn ");
+			content.includes("bun ") || content.includes("npm ") || content.includes("pnpm ") || content.includes("yarn ");
 
 		return {
 			pass: hasCommands,
@@ -406,22 +312,15 @@ const tsSpecificRunners: Record<string, CheckRunner> = {
 	// =========================================================================
 
 	"console-logs-minimal": async (ctx: CheckContext): Promise<CheckResult> => {
-		try {
-			const result = await runCommand()`grep -r "console\\.log" --include="*.ts" --include="*.tsx" --include="*.js" --include="*.jsx" ${ctx.app.path} 2>/dev/null | wc -l`;
-			const count = Number.parseInt(result.text().trim(), 10) || 0;
-			return {
-				pass: count < 20,
-				details: `${count} console.log calls`,
-			};
-		} catch {
-			return { pass: true, details: "No source files found" };
-		}
+		const count = await countSourceMatches(ctx.app.path, ["ts", "tsx", "js", "jsx"], /\bconsole\.log\b/);
+		return {
+			pass: count < 20,
+			details: `${count} console.log calls`,
+		};
 	},
 
 	"structured-logging": async (ctx: CheckContext): Promise<CheckResult> => {
-		const pkg = await readJson<PackageJson>(
-			path.join(ctx.app.path, "package.json"),
-		);
+		const pkg = await readJson<PackageJson>(path.join(ctx.app.path, "package.json"));
 		const deps = { ...pkg?.dependencies, ...pkg?.devDependencies };
 
 		const loggers = ["pino", "winston", "bunyan", "@logtail/node", "consola"];
@@ -435,18 +334,10 @@ const tsSpecificRunners: Record<string, CheckRunner> = {
 	},
 
 	"error-tracking": async (ctx: CheckContext): Promise<CheckResult> => {
-		const pkg = await readJson<PackageJson>(
-			path.join(ctx.app.path, "package.json"),
-		);
+		const pkg = await readJson<PackageJson>(path.join(ctx.app.path, "package.json"));
 		const deps = { ...pkg?.dependencies, ...pkg?.devDependencies };
 
-		const trackers = [
-			"@sentry/node",
-			"@sentry/nextjs",
-			"@sentry/react",
-			"@bugsnag/js",
-			"rollbar",
-		];
+		const trackers = ["@sentry/node", "@sentry/nextjs", "@sentry/react", "@bugsnag/js", "rollbar"];
 		for (const tracker of trackers) {
 			if (deps?.[tracker]) {
 				return { pass: true, tool: tracker };
@@ -454,38 +345,6 @@ const tsSpecificRunners: Record<string, CheckRunner> = {
 		}
 
 		return { pass: false, details: "No error tracking configured" };
-	},
-
-	"tracing-configured": async (ctx: CheckContext): Promise<CheckResult> => {
-		const pkg = await readJson<PackageJson>(
-			path.join(ctx.app.path, "package.json"),
-		);
-		const deps = { ...pkg?.dependencies, ...pkg?.devDependencies };
-
-		const tracers = ["@opentelemetry/api", "@opentelemetry/sdk-node", "dd-trace", "newrelic"];
-		for (const tracer of tracers) {
-			if (deps?.[tracer]) {
-				return { pass: true, tool: tracer };
-			}
-		}
-
-		return { pass: false, details: "No distributed tracing" };
-	},
-
-	"metrics-configured": async (ctx: CheckContext): Promise<CheckResult> => {
-		const pkg = await readJson<PackageJson>(
-			path.join(ctx.app.path, "package.json"),
-		);
-		const deps = { ...pkg?.dependencies, ...pkg?.devDependencies };
-
-		const metricLibs = ["prom-client", "hot-shots", "node-statsd", "@opentelemetry/sdk-metrics"];
-		for (const lib of metricLibs) {
-			if (deps?.[lib]) {
-				return { pass: true, tool: lib };
-			}
-		}
-
-		return { pass: false, details: "No metrics collection" };
 	},
 
 	// =========================================================================
@@ -501,16 +360,11 @@ const tsSpecificRunners: Record<string, CheckRunner> = {
 			return { pass: false, details: "No CI workflows" };
 		}
 
-		try {
-			const result = await runCommand()`grep -r "bun test\\|npm test\\|pnpm test\\|yarn test" ${workflowsDir} 2>/dev/null | wc -l`;
-			const count = Number.parseInt(result.text().trim(), 10) || 0;
-			return {
-				pass: count > 0,
-				details: count > 0 ? "Tests in CI" : "No tests in CI",
-			};
-		} catch {
-			return { pass: false, details: "Error scanning workflows" };
-		}
+		const found = await hasWorkflowMatch(workflowsDir, /\b(?:bun|npm|pnpm|yarn)\s+test\b/);
+		return {
+			pass: found,
+			details: found ? "Tests in CI" : "No tests in CI",
+		};
 	},
 
 	// =========================================================================
@@ -518,9 +372,7 @@ const tsSpecificRunners: Record<string, CheckRunner> = {
 	// =========================================================================
 
 	"feature-flags": async (ctx: CheckContext): Promise<CheckResult> => {
-		const pkg = await readJson<PackageJson>(
-			path.join(ctx.app.path, "package.json"),
-		);
+		const pkg = await readJson<PackageJson>(path.join(ctx.app.path, "package.json"));
 		const deps = { ...pkg?.dependencies, ...pkg?.devDependencies };
 
 		const flagLibs = ["@vercel/flags", "launchdarkly-node-server-sdk", "@growthbook/growthbook"];
@@ -530,50 +382,16 @@ const tsSpecificRunners: Record<string, CheckRunner> = {
 			}
 		}
 
-		try {
-			const result = await runCommand()`grep -r "featureFlag\\|feature_flag\\|FEATURE_" --include="*.ts" --include="*.tsx" ${ctx.app.path} 2>/dev/null | wc -l`;
-			const count = Number.parseInt(result.text().trim(), 10) || 0;
-			if (count > 0) {
-				return { pass: true, details: `${count} flag references` };
-			}
-		} catch {
-			// Ignore errors
+		const count = await countSourceMatches(ctx.app.path, ["ts", "tsx"], /\b(?:featureFlag|feature_flag|FEATURE_)/);
+		if (count > 0) {
+			return { pass: true, details: `${count} flag references` };
 		}
 
 		return { pass: false, details: "No feature flags" };
 	},
 
-	"analytics-configured": async (ctx: CheckContext): Promise<CheckResult> => {
-		const pkg = await readJson<PackageJson>(
-			path.join(ctx.app.path, "package.json"),
-		);
-		const deps = { ...pkg?.dependencies, ...pkg?.devDependencies };
-
-		const analyticsLibs = [
-			"posthog",
-			"posthog-js",
-			"posthog-node",
-			"mixpanel",
-			"mixpanel-browser",
-			"amplitude",
-			"@amplitude/analytics-browser",
-			"@segment/analytics-node",
-			"plausible-tracker",
-		];
-
-		for (const lib of analyticsLibs) {
-			if (deps?.[lib]) {
-				return { pass: true, tool: lib };
-			}
-		}
-
-		return { pass: false, details: "No analytics" };
-	},
-
 	"ab-testing": async (ctx: CheckContext): Promise<CheckResult> => {
-		const pkg = await readJson<PackageJson>(
-			path.join(ctx.app.path, "package.json"),
-		);
+		const pkg = await readJson<PackageJson>(path.join(ctx.app.path, "package.json"));
 		const deps = { ...pkg?.dependencies, ...pkg?.devDependencies };
 
 		const abLibs = [
@@ -609,9 +427,7 @@ const tsSpecificRunners: Record<string, CheckRunner> = {
 
 	// test-coverage → coverage-threshold
 	"test-coverage": async (ctx: CheckContext): Promise<CheckResult> => {
-		const pkg = await readJson<PackageJson>(
-			path.join(ctx.app.path, "package.json"),
-		);
+		const pkg = await readJson<PackageJson>(path.join(ctx.app.path, "package.json"));
 
 		// Check for coverage configuration in various places
 		if (pkg?.jest?.coverageThreshold) {
@@ -623,13 +439,9 @@ const tsSpecificRunners: Record<string, CheckRunner> = {
 		}
 
 		// Check for vitest or jest coverage config
-		const hasVitestCoverage = await fileExists(
-			path.join(ctx.app.path, "vitest.config.ts"),
-		);
+		const hasVitestCoverage = await fileExists(path.join(ctx.app.path, "vitest.config.ts"));
 		if (hasVitestCoverage) {
-			const vitestConfig = await readText(
-				path.join(ctx.app.path, "vitest.config.ts"),
-			);
+			const vitestConfig = await readText(path.join(ctx.app.path, "vitest.config.ts"));
 			if (vitestConfig?.includes("coverage")) {
 				return { pass: true, details: "Vitest coverage configured" };
 			}
@@ -683,9 +495,7 @@ const tsSpecificRunners: Record<string, CheckRunner> = {
 	// =========================================================================
 
 	"audit-logging": async (ctx: CheckContext): Promise<CheckResult> => {
-		const pkg = await readJson<PackageJson>(
-			path.join(ctx.app.path, "package.json"),
-		);
+		const pkg = await readJson<PackageJson>(path.join(ctx.app.path, "package.json"));
 		const deps = { ...pkg?.dependencies, ...pkg?.devDependencies };
 
 		const auditLibs = [
@@ -716,9 +526,7 @@ const tsSpecificRunners: Record<string, CheckRunner> = {
 	},
 
 	"auth-implementation": async (ctx: CheckContext): Promise<CheckResult> => {
-		const pkg = await readJson<PackageJson>(
-			path.join(ctx.app.path, "package.json"),
-		);
+		const pkg = await readJson<PackageJson>(path.join(ctx.app.path, "package.json"));
 		const deps = { ...pkg?.dependencies, ...pkg?.devDependencies };
 
 		const authLibs = [
@@ -746,17 +554,17 @@ const tsSpecificRunners: Record<string, CheckRunner> = {
 	},
 
 	"build-defined": async (ctx: CheckContext): Promise<CheckResult> => {
-		const pkg = await readJson<PackageJson>(
-			path.join(ctx.app.path, "package.json"),
-		);
+		const pkg = await readJson<PackageJson>(path.join(ctx.app.path, "package.json"));
 
 		if (pkg?.scripts?.["build"]) {
 			return { pass: true, details: `npm run build: ${pkg.scripts["build"]}` };
 		}
 
 		// Check CLAUDE.md for build instructions
-		const claudeMd = await readText(path.join(ctx.app.path, "CLAUDE.md")) ||
-			await readText(path.join(ctx.repoRoot, "CLAUDE.md")) || "";
+		const claudeMd =
+			(await readText(path.join(ctx.app.path, "CLAUDE.md"))) ||
+			(await readText(path.join(ctx.repoRoot, "CLAUDE.md"))) ||
+			"";
 
 		if (claudeMd.toLowerCase().includes("build")) {
 			return { pass: true, details: "Build documented in CLAUDE.md" };
@@ -766,9 +574,7 @@ const tsSpecificRunners: Record<string, CheckRunner> = {
 	},
 
 	"ci-tasks-aligned": async (ctx: CheckContext): Promise<CheckResult> => {
-		const pkg = await readJson<PackageJson>(
-			path.join(ctx.app.path, "package.json"),
-		);
+		const pkg = await readJson<PackageJson>(path.join(ctx.app.path, "package.json"));
 
 		// Check if CI workflow exists
 		const hasGithubCI = dirExists(path.join(ctx.repoRoot, ".github/workflows"));
@@ -789,9 +595,7 @@ const tsSpecificRunners: Record<string, CheckRunner> = {
 	},
 
 	"common-aliases": async (ctx: CheckContext): Promise<CheckResult> => {
-		const pkg = await readJson<PackageJson>(
-			path.join(ctx.app.path, "package.json"),
-		);
+		const pkg = await readJson<PackageJson>(path.join(ctx.app.path, "package.json"));
 
 		const commonScripts = ["dev", "start", "build", "test", "lint"];
 		const foundScripts = commonScripts.filter((s) => pkg?.scripts?.[s]);
@@ -800,7 +604,10 @@ const tsSpecificRunners: Record<string, CheckRunner> = {
 			return { pass: true, details: `Has: ${foundScripts.join(", ")}` };
 		}
 
-		return { pass: false, details: `Only ${foundScripts.length}/5 common aliases` };
+		return {
+			pass: false,
+			details: `Only ${foundScripts.length}/5 common aliases`,
+		};
 	},
 
 	"dependency-manifest": async (ctx: CheckContext): Promise<CheckResult> => {
@@ -812,14 +619,16 @@ const tsSpecificRunners: Record<string, CheckRunner> = {
 	},
 
 	"no-lint-ignores": async (ctx: CheckContext): Promise<CheckResult> => {
-		const count = await countSourceMatches(ctx.app.path, ["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs"], /(\/\/|\/\*+)\s*(eslint-disable|biome-ignore|oxlint-disable)\b/);
+		const count = await countSourceMatches(
+			ctx.app.path,
+			["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs"],
+			/(\/\/|\/\*+)\s*(eslint-disable|biome-ignore|oxlint-disable)\b/,
+		);
 		return { pass: count < 10, details: `${count} lint suppression comments` };
 	},
 
 	"npm-scripts": async (ctx: CheckContext): Promise<CheckResult> => {
-		const pkg = await readJson<PackageJson>(
-			path.join(ctx.app.path, "package.json"),
-		);
+		const pkg = await readJson<PackageJson>(path.join(ctx.app.path, "package.json"));
 
 		const scriptCount = Object.keys(pkg?.scripts || {}).length;
 
@@ -832,9 +641,7 @@ const tsSpecificRunners: Record<string, CheckRunner> = {
 
 	"test-isolation": async (ctx: CheckContext): Promise<CheckResult> => {
 		// Check for test isolation patterns (separate test DB, mocks, etc.)
-		const pkg = await readJson<PackageJson>(
-			path.join(ctx.app.path, "package.json"),
-		);
+		const pkg = await readJson<PackageJson>(path.join(ctx.app.path, "package.json"));
 		const deps = { ...pkg?.dependencies, ...pkg?.devDependencies };
 
 		// Check for mocking libraries (indicates test isolation awareness)
@@ -850,9 +657,7 @@ const tsSpecificRunners: Record<string, CheckRunner> = {
 	},
 
 	"watch-mode": async (ctx: CheckContext): Promise<CheckResult> => {
-		const pkg = await readJson<PackageJson>(
-			path.join(ctx.app.path, "package.json"),
-		);
+		const pkg = await readJson<PackageJson>(path.join(ctx.app.path, "package.json"));
 
 		// Check for dev/watch script
 		if (pkg?.scripts?.["dev"]) {

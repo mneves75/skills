@@ -864,6 +864,7 @@ cd /path/to/your-project
 ~/src/skills/tools/readiness-check.sh                     # markdown to stdout
 ~/src/skills/tools/readiness-check.sh --format=html --output=report.html
 ~/src/skills/tools/readiness-check.sh --skip-tests --skip-build   # skips test-run and build checks only
+~/src/skills/tools/readiness-check.sh --static-only               # skips every subprocess check (alias: --no-exec)
 ~/src/skills/tools/readiness-check.sh --min-level=3       # exit 1 below L3, for CI
 ~/src/skills/tools/readiness-check.sh --app packages/api  # one app in a monorepo
 ```

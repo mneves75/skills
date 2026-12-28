@@ -88,11 +88,43 @@ class SrsError(Exception):
     """A user-facing failure; the CLI prints it and exits with status 1."""
 
 
+def _refuse_symlink(path: Path) -> None:
+    """Refuse to traverse or overwrite a symlink inside the local SRS directory."""
+    if path.is_symlink():
+        raise SrsError(f"Refusing symlink path: {path}")
+
+
+def _refuse_db_symlinks(db_path: Path) -> None:
+    _refuse_symlink(db_path.parent)
+    for suffix in ("", "-wal", "-shm", "-journal"):
+        _refuse_symlink(Path(f"{db_path}{suffix}"))
+
+
+def _tighten_db_permissions(db_path: Path) -> None:
+    """Strip group/other permissions on the SRS directory and DB files without widening owner bits."""
+    if os.name != "posix":
+        return
+    for candidate in (
+        db_path.parent,
+        db_path,
+        Path(f"{db_path}-wal"),
+        Path(f"{db_path}-shm"),
+        Path(f"{db_path}-journal"),
+    ):
+        if not candidate.exists() or candidate.is_symlink():
+            continue
+        mode = candidate.stat().st_mode & 0o777
+        if mode & 0o077:
+            os.chmod(candidate, mode & ~0o077)
+
+
 def connect() -> sqlite3.Connection:
     """Connect to the SRS database."""
     path = get_db_path()
+    _refuse_db_symlinks(path)
     if not path.exists():
         raise SrsError(f"Database not found at {path}. Run 'init' first.")
+    _tighten_db_permissions(path)
     conn = sqlite3.connect(str(path))
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys=ON")
@@ -102,12 +134,23 @@ def connect() -> sqlite3.Connection:
 def init_db() -> Path:
     """Create database directory and schema."""
     db_path = get_db_path()
-    db_path.parent.mkdir(parents=True, exist_ok=True)
+    _refuse_db_symlinks(db_path)
+    db_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if os.name == "posix":
+        os.chmod(db_path.parent, 0o700)
 
     # Add .gitignore to keep learning data out of repo
     gitignore = db_path.parent / ".gitignore"
+    _refuse_symlink(gitignore)
     if not gitignore.exists():
         gitignore.write_text("*\n!.gitignore\n")
+
+    if os.name == "posix":
+        try:
+            fd = os.open(str(db_path), os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
+            os.close(fd)
+        except FileExistsError:
+            _refuse_symlink(db_path)
 
     conn = sqlite3.connect(str(db_path))
     try:
@@ -115,6 +158,7 @@ def init_db() -> Path:
         conn.executescript(SCHEMA)
     finally:
         conn.close()
+    _tighten_db_permissions(db_path)
     print(f"Initialized SRS database at {db_path}")
     return db_path
 

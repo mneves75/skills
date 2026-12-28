@@ -8,3 +8,11 @@ updates:
     directory: /tools
     schedule:
       interval: weekly
+  - package-ecosystem: bun
+    directory: /collections/pstack/skills/poteto-mode/scripts
+    schedule:
+      interval: weekly
+  - package-ecosystem: pip
+    directory: /.github/requirements
+    schedule:
+      interval: weekly

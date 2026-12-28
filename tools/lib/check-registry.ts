@@ -16,6 +16,7 @@
 
 import type { DetectedApp } from "./app-discovery.js";
 import type { Language } from "./language-detection.js";
+import type { DependencyManifest } from "./readiness/deps/types.js";
 
 // ============================================================================
 // Core Types
@@ -102,8 +103,18 @@ export interface CheckDefinition {
 	languages?: Language[];
 	/** Whether this check can be skipped */
 	skippable?: boolean;
+	/** Whether this check spawns subprocesses or mutates workspace state and must run serially */
+	serial?: boolean;
 	/** Tags for filtering */
 	tags?: string[];
+}
+
+/**
+ * Outcome of a cached command run shared across checks on the same app
+ */
+export interface CachedCommandResult {
+	ok: boolean;
+	durationMs: number;
 }
 
 /**
@@ -116,6 +127,10 @@ export interface CheckContext {
 	repoRoot: string;
 	/** Runtime options */
 	options: CheckOptions;
+	/** Per-run memoized dependency manifests keyed by app path and language */
+	depsCache?: Map<string, Promise<DependencyManifest | null>>;
+	/** Per-run memoized command outcomes keyed by app path and command key */
+	commandCache?: Map<string, Promise<CachedCommandResult>>;
 }
 
 /**
@@ -126,6 +141,8 @@ export interface CheckOptions {
 	skipTests?: boolean;
 	/** Skip build verification */
 	skipBuild?: boolean;
+	/** Skip every subprocess check (lint, build, test, git, task listing) */
+	staticOnly?: boolean;
 	/** Timeout for long-running checks (ms) */
 	timeout?: number;
 	/** Verbose output */
@@ -271,17 +288,41 @@ export class CheckRegistry {
 	}
 
 	/**
-	 * Run all applicable checks for an app
+	 * Run all applicable checks for an app, preserving order: static checks run
+	 * with bounded concurrency (6), then subprocess/mutating checks run serially.
 	 */
 	async runAllChecks(ctx: CheckContext): Promise<CheckResultWithMeta[]> {
+		ctx.depsCache ??= new Map();
+		ctx.commandCache ??= new Map();
 		const applicableChecks = this.getChecksForLanguage(ctx.app.language);
-		const results: CheckResultWithMeta[] = [];
+		const results = new Array<CheckResultWithMeta>(applicableChecks.length);
+		const concurrentItems: Array<{ index: number; check: CheckDefinition }> = [];
+		const serialItems: Array<{ index: number; check: CheckDefinition }> = [];
 
-		for (const check of applicableChecks) {
-			const result = await this.runCheck(check.id, ctx);
-			results.push(result);
+		for (let index = 0; index < applicableChecks.length; index++) {
+			const check = applicableChecks[index];
+			if (!check) continue;
+			if (check.serial) serialItems.push({ index, check });
+			else concurrentItems.push({ index, check });
 		}
 
+		const concurrency = 6;
+		let nextIndex = 0;
+		const worker = async (): Promise<void> => {
+			while (nextIndex < concurrentItems.length) {
+				const item = concurrentItems[nextIndex++];
+				if (item) {
+					results[item.index] = await this.runCheck(item.check.id, ctx);
+				}
+			}
+		};
+
+		const workerCount = Math.min(concurrency, concurrentItems.length);
+		await Promise.all(Array.from({ length: workerCount }, () => worker()));
+
+		for (const item of serialItems) {
+			results[item.index] = await this.runCheck(item.check.id, ctx);
+		}
 		return results;
 	}
 }
@@ -316,6 +357,32 @@ export function defineCheck(
 		name,
 		...options,
 	};
+}
+
+/**
+ * Run a command once per (app path, commandKey) within a CheckContext and reuse its outcome.
+ */
+export async function runCachedCommand(
+	ctx: CheckContext,
+	commandKey: string,
+	run: () => Promise<void>,
+): Promise<CachedCommandResult> {
+	const cacheKey = `${ctx.app.path}\0${commandKey}`;
+	const existing = ctx.commandCache?.get(cacheKey);
+	if (existing) return existing;
+
+	const pending = (async (): Promise<CachedCommandResult> => {
+		const start = Date.now();
+		try {
+			await run();
+			return { ok: true, durationMs: Date.now() - start };
+		} catch {
+			return { ok: false, durationMs: Date.now() - start };
+		}
+	})();
+
+	ctx.commandCache?.set(cacheKey, pending);
+	return pending;
 }
 
 /**

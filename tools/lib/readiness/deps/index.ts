@@ -9,17 +9,13 @@
  */
 
 import path from "node:path";
+import type { CheckContext } from "../../check-registry.js";
 import type { Language } from "../../language-detection.js";
 import { parseCargoToml } from "./cargo-toml.js";
 import { parseGoMod } from "./go-mod.js";
 import { parsePackageJson } from "./package-json.js";
 import { parsePyProject, parseRequirementsTxt } from "./pyproject.js";
-import type {
-	DependencyManifest,
-	LibraryCategory,
-	LibraryMappings,
-	LibraryMatch,
-} from "./types.js";
+import type { DependencyManifest, LibraryCategory, LibraryMappings, LibraryMatch } from "./types.js";
 
 // ============================================================================
 // Library Mappings
@@ -33,32 +29,15 @@ export const LIBRARY_MAPPINGS: LibraryMappings = {
 	logging: {
 		typescript: ["pino", "winston", "bunyan", "consola", "tslog", "log4js", "roarr"],
 		javascript: ["pino", "winston", "bunyan", "consola", "log4js", "debug"],
-		go: [
-			"go.uber.org/zap",
-			"github.com/rs/zerolog",
-			"log/slog",
-			"github.com/sirupsen/logrus",
-			"github.com/apex/log",
-		],
+		go: ["go.uber.org/zap", "github.com/rs/zerolog", "log/slog", "github.com/sirupsen/logrus", "github.com/apex/log"],
 		python: ["structlog", "loguru", "python-json-logger", "logging", "logbook"],
 		rust: ["tracing", "log", "slog", "env_logger", "fern", "flexi_logger"],
 		java: ["org.slf4j", "log4j", "ch.qos.logback", "org.apache.logging.log4j"],
 	},
 	errorTracking: {
-		typescript: [
-			"@sentry/node",
-			"@sentry/bun",
-			"bugsnag",
-			"rollbar",
-			"@honeybadger-io/js",
-			"@airbrake/node",
-		],
+		typescript: ["@sentry/node", "@sentry/bun", "bugsnag", "rollbar", "@honeybadger-io/js", "@airbrake/node"],
 		javascript: ["@sentry/node", "bugsnag", "rollbar", "@honeybadger-io/js"],
-		go: [
-			"github.com/getsentry/sentry-go",
-			"github.com/bugsnag/bugsnag-go",
-			"github.com/rollbar/rollbar-go",
-		],
+		go: ["github.com/getsentry/sentry-go", "github.com/bugsnag/bugsnag-go", "github.com/rollbar/rollbar-go"],
 		python: ["sentry-sdk", "bugsnag", "rollbar", "raygun4py", "airbrake"],
 		rust: ["sentry", "sentry-core", "honeybadger"],
 		java: ["io.sentry", "com.bugsnag", "com.rollbar"],
@@ -66,12 +45,7 @@ export const LIBRARY_MAPPINGS: LibraryMappings = {
 	testing: {
 		typescript: ["vitest", "jest", "@jest/core", "mocha", "ava", "tap"],
 		javascript: ["vitest", "jest", "mocha", "ava", "tap", "jasmine"],
-		go: [
-			"testing",
-			"github.com/stretchr/testify",
-			"github.com/onsi/ginkgo",
-			"github.com/onsi/gomega",
-		],
+		go: ["testing", "github.com/stretchr/testify", "github.com/onsi/ginkgo", "github.com/onsi/gomega"],
 		python: ["pytest", "unittest", "nose2", "hypothesis", "ward"],
 		rust: ["test", "proptest", "quickcheck", "rstest"],
 		java: ["junit", "org.junit", "org.testng", "org.mockito", "org.assertj"],
@@ -84,11 +58,7 @@ export const LIBRARY_MAPPINGS: LibraryMappings = {
 			"flagsmith",
 			"@vercel/flags",
 		],
-		javascript: [
-			"@growthbook/growthbook",
-			"launchdarkly-node-server-sdk",
-			"@unleash/client",
-		],
+		javascript: ["@growthbook/growthbook", "launchdarkly-node-server-sdk", "@unleash/client"],
 		go: [
 			"github.com/launchdarkly/go-server-sdk",
 			"github.com/Unleash/unleash-client-go",
@@ -99,19 +69,9 @@ export const LIBRARY_MAPPINGS: LibraryMappings = {
 		java: ["com.launchdarkly", "io.getunleash", "com.growthbook"],
 	},
 	analytics: {
-		typescript: [
-			"@segment/analytics-node",
-			"posthog-node",
-			"mixpanel",
-			"@amplitude/node",
-			"plausible-tracker",
-		],
+		typescript: ["@segment/analytics-node", "posthog-node", "mixpanel", "@amplitude/node", "plausible-tracker"],
 		javascript: ["@segment/analytics-node", "posthog-js", "mixpanel", "amplitude-js"],
-		go: [
-			"gopkg.in/segmentio/analytics-go.v3",
-			"github.com/posthog/posthog-go",
-			"github.com/amplitude/analytics-go",
-		],
+		go: ["gopkg.in/segmentio/analytics-go.v3", "github.com/posthog/posthog-go", "github.com/amplitude/analytics-go"],
 		python: ["segment-analytics-python", "posthog", "mixpanel", "amplitude-analytics"],
 		rust: ["segment", "posthog-rs", "amplitude"],
 		java: ["com.segment.analytics", "com.posthog.java", "com.mixpanel"],
@@ -124,28 +84,15 @@ export const LIBRARY_MAPPINGS: LibraryMappings = {
 			"@opentelemetry/api",
 		],
 		javascript: ["@opentelemetry/sdk-trace-node", "@opentelemetry/api", "dd-trace"],
-		go: [
-			"go.opentelemetry.io/otel",
-			"gopkg.in/DataDog/dd-trace-go.v1",
-			"github.com/opentracing/opentracing-go",
-		],
+		go: ["go.opentelemetry.io/otel", "gopkg.in/DataDog/dd-trace-go.v1", "github.com/opentracing/opentracing-go"],
 		python: ["opentelemetry-sdk", "ddtrace", "jaeger-client", "opentelemetry-api"],
 		rust: ["opentelemetry", "tracing-opentelemetry", "datadog-tracing"],
 		java: ["io.opentelemetry", "io.jaegertracing", "com.datadoghq"],
 	},
 	metrics: {
-		typescript: [
-			"prom-client",
-			"@opentelemetry/sdk-metrics",
-			"hot-shots",
-			"statsd-client",
-		],
+		typescript: ["prom-client", "@opentelemetry/sdk-metrics", "hot-shots", "statsd-client"],
 		javascript: ["prom-client", "@opentelemetry/sdk-metrics", "hot-shots"],
-		go: [
-			"github.com/prometheus/client_golang",
-			"go.opentelemetry.io/otel/metric",
-			"github.com/DataDog/datadog-go",
-		],
+		go: ["github.com/prometheus/client_golang", "go.opentelemetry.io/otel/metric", "github.com/DataDog/datadog-go"],
 		python: ["prometheus-client", "opentelemetry-sdk", "datadog", "statsd"],
 		rust: ["metrics", "prometheus", "opentelemetry-prometheus"],
 		java: ["io.micrometer", "io.prometheus", "io.opentelemetry.sdk.metrics"],
@@ -153,30 +100,15 @@ export const LIBRARY_MAPPINGS: LibraryMappings = {
 	validation: {
 		typescript: ["zod", "yup", "joi", "superstruct", "valibot", "@sinclair/typebox"],
 		javascript: ["joi", "yup", "ajv", "validator"],
-		go: [
-			"github.com/go-playground/validator",
-			"github.com/go-ozzo/ozzo-validation",
-		],
+		go: ["github.com/go-playground/validator", "github.com/go-ozzo/ozzo-validation"],
 		python: ["pydantic", "marshmallow", "cerberus", "attrs"],
 		rust: ["validator", "garde", "serde_valid"],
 		java: ["javax.validation", "org.hibernate.validator"],
 	},
 	orm: {
-		typescript: [
-			"drizzle-orm",
-			"prisma",
-			"@prisma/client",
-			"typeorm",
-			"sequelize",
-			"kysely",
-		],
+		typescript: ["drizzle-orm", "prisma", "@prisma/client", "typeorm", "sequelize", "kysely"],
 		javascript: ["sequelize", "knex", "mongoose", "typeorm"],
-		go: [
-			"gorm.io/gorm",
-			"github.com/go-pg/pg",
-			"entgo.io/ent",
-			"github.com/uptrace/bun",
-		],
+		go: ["gorm.io/gorm", "github.com/go-pg/pg", "entgo.io/ent", "github.com/uptrace/bun"],
 		python: ["sqlalchemy", "django", "tortoise-orm", "peewee", "pony"],
 		rust: ["diesel", "sea-orm", "sqlx", "tokio-postgres"],
 		java: ["org.hibernate", "org.springframework.data.jpa", "org.mybatis"],
@@ -184,20 +116,10 @@ export const LIBRARY_MAPPINGS: LibraryMappings = {
 	webFramework: {
 		typescript: ["express", "fastify", "hono", "elysia", "@nestjs/core", "koa"],
 		javascript: ["express", "fastify", "koa", "hapi"],
-		go: [
-			"github.com/gin-gonic/gin",
-			"github.com/labstack/echo",
-			"github.com/gofiber/fiber",
-			"net/http",
-		],
+		go: ["github.com/gin-gonic/gin", "github.com/labstack/echo", "github.com/gofiber/fiber", "net/http"],
 		python: ["fastapi", "flask", "django", "starlette", "litestar"],
 		rust: ["actix-web", "axum", "rocket", "warp", "tide"],
-		java: [
-			"org.springframework.boot",
-			"io.quarkus",
-			"io.micronaut",
-			"jakarta.servlet",
-		],
+		java: ["org.springframework.boot", "io.quarkus", "io.micronaut", "jakarta.servlet"],
 	},
 };
 
@@ -209,10 +131,7 @@ export const LIBRARY_MAPPINGS: LibraryMappings = {
  * Parse dependencies from a project directory
  * Automatically detects the manifest file based on language
  */
-export async function parseDependencies(
-	appPath: string,
-	language: Language
-): Promise<DependencyManifest | null> {
+export async function parseDependencies(appPath: string, language: Language): Promise<DependencyManifest | null> {
 	switch (language) {
 		case "typescript":
 		case "javascript":
@@ -223,15 +142,11 @@ export async function parseDependencies(
 
 		case "python": {
 			// Try pyproject.toml first
-			const pyproject = await parsePyProject(
-				path.join(appPath, "pyproject.toml")
-			);
+			const pyproject = await parsePyProject(path.join(appPath, "pyproject.toml"));
 			if (pyproject) return pyproject;
 
 			// Fall back to requirements.txt
-			return parseRequirementsTxt(
-				path.join(appPath, "requirements.txt")
-			);
+			return parseRequirementsTxt(path.join(appPath, "requirements.txt"));
 		}
 
 		case "rust":
@@ -250,12 +165,24 @@ export async function parseDependencies(
 }
 
 /**
+ * Parse dependencies for a check context, memoized per app path and language on `ctx.depsCache`.
+ */
+export function getContextDependencies(ctx: CheckContext): Promise<DependencyManifest | null> {
+	if (!ctx.depsCache) {
+		return parseDependencies(ctx.app.path, ctx.app.language);
+	}
+	const key = `${ctx.app.path}\0${ctx.app.language}`;
+	const cached = ctx.depsCache.get(key);
+	if (cached) return cached;
+	const pending = parseDependencies(ctx.app.path, ctx.app.language);
+	ctx.depsCache.set(key, pending);
+	return pending;
+}
+
+/**
  * Check if a manifest contains any of the specified libraries
  */
-export function hasLibrary(
-	manifest: DependencyManifest | null,
-	libraries: readonly string[]
-): LibraryMatch {
+export function hasLibrary(manifest: DependencyManifest | null, libraries: readonly string[]): LibraryMatch {
 	if (!manifest) {
 		return { found: false };
 	}
@@ -266,11 +193,7 @@ export function hasLibrary(
 	for (const lib of libraries) {
 		for (const dep of allDeps) {
 			// Exact match or prefix match (for Go modules)
-			if (
-				dep.name === lib ||
-				dep.name.startsWith(lib + "/") ||
-				lib.startsWith(dep.name + "/")
-			) {
+			if (dep.name === lib || dep.name.startsWith(`${lib}/`) || lib.startsWith(`${dep.name}/`)) {
 				return {
 					found: true,
 					library: dep.name,
@@ -290,7 +213,7 @@ export function hasLibrary(
 export function hasLibraryCategory(
 	manifest: DependencyManifest | null,
 	category: LibraryCategory,
-	language: Language
+	language: Language,
 ): LibraryMatch {
 	const libraries = LIBRARY_MAPPINGS[category][language];
 	if (!libraries) {

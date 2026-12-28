@@ -28,6 +28,7 @@
  *   --skip-build           Skip build-verification checks only (lint, type, dependency
  *                          and task-listing checks still run the project's own tools,
  *                          so assess only repositories you trust, or use a sandbox)
+ *   --static-only          Skip every subprocess check (alias: --no-exec)
  *   --verbose              Show all checks, not just failures
  *   --min-level=<1-5>      Exit with error if below this level (for CI)
  *   --notes                Generate session notes file
@@ -106,7 +107,10 @@ interface ReadinessReport {
 	warnings: CheckResultWithMeta[];
 	passingChecks: CheckResultWithMeta[];
 	/** Checks skipped because no runner exists for the language, once per language */
-	notImplemented: Array<{ language: Language; checks: Array<{ id: string; name: string }> }>;
+	notImplemented: Array<{
+		language: Language;
+		checks: Array<{ id: string; name: string }>;
+	}>;
 	recommendations: Array<{
 		pillar: Pillar;
 		check: { id: string; name: string };
@@ -201,10 +205,7 @@ async function runChecksForApp(
 // Session Notes
 // ============================================================================
 
-function generateSessionNotes(
-	report: ReadinessReport,
-	durationMs: number,
-): SessionNote {
+function generateSessionNotes(report: ReadinessReport, durationMs: number): SessionNote {
 	const observations: string[] = [];
 	const missingContext: string[] = [];
 
@@ -249,26 +250,117 @@ function generateSessionNotes(
 	};
 }
 
+function refuseSymlink(targetPath: string): fs.Stats | null {
+	try {
+		const stat = fs.lstatSync(targetPath);
+		if (stat.isSymbolicLink()) {
+			throw new Error(`Refusing to write through symlink: ${escapeControls(targetPath)}`);
+		}
+		return stat;
+	} catch (err) {
+		if (err instanceof Error && "code" in err && err.code === "ENOENT") {
+			return null;
+		}
+		throw err;
+	}
+}
+
+function isMacOsSystemRootSymlink(ancestorPath: string): boolean {
+	if (process.platform !== "darwin") return false;
+	if (ancestorPath !== "/var" && ancestorPath !== "/tmp" && ancestorPath !== "/etc") return false;
+	try {
+		return fs.readlinkSync(ancestorPath) === `private${ancestorPath}`;
+	} catch {
+		return false;
+	}
+}
+
+function walkAndRefuseSymlinks(startDir: string, segments: readonly string[]): void {
+	let current = startDir;
+	for (let i = 0; i < segments.length; i++) {
+		const seg = segments[i] ?? "";
+		if (seg === ".") continue;
+		const isFinal = i === segments.length - 1;
+		if (seg === "..") {
+			current = path.dirname(current);
+			if (!isFinal && isMacOsSystemRootSymlink(current)) continue;
+			refuseSymlink(current);
+			continue;
+		}
+		current = path.join(current, seg);
+		if (!isFinal && isMacOsSystemRootSymlink(current)) continue;
+		refuseSymlink(current);
+	}
+}
+
+function refuseSymlinkAncestors(targetPath: string, baseDir: string): string {
+	const isAbs = path.isAbsolute(targetPath);
+	const rawRoot = isAbs ? path.parse(targetPath).root : path.resolve(baseDir);
+	const rawSegments = (isAbs ? targetPath.slice(rawRoot.length) : targetPath).split(path.sep).filter(Boolean);
+	walkAndRefuseSymlinks(rawRoot, rawSegments);
+
+	const resolvedTarget = path.resolve(baseDir, targetPath);
+	const { root } = path.parse(resolvedTarget);
+	const resolvedSegments = resolvedTarget.slice(root.length).split(path.sep).filter(Boolean);
+	walkAndRefuseSymlinks(root, resolvedSegments);
+	return resolvedTarget;
+}
+
+function readFileNoFollow(filePath: string, baseDir: string = process.cwd()): string | null {
+	const resolvedPath = refuseSymlinkAncestors(filePath, baseDir);
+	const flags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0);
+	try {
+		const fd = fs.openSync(resolvedPath, flags);
+		try {
+			return fs.readFileSync(fd, "utf-8");
+		} finally {
+			fs.closeSync(fd);
+		}
+	} catch (err) {
+		if (err instanceof Error && "code" in err && err.code === "ENOENT") {
+			return null;
+		}
+		throw err;
+	}
+}
+
+function writeFileNoFollow(filePath: string, content: string, baseDir: string = process.cwd()): void {
+	const resolvedPath = refuseSymlinkAncestors(filePath, baseDir);
+	refuseSymlink(resolvedPath);
+	const flags = fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_TRUNC | (fs.constants.O_NOFOLLOW ?? 0);
+	const fd = fs.openSync(resolvedPath, flags, 0o644);
+	try {
+		fs.writeFileSync(fd, content, "utf-8");
+	} finally {
+		fs.closeSync(fd);
+	}
+}
+
 async function writeSessionNotes(note: SessionNote, outputDir: string): Promise<string> {
-	const notesDir = path.join(outputDir, ".readiness-notes");
-	if (!fs.existsSync(notesDir)) {
+	const notesDir = refuseSymlinkAncestors(path.join(outputDir, ".readiness-notes"), outputDir);
+	const dirStat = refuseSymlink(notesDir);
+	if (!dirStat) {
 		fs.mkdirSync(notesDir, { recursive: true });
+	} else if (!dirStat.isDirectory()) {
+		throw new Error(`Session notes path is not a directory: ${escapeControls(notesDir)}`);
 	}
 
 	const filename = `${note.timestamp.split("T")[0]}-${note.repoName}.json`;
 	const filepath = path.join(notesDir, filename);
+	const fileStat = refuseSymlink(filepath);
 
 	let existingNotes: SessionNote[] = [];
-	if (fs.existsSync(filepath)) {
+	if (fileStat?.isFile()) {
 		try {
-			existingNotes = JSON.parse(fs.readFileSync(filepath, "utf-8"));
+			const raw = readFileNoFollow(filepath, outputDir);
+			existingNotes = raw ? JSON.parse(raw) : [];
 		} catch {
 			existingNotes = [];
 		}
 	}
 
 	existingNotes.push(note);
-	await Bun.write(filepath, JSON.stringify(existingNotes, null, 2));
+	writeFileNoFollow(filepath, JSON.stringify(existingNotes, null, 2), outputDir);
 
 	return filepath;
 }
@@ -345,7 +437,11 @@ function generateRadarChart(pillars: ReadinessReport["pillars"]): string {
 /** Show control, format and line-separator characters as \uXXXX, so text stays on its line and cannot drive a terminal. */
 function escapeControls(text: string): string {
 	return text.replace(/(?!\p{Join_Control})[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/gu, (char) =>
-		char.split("").map((unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, "0")}`).join(""));
+		char
+			.split("")
+			.map((unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, "0")}`)
+			.join(""),
+	);
 }
 
 /** One line of plain text inside Markdown: no markup, HTML or control characters take effect. */
@@ -438,7 +534,9 @@ function renderMarkdown(report: ReadinessReport): string {
 
 	lines.push("");
 	lines.push("---");
-	lines.push(`*Generated by Agent Readiness Check v${VERSION} · https://github.com/mneves75/skills · 9 Pillars · 5 Levels*`);
+	lines.push(
+		`*Generated by Agent Readiness Check v${VERSION} · https://github.com/mneves75/skills · 9 Pillars · 5 Levels*`,
+	);
 
 	return lines.join("\n");
 }
@@ -475,9 +573,10 @@ function renderHtml(report: ReadinessReport): string {
 			const thresholds = [0, 35, 50, 65, 80, 100];
 			const lowerBound = thresholds[l - 1] ?? 0;
 			const upperBound = thresholds[l] ?? 100;
-			const progress = Math.min(100, Math.max(0,
-				((report.overallScore - lowerBound) / (upperBound - lowerBound)) * 100
-			));
+			const progress = Math.min(
+				100,
+				Math.max(0, ((report.overallScore - lowerBound) / (upperBound - lowerBound)) * 100),
+			);
 			levelPercentages.push(Math.round(progress));
 		} else {
 			levelPercentages.push(0);
@@ -487,7 +586,7 @@ function renderHtml(report: ReadinessReport): string {
 	// Find strongest pillars (top 3 by score)
 	const sortedPillars = [...report.pillars].sort((a, b) => b.score - a.score);
 	const strongestPillar = sortedPillars[0];
-	const topPillars = sortedPillars.slice(0, 3).filter(p => p.score >= 50);
+	const topPillars = sortedPillars.slice(0, 3).filter((p) => p.score >= 50);
 
 	// Generate executive summary headline
 	const getStrengthHeadline = (): string => {
@@ -497,11 +596,11 @@ function renderHtml(report: ReadinessReport): string {
 		const strengthMap: Record<string, string> = {
 			"Style & Validation": "Strong Code Quality",
 			"Build System": "Robust Build Pipeline",
-			"Testing": "Comprehensive Test Coverage",
-			"Documentation": "Well-Documented Codebase",
+			Testing: "Comprehensive Test Coverage",
+			Documentation: "Well-Documented Codebase",
 			"Development Environment": "Developer-Friendly Setup",
 			"Debugging & Observability": "Observable & Debuggable",
-			"Security": "Security-Conscious",
+			Security: "Security-Conscious",
 			"Task Discovery": "Clear Task Discovery",
 			"Product & Experimentation": "Product-Ready",
 		};
@@ -510,16 +609,19 @@ function renderHtml(report: ReadinessReport): string {
 
 	// Generate opportunities (top 3 failing areas)
 	const weakPillars = [...report.pillars]
-		.filter(p => p.score < 80)
+		.filter((p) => p.score < 80)
 		.sort((a, b) => a.score - b.score)
 		.slice(0, 3);
 
-	const opportunitiesHtml = weakPillars.length > 0 ? `
+	const opportunitiesHtml =
+		weakPillars.length > 0
+			? `
 	<div class="opportunities-grid">
-		${weakPillars.map((p, i) => {
-			const num = String(i + 1).padStart(2, "0");
-			const description = getOpportunityDescription(p.displayName, p.score);
-			return `
+		${weakPillars
+			.map((p, i) => {
+				const num = String(i + 1).padStart(2, "0");
+				const description = getOpportunityDescription(p.displayName, p.score);
+				return `
 			<div class="opportunity-item">
 				<span class="opportunity-num">${num}</span>
 				<div class="opportunity-content">
@@ -527,8 +629,10 @@ function renderHtml(report: ReadinessReport): string {
 					<p>${description}</p>
 				</div>
 			</div>`;
-		}).join("")}
-	</div>` : "";
+			})
+			.join("")}
+	</div>`
+			: "";
 
 	// Helper function for opportunity descriptions
 	function getOpportunityDescription(pillarName: string, score: number): string {
@@ -536,11 +640,11 @@ function renderHtml(report: ReadinessReport): string {
 		const descriptions: Record<string, string> = {
 			"Style & Validation": `Add linter configuration and consistent code formatting to reach ${level} quality standards.`,
 			"Build System": `Configure build automation and dependency management for ${level} reproducibility.`,
-			"Testing": `Implement unit and integration tests to achieve ${level} test coverage.`,
-			"Documentation": `Add README, architecture docs, and CLAUDE.md for ${level} agent understanding.`,
+			Testing: `Implement unit and integration tests to achieve ${level} test coverage.`,
+			Documentation: `Add README, architecture docs, and CLAUDE.md for ${level} agent understanding.`,
 			"Development Environment": `Configure devcontainer, setup scripts, and env templates for ${level} onboarding.`,
 			"Debugging & Observability": `Add structured logging, error tracking, and health checks for ${level} observability.`,
-			"Security": `Implement security scanning, CODEOWNERS, and audit practices for ${level} security posture.`,
+			Security: `Implement security scanning, CODEOWNERS, and audit practices for ${level} security posture.`,
 			"Task Discovery": `Add Makefile, PR templates, and task documentation for ${level} task discovery.`,
 			"Product & Experimentation": `Configure feature flags and CI test execution for ${level} experimentation.`,
 		};
@@ -548,24 +652,26 @@ function renderHtml(report: ReadinessReport): string {
 	}
 
 	// Generate pillar cards with detailed criteria
-	const pillarsHtml = report.pillars.map((p) => {
-		const checksHtml = p.checks
-			.filter(c => !c.skipped)
-			.map(c => {
-				const iconColor = c.pass ? "var(--green)" : "var(--red)";
-				const iconSvg = c.pass
-					? `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="${iconColor}" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>`
-					: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="${iconColor}" stroke-width="3"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`;
-				const details = c.details ? `<span class="check-details">${escapeHtml(c.details)}</span>` : "";
-				return `
+	const pillarsHtml = report.pillars
+		.map((p) => {
+			const checksHtml = p.checks
+				.filter((c) => !c.skipped)
+				.map((c) => {
+					const iconColor = c.pass ? "var(--green)" : "var(--red)";
+					const iconSvg = c.pass
+						? `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="${iconColor}" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>`
+						: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="${iconColor}" stroke-width="3"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`;
+					const details = c.details ? `<span class="check-details">${escapeHtml(c.details)}</span>` : "";
+					return `
 				<div class="check-row ${c.pass ? "pass" : "fail"}">
 					<span class="check-icon">${iconSvg}</span>
 					<span class="check-name">${escapeHtml(c.check.name)}</span>
 					${details}
 				</div>`;
-			}).join("");
+				})
+				.join("");
 
-		return `
+			return `
 		<div class="pillar-card" data-pillar="${p.pillar}">
 			<div class="pillar-header">
 				<h3>${p.displayName}</h3>
@@ -585,48 +691,68 @@ function renderHtml(report: ReadinessReport): string {
 				</div>
 			</details>
 		</div>`;
-	}).join("");
+		})
+		.join("");
 
 	// Generate blocking gaps section (at bottom)
-	const blockingHtml = report.blockingGaps.length > 0 ? `
+	const blockingHtml =
+		report.blockingGaps.length > 0
+			? `
 	<section class="blocking-section">
 		<h2>Blocking Gaps (${report.blockingGaps.length})</h2>
 		<p class="blocking-subtitle">These items must be addressed to advance to the next maturity level</p>
 		<div class="blocking-grid">
-			${report.blockingGaps.map((g) => `
+			${report.blockingGaps
+				.map(
+					(g) => `
 			<div class="blocking-item">
 				<span class="blocking-pillar">${PILLAR_NAMES[g.check.pillar]}</span>
 				<span class="blocking-name">${escapeHtml(g.check.name)}</span>
 				${g.details ? `<span class="blocking-details">${escapeHtml(g.details)}</span>` : ""}
-			</div>`).join("")}
+			</div>`,
+				)
+				.join("")}
 		</div>
-	</section>` : "";
+	</section>`
+			: "";
 
-	const notImplementedHtml = report.notImplemented.map(({ language, checks }) => `
-	<p class="not-implemented">Not implemented for ${escapeHtml(language)}: ${checks.map((c) => escapeHtml(c.name)).join(", ")}</p>`).join("");
+	const notImplementedHtml = report.notImplemented
+		.map(
+			({ language, checks }) => `
+	<p class="not-implemented">Not implemented for ${escapeHtml(language)}: ${checks.map((c) => escapeHtml(c.name)).join(", ")}</p>`,
+		)
+		.join("");
 
 	// Generate apps section for monorepos
-	const appsHtml = report.apps.length > 1 ? `
+	const appsHtml =
+		report.apps.length > 1
+			? `
 	<section class="apps-section">
 		<h2>Applications (${report.apps.length})</h2>
 		<div class="apps-grid">
-			${report.apps.map((app) => `
+			${report.apps
+				.map(
+					(app) => `
 			<div class="app-card">
 				<div class="app-name">${escapeHtml(app.app.name)}</div>
 				<div class="app-lang">${app.app.language}</div>
 				<div class="app-score" style="color: ${getLevelColor(app.level)}">L${app.level} · ${app.score}%</div>
-			</div>`).join("")}
+			</div>`,
+				)
+				.join("")}
 		</div>
-	</section>` : "";
+	</section>`
+			: "";
 
 	// Generate level progress bars (Factory.ai style)
 	const levelBarsHtml = `
 	<div class="level-bars">
-		${[1, 2, 3, 4, 5].map(l => {
-			const pct = levelPercentages[l - 1] ?? 0;
-			const isActive = l <= report.maturityLevel;
-			const isCurrent = l === report.maturityLevel;
-			return `
+		${[1, 2, 3, 4, 5]
+			.map((l) => {
+				const pct = levelPercentages[l - 1] ?? 0;
+				const isActive = l <= report.maturityLevel;
+				const isCurrent = l === report.maturityLevel;
+				return `
 			<div class="level-bar-item ${isActive ? "active" : ""} ${isCurrent ? "current" : ""}">
 				<div class="level-bar-header">
 					<span class="level-bar-label">L${l}</span>
@@ -637,7 +763,8 @@ function renderHtml(report: ReadinessReport): string {
 					<div class="level-bar-fill" style="width: ${pct}%; background: ${isActive ? "var(--green)" : "var(--bg-tertiary)"}"></div>
 				</div>
 			</div>`;
-		}).join("")}
+			})
+			.join("")}
 	</div>`;
 
 	const totalChecks = report.pillars.reduce((sum, p) => sum + p.total, 0);
@@ -1268,15 +1395,20 @@ function renderHtml(report: ReadinessReport): string {
         <h2>Strengths</h2>
         <p class="strength-headline">${getStrengthHeadline()}</p>
         <p class="strength-description">
-          ${topPillars.length > 0
-            ? `This codebase excels in ${topPillars.map(p => p.displayName.toLowerCase()).join(", ")} with scores above 50%. These areas provide a solid foundation for AI agent collaboration.`
-            : "This codebase is building its foundation. Focus on the opportunities below to improve agent readiness."
-          }
+          ${
+						topPillars.length > 0
+							? `This codebase excels in ${topPillars.map((p) => p.displayName.toLowerCase()).join(", ")} with scores above 50%. These areas provide a solid foundation for AI agent collaboration.`
+							: "This codebase is building its foundation. Focus on the opportunities below to improve agent readiness."
+					}
         </p>
-        ${topPillars.length > 0 ? `
+        ${
+					topPillars.length > 0
+						? `
         <div class="strength-pills">
-          ${topPillars.map(p => `<span class="strength-pill">${p.displayName} ${p.score}%</span>`).join("")}
-        </div>` : ""}
+          ${topPillars.map((p) => `<span class="strength-pill">${p.displayName} ${p.score}%</span>`).join("")}
+        </div>`
+						: ""
+				}
       </div>
       <div class="executive-card">
         <h2>Opportunities</h2>
@@ -1340,22 +1472,70 @@ function showHelp(): void {
 			description: `Agent Readiness Check v${VERSION} - Factory.ai Framework\nSupports: ${getSupportedLanguages().join(", ")}`,
 			options: [
 				{ long: "help", short: "h", description: "Show this help message" },
-				{ long: "format", short: "f", arg: "md|json|html", description: "Output format (default: md)" },
-				{ long: "output", short: "o", arg: "file", description: "Write to file instead of stdout" },
-				{ long: "scoring", arg: "weighted|strict|average", description: "Scoring mode (default: weighted)" },
-				{ long: "language", arg: "lang", description: `Force language (override detection): ${getSupportedLanguages().join("|")}` },
-				{ long: "app", arg: "path", description: "Assess single app in monorepo" },
+				{
+					long: "format",
+					short: "f",
+					arg: "md|json|html",
+					description: "Output format (default: md)",
+				},
+				{
+					long: "output",
+					short: "o",
+					arg: "file",
+					description: "Write to file instead of stdout",
+				},
+				{
+					long: "scoring",
+					arg: "weighted|strict|average",
+					description: "Scoring mode (default: weighted)",
+				},
+				{
+					long: "language",
+					arg: "lang",
+					description: `Force language (override detection): ${getSupportedLanguages().join("|")}`,
+				},
+				{
+					long: "app",
+					arg: "path",
+					description: "Assess single app in monorepo",
+				},
 				{ long: "skip-tests", description: "Skip test-run checks only" },
-				{ long: "skip-build", description: "Skip build-verification checks only; lint, type, dependency and task-listing checks still run the project's tools, so assess only repositories you trust" },
-				{ long: "verbose", short: "v", description: "Show all checks, not just failures" },
-				{ long: "min-level", arg: "1-5", description: "Exit with error if below level (for CI)" },
+				{
+					long: "skip-build",
+					description:
+						"Skip build-verification checks only; lint, type, dependency and task-listing checks still run the project's tools, so assess only repositories you trust",
+				},
+				{
+					long: "static-only",
+					description: "Skip every subprocess check (no lint, build, test, or git calls)",
+				},
+				{ long: "no-exec", description: "Alias for --static-only" },
+				{
+					long: "verbose",
+					short: "v",
+					description: "Show all checks, not just failures",
+				},
+				{
+					long: "min-level",
+					arg: "1-5",
+					description: "Exit with error if below level (for CI)",
+				},
 				{ long: "notes", description: "Generate session notes file" },
 			],
 			examples: [
 				{ command, description: "Run with markdown output" },
-				{ command: `${command} --format=html --output=report.html`, description: "HTML dashboard" },
-				{ command: `${command} --scoring=strict --min-level=3`, description: "CI gate at L3 (strict)" },
-				{ command: `${command} --language=go --skip-tests`, description: "Force Go language" },
+				{
+					command: `${command} --format=html --output=report.html`,
+					description: "HTML dashboard",
+				},
+				{
+					command: `${command} --scoring=strict --min-level=3`,
+					description: "CI gate at L3 (strict)",
+				},
+				{
+					command: `${command} --language=go --skip-tests`,
+					description: "Force Go language",
+				},
 			],
 		}),
 	);
@@ -1381,7 +1561,7 @@ async function main(): Promise<number> {
 	process.env["PWD"] = process.cwd();
 
 	const args = parseArgs(process.argv.slice(2), {
-		flags: ["help", "h", "skip-tests", "skip-build", "verbose", "v", "notes"],
+		flags: ["help", "h", "skip-tests", "skip-build", "static-only", "no-exec", "verbose", "v", "notes"],
 		options: ["format", "f", "output", "o", "min-level", "scoring", "language", "app"],
 	});
 
@@ -1394,7 +1574,9 @@ async function main(): Promise<number> {
 	const rejected = [...args.unknown, ...args.positional];
 	if (rejected.length > 0) {
 		for (const argument of rejected) {
-			console.error(`readiness-check: unknown option, option without a value, or unexpected argument: ${escapeControls(argument)} (see --help)`);
+			console.error(
+				`readiness-check: unknown option, option without a value, or unexpected argument: ${escapeControls(argument)} (see --help)`,
+			);
 		}
 		return EXIT_CODES.FATAL_ERROR;
 	}
@@ -1404,8 +1586,9 @@ async function main(): Promise<number> {
 	const scoringOption = getOption(args, "scoring") ?? "weighted";
 	const languageOption = getOption(args, "language");
 	const appPath = getOption(args, "app");
-	const skipTests = hasFlag(args, "skip-tests");
-	const skipBuild = hasFlag(args, "skip-build");
+	const staticOnly = hasFlag(args, "static-only") || hasFlag(args, "no-exec");
+	const skipTests = hasFlag(args, "skip-tests") || staticOnly;
+	const skipBuild = hasFlag(args, "skip-build") || staticOnly;
 	const verbose = hasFlag(args, "verbose") || hasFlag(args, "v");
 	const minLevelOption = getOption(args, "min-level");
 	const generateNotes = hasFlag(args, "notes");
@@ -1475,6 +1658,7 @@ async function main(): Promise<number> {
 	const options: CheckOptions = {
 		skipTests,
 		skipBuild,
+		staticOnly,
 		verbose,
 		timeout: 120000,
 	};
@@ -1578,7 +1762,7 @@ async function main(): Promise<number> {
 
 	// Output
 	if (outputFile) {
-		await Bun.write(outputFile, output);
+		writeFileNoFollow(outputFile, output);
 		log(`Report written to: ${escapeControls(outputFile)}`);
 	} else {
 		// Await the write callback: console.log + process.exit drops pipe data past 64 KiB,

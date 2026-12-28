@@ -240,6 +240,45 @@ class TerminalOutput(unittest.TestCase):
         self.assertIn("Session #999 not found.", done.stderr)
         self.assertNotIn("Traceback", done.stderr)
 
+    def test_db_dir_and_file_are_private_and_refuse_symlinks(self):
+        db_path = Path(self.tmp) / ".ai-learn" / "srs.db"
+        if os.name == "posix":
+            self.assertEqual(os.stat(db_path.parent).st_mode & 0o777, 0o700)
+            self.assertEqual(os.stat(db_path).st_mode & 0o777, 0o600)
+            db_path.parent.chmod(0o755)
+            db_path.chmod(0o644)
+            self.cli("stats")
+            self.assertEqual(os.stat(db_path.parent).st_mode & 0o777, 0o700)
+            self.assertEqual(os.stat(db_path).st_mode & 0o777, 0o600)
+
+        with tempfile.TemporaryDirectory() as other:
+            dir_link_root = Path(other) / "dir-link"
+            dir_link_root.mkdir()
+            (dir_link_root / ".ai-learn").symlink_to(db_path.parent)
+            done_dir = subprocess.run(
+                [sys.executable, str(SCRIPT), "init"], cwd=dir_link_root, capture_output=True, text=True
+            )
+            self.assertEqual(done_dir.returncode, 1)
+            self.assertIn("Refusing symlink path", done_dir.stderr)
+
+            file_link_root = Path(other) / "file-link"
+            (file_link_root / ".ai-learn").mkdir(parents=True)
+            (file_link_root / ".ai-learn" / "srs.db").symlink_to(db_path)
+            done_file = subprocess.run(
+                [sys.executable, str(SCRIPT), "stats"], cwd=file_link_root, capture_output=True, text=True
+            )
+            self.assertEqual(done_file.returncode, 1)
+            self.assertIn("Refusing symlink path", done_file.stderr)
+
+            journal_link_root = Path(other) / "journal-link"
+            (journal_link_root / ".ai-learn").mkdir(parents=True)
+            (journal_link_root / ".ai-learn" / "srs.db-journal").symlink_to(db_path)
+            done_journal = subprocess.run(
+                [sys.executable, str(SCRIPT), "stats"], cwd=journal_link_root, capture_output=True, text=True
+            )
+            self.assertEqual(done_journal.returncode, 1)
+            self.assertIn("Refusing symlink path", done_journal.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

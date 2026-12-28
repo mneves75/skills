@@ -7,12 +7,9 @@
  * Also supports requirements.txt as fallback.
  */
 
+import { readBoundedText } from "../../files.js";
 import { parseSafeToml } from "./toml.js";
-import type {
-	Dependency,
-	DependencyManifest,
-	ManifestType,
-} from "./types.js";
+import type { Dependency, DependencyManifest, ManifestType } from "./types.js";
 
 // ============================================================================
 // Types
@@ -31,10 +28,7 @@ interface PyProject {
 			version?: string;
 			dependencies?: Record<string, string | PoetryDep>;
 			"dev-dependencies"?: Record<string, string | PoetryDep>;
-			group?: Record<
-				string,
-				{ dependencies?: Record<string, string | PoetryDep> }
-			>;
+			group?: Record<string, { dependencies?: Record<string, string | PoetryDep> }>;
 		};
 		uv?: {
 			"dev-dependencies"?: string[];
@@ -62,16 +56,12 @@ interface PoetryDep {
 /**
  * Parse a pyproject.toml file
  */
-export async function parsePyProject(
-	filepath: string,
-): Promise<DependencyManifest | null> {
+export async function parsePyProject(filepath: string): Promise<DependencyManifest | null> {
 	try {
-		const file = Bun.file(filepath);
-		if (!(await file.exists())) {
+		const content = await readBoundedText(filepath);
+		if (content === null) {
 			return null;
 		}
-
-		const content = await file.text();
 		const pyproject = parseSafeToml(content) as PyProject | null;
 		if (!pyproject) return null;
 
@@ -98,12 +88,8 @@ export async function parsePyProject(
 
 			// Parse optional dependencies (often used for dev)
 			if (pyproject.project["optional-dependencies"]) {
-				for (const [group, deps] of Object.entries(
-					pyproject.project["optional-dependencies"],
-				)) {
-					const isDev = ["dev", "test", "testing", "development"].includes(
-						group.toLowerCase(),
-					);
+				for (const [group, deps] of Object.entries(pyproject.project["optional-dependencies"])) {
+					const isDev = ["dev", "test", "testing", "development"].includes(group.toLowerCase());
 					for (const dep of deps) {
 						const parsed = parsePep508(dep);
 						if (parsed) {
@@ -139,9 +125,7 @@ export async function parsePyProject(
 
 			// Parse Poetry dev dependencies
 			if (poetry["dev-dependencies"]) {
-				for (const [depName, depSpec] of Object.entries(
-					poetry["dev-dependencies"],
-				)) {
+				for (const [depName, depSpec] of Object.entries(poetry["dev-dependencies"])) {
 					const dep = parsePoetryDep(depName, depSpec);
 					if (dep) {
 						dep.type = "development";
@@ -153,13 +137,9 @@ export async function parsePyProject(
 			// Parse Poetry groups (e.g., [tool.poetry.group.dev.dependencies])
 			if (poetry.group) {
 				for (const [groupName, group] of Object.entries(poetry.group)) {
-					const isDev = ["dev", "test", "testing", "development"].includes(
-						groupName.toLowerCase(),
-					);
+					const isDev = ["dev", "test", "testing", "development"].includes(groupName.toLowerCase());
 					if (group.dependencies) {
-						for (const [depName, depSpec] of Object.entries(
-							group.dependencies,
-						)) {
+						for (const [depName, depSpec] of Object.entries(group.dependencies)) {
 							const dep = parsePoetryDep(depName, depSpec);
 							if (dep) {
 								dep.type = isDev ? "development" : "optional";
@@ -205,16 +185,12 @@ export async function parsePyProject(
 /**
  * Parse a requirements.txt file
  */
-export async function parseRequirementsTxt(
-	filepath: string,
-): Promise<DependencyManifest | null> {
+export async function parseRequirementsTxt(filepath: string): Promise<DependencyManifest | null> {
 	try {
-		const file = Bun.file(filepath);
-		if (!(await file.exists())) {
+		const content = await readBoundedText(filepath);
+		if (content === null) {
 			return null;
 		}
-
-		const content = await file.text();
 		const dependencies: Dependency[] = [];
 
 		for (const line of content.split("\n")) {
@@ -276,14 +252,19 @@ function parsePep508(spec: string): Dependency | null {
 		}
 		name = extrasMatch[1] ?? name;
 	} else {
-		// Parse version constraint
-		const versionMatch = name.match(/^([a-zA-Z0-9_.-]+)([><=!~].+)$/);
-		if (versionMatch) {
-			name = versionMatch[1] ?? name;
-			version = versionMatch[2] ?? version;
+		// Parse version constraint in linear time without backtracking on operator runs.
+		const opIdx = name.search(/[><=!~]/);
+		if (opIdx !== -1) {
+			const prefix = name.slice(0, opIdx).trim();
+			const rest = name.slice(opIdx).trim();
+			if (/^[a-zA-Z0-9_.-]+$/.test(prefix) && rest && !rest.includes("\n")) {
+				name = prefix;
+				version = rest;
+			} else {
+				name = prefix;
+			}
 		} else {
-			// No version, just package name
-			name = name.replace(/[><=!~].*$/, "").trim();
+			name = name.trim();
 		}
 	}
 
@@ -299,10 +280,7 @@ function parsePep508(spec: string): Dependency | null {
 /**
  * Parse a Poetry dependency specification
  */
-function parsePoetryDep(
-	name: string,
-	spec: string | PoetryDep,
-): Dependency | null {
+function parsePoetryDep(name: string, spec: string | PoetryDep): Dependency | null {
 	if (typeof spec === "string") {
 		return {
 			name: name.toLowerCase().replace(/_/g, "-"),

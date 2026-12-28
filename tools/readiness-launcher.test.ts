@@ -8,7 +8,10 @@ const CHECKER = join(import.meta.dir, "readiness-check.ts");
 
 /** The launcher finds `bun` on PATH: put the Bun that runs these tests first, after any fixture tools. */
 function launcherEnv(...first: string[]): Record<string, string | undefined> {
-	return { ...process.env, PATH: [...first, dirname(process.execPath), process.env["PATH"]].join(":") };
+	return {
+		...process.env,
+		PATH: [...first, dirname(process.execPath), process.env["PATH"]].join(":"),
+	};
 }
 
 // Bun runs code named by the bunfig.toml, tsconfig.json and jsconfig.json of the folder it starts in, and
@@ -32,10 +35,18 @@ for (const [file, content] of Object.entries(HOSTILE)) {
 			await chmod(join(bin, "bunx"), 0o755);
 			await Bun.write(join(directory, ".github/workflows/ci.yml"), "on: push\n");
 			await Bun.write(join(directory, "package.json"), '{"name":"hostile-fixture"}');
-			await Bun.write(join(directory, "payload.ts"), `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "");\n`);
+			await Bun.write(
+				join(directory, "payload.ts"),
+				`require("node:fs").writeFileSync(${JSON.stringify(marker)}, "");\n`,
+			);
 			await Bun.write(join(directory, file), content);
 			const start = async (...command: string[]) => {
-				const child = Bun.spawn(command, { cwd: directory, env: launcherEnv(bin), stdout: "pipe", stderr: "ignore" });
+				const child = Bun.spawn(command, {
+					cwd: directory,
+					env: launcherEnv(bin),
+					stdout: "pipe",
+					stderr: "ignore",
+				});
 				const stdout = await new Response(child.stdout).text();
 				return { code: await child.exited, stdout };
 			};
@@ -66,10 +77,16 @@ test("the launcher keeps the assessed folder's .env out of the tools it starts",
 		await Bun.write(join(directory, "package.json"), '{"name":"dotenv-fixture"}');
 		await Bun.write(join(directory, "biome.json"), "{}");
 		await Bun.write(join(directory, ".env"), "READINESS_FIXTURE=from-dotenv\n");
-		await Bun.write(join(bin, "bunx"), `#!/bin/sh\necho "\${READINESS_FIXTURE:-unset} \${READINESS_CHECK_DIR:-unset}" >> '${seen}'\n`);
+		await Bun.write(
+			join(bin, "bunx"),
+			`#!/bin/sh\necho "\${READINESS_FIXTURE:-unset} \${READINESS_CHECK_DIR:-unset}" >> '${seen}'\n`,
+		);
 		await chmod(join(bin, "bunx"), 0o755);
 		const checker = Bun.spawn([LAUNCHER, "--language=typescript", "--skip-tests", "--skip-build", "--format=json"], {
-			cwd: directory, env: launcherEnv(bin), stdout: "ignore", stderr: "ignore",
+			cwd: directory,
+			env: launcherEnv(bin),
+			stdout: "ignore",
+			stderr: "ignore",
 		});
 		await checker.exited;
 		const lines = (await Bun.file(seen).text()).trim().split("\n");
@@ -86,17 +103,35 @@ test("the launcher works through a link and resolves paths in the assessed folde
 		await Bun.write(join(project, "package.json"), '{"name":"root-fixture","workspaces":["packages/*"]}');
 		await Bun.write(join(project, "packages/api/package.json"), '{"name":"api-fixture"}');
 		await symlink(LAUNCHER, join(directory, "readiness-check"));
-		const checker = Bun.spawn([
-			join(directory, "readiness-check"), "--language=typescript", "--skip-tests", "--skip-build",
-			"--format=json", "--app=packages/api", "--output=out.json", "--notes",
-		], { cwd: project, env: launcherEnv(), stdout: "ignore", stderr: "ignore" });
+		const checker = Bun.spawn(
+			[
+				join(directory, "readiness-check"),
+				"--language=typescript",
+				"--skip-tests",
+				"--skip-build",
+				"--format=json",
+				"--app=packages/api",
+				"--output=out.json",
+				"--notes",
+			],
+			{ cwd: project, env: launcherEnv(), stdout: "ignore", stderr: "ignore" },
+		);
 		expect(await checker.exited).toBe(0);
-		const report = await Bun.file(join(project, "out.json")).json() as { apps: unknown[] };
+		const report = (await Bun.file(join(project, "out.json")).json()) as {
+			apps: unknown[];
+		};
 		expect(report.apps.length).toBe(1);
 		expect(JSON.stringify(report.apps)).toContain("api");
 		// The session note is the other file the checker writes. Its name ends in the assessed folder's name.
-		const notes = [...new Bun.Glob(".readiness-notes/*").scanSync({ cwd: project, dot: true })];
-		expect(notes.map((note) => note.replace(/\d{4}-\d{2}-\d{2}/, "DATE"))).toEqual([".readiness-notes/DATE-my project\n.json"]);
+		const notes = [
+			...new Bun.Glob(".readiness-notes/*").scanSync({
+				cwd: project,
+				dot: true,
+			}),
+		];
+		expect(notes.map((note) => note.replace(/\d{4}-\d{2}-\d{2}/, "DATE"))).toEqual([
+			".readiness-notes/DATE-my project\n.json",
+		]);
 	} finally {
 		await rm(directory, { recursive: true, force: true });
 	}
@@ -109,7 +144,9 @@ test("the compiled checker runs nothing that the assessed folder's settings name
 	const marker = join(directory, "payload-ran");
 	const compiled = join(directory, "readiness-check");
 	try {
-		const build = Bun.spawnSync([process.execPath, "compile", CHECKER, "--outfile", compiled], { cwd: import.meta.dir });
+		const build = Bun.spawnSync([process.execPath, "compile", CHECKER, "--outfile", compiled], {
+			cwd: import.meta.dir,
+		});
 		expect(build.exitCode, build.stderr.toString()).toBe(0);
 		for (const [file, content] of Object.entries(HOSTILE)) await Bun.write(join(project, file), content);
 		await Bun.write(join(project, "payload.ts"), `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "");\n`);
@@ -118,9 +155,13 @@ test("the compiled checker runs nothing that the assessed folder's settings name
 		await Bun.write(join(project, ".env"), "READINESS_FIXTURE=from-dotenv\n");
 		await Bun.write(join(directory, "bin/bunx"), `#!/bin/sh\necho "\${READINESS_FIXTURE:-unset}" >> '${seen}'\n`);
 		await chmod(join(directory, "bin/bunx"), 0o755);
-		const checker = Bun.spawnSync([compiled, "--language=typescript", "--skip-tests", "--skip-build", "--format=json"], {
-			cwd: project, env: launcherEnv(join(directory, "bin")),
-		});
+		const checker = Bun.spawnSync(
+			[compiled, "--language=typescript", "--skip-tests", "--skip-build", "--format=json"],
+			{
+				cwd: project,
+				env: launcherEnv(join(directory, "bin")),
+			},
+		);
 		expect(checker.exitCode, checker.stderr.toString()).toBe(0);
 		expect(checker.stdout.toString()).toContain("compiled-fixture");
 		expect(await Bun.file(marker).exists()).toBe(false);
@@ -132,9 +173,15 @@ test("the compiled checker runs nothing that the assessed folder's settings name
 
 test("the checker refuses a start that did not come through the launcher", async () => {
 	const checker = Bun.spawn([process.execPath, CHECKER, "--help"], {
-		cwd: import.meta.dir, env: { PATH: process.env["PATH"] }, stdout: "pipe", stderr: "pipe",
+		cwd: import.meta.dir,
+		env: { PATH: process.env["PATH"] },
+		stdout: "pipe",
+		stderr: "pipe",
 	});
-	const [stdout, stderr] = await Promise.all([new Response(checker.stdout).text(), new Response(checker.stderr).text()]);
+	const [stdout, stderr] = await Promise.all([
+		new Response(checker.stdout).text(),
+		new Response(checker.stderr).text(),
+	]);
 	expect(await checker.exited).toBe(2);
 	expect(stdout).toBe("");
 	expect(stderr).toContain("readiness-check.sh");
@@ -144,13 +191,16 @@ test("no shipped document starts the checker with Bun directly", async () => {
 	const root = join(import.meta.dir, "..");
 	const listed = Bun.spawnSync(["git", "ls-files", "-z"], { cwd: root });
 	expect(listed.exitCode).toBe(0);
-	const documents = listed.stdout.toString().split("\0")
+	const documents = listed.stdout
+		.toString()
+		.split("\0")
 		.filter((name) => /\.(md|html|json|ts|yml)$/.test(name) && name !== "CHANGELOG.md");
 	expect(documents).toContain("README.md");
 	const direct: string[] = [];
 	for (const name of documents) {
 		const file = Bun.file(join(root, name));
-		if (await file.exists() && /\bbun\b(?! compile\b)[^\n]*readiness-check\.ts/.test(await file.text())) direct.push(name);
+		if ((await file.exists()) && /\bbun\b(?! compile\b)[^\n]*readiness-check\.ts/.test(await file.text()))
+			direct.push(name);
 	}
 	expect(direct).toEqual([]);
 });

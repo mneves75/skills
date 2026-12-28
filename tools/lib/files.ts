@@ -7,6 +7,9 @@
  */
 
 import { statSync } from "node:fs";
+import { lstat } from "node:fs/promises";
+
+export const MAX_SCAN_BYTES = 1024 * 1024;
 
 export async function fileExists(filepath: string): Promise<boolean> {
 	try {
@@ -24,21 +27,29 @@ export function dirExists(dirpath: string): boolean {
 	}
 }
 
-export async function readJson<T>(filepath: string): Promise<T | null> {
+export async function readJson<T>(filepath: string, maxBytes = MAX_SCAN_BYTES): Promise<T | null> {
+	const text = await readBoundedText(filepath, maxBytes);
+	if (text === null) return null;
 	try {
-		const file = Bun.file(filepath);
-		if (!(await file.exists())) return null;
-		return await file.json();
+		return JSON.parse(text);
 	} catch {
 		return null;
 	}
 }
 
-export async function readText(filepath: string): Promise<string | null> {
+export async function readText(filepath: string, maxBytes = MAX_SCAN_BYTES): Promise<string | null> {
+	return readBoundedText(filepath, maxBytes);
+}
+
+/**
+ * Read a regular (non-symlink) UTF-8 file only when its size is <= maxBytes.
+ * Uses lstat before reading so symlinks, devices, and oversized files are never read.
+ */
+export async function readBoundedText(filepath: string, maxBytes = MAX_SCAN_BYTES): Promise<string | null> {
 	try {
-		const file = Bun.file(filepath);
-		if (!(await file.exists())) return null;
-		return await file.text();
+		const stat = await lstat(filepath);
+		if (!stat.isFile() || stat.size > maxBytes) return null;
+		return await Bun.file(filepath).text();
 	} catch {
 		return null;
 	}

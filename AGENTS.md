@@ -95,7 +95,9 @@ python3 tools/scripts/install-skills.py --list-profiles  # curated install profi
 python3 tools/scripts/install-skills.test.py  # install-skills dry-run, babysit exclusion, and local-edit protection tests
 tools/scripts/check-defaults-block.sh   # model ids only inside the orchestrator's Defaults block, with its verified-on date
 bash tools/scripts/check-defaults-block.test   # planted-violation controls for that guard
-tools/readiness-check.sh --format=html --output=report.html   # assess cwd
+tools/scripts/check-all.sh              # unified local gate runner mirroring the fast checks in ci.yml
+python3 tools/scripts/frontmatter.test.py  # YAML frontmatter parser tests (parse_frontmatter, _read_block_scalar)
+tools/readiness-check.sh --format=html --output=report.html   # assess cwd (--static-only / --no-exec skips every subprocess check)
 tools/scripts/build-site.sh            # HOWTO.md -> site/howto.html + landing changelog rows (CI checks freshness)
 bash tools/scripts/build-site.test     # real build: catalog/guide equality, planted controls, repeatability
 bash tools/scripts/check-site-copy.sh <site-url>   # real browser copy cases; needs agent-browser and the host's approved launch route

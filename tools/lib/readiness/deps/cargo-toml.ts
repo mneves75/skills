@@ -7,6 +7,7 @@
  * Supports regular, dev, and build dependencies.
  */
 
+import { readBoundedText } from "../../files.js";
 import { parseSafeToml } from "./toml.js";
 import type { Dependency, DependencyManifest } from "./types.js";
 
@@ -46,16 +47,12 @@ interface CargoDep {
 /**
  * Parse a Cargo.toml file
  */
-export async function parseCargoToml(
-	filepath: string,
-): Promise<DependencyManifest | null> {
+export async function parseCargoToml(filepath: string): Promise<DependencyManifest | null> {
 	try {
-		const file = Bun.file(filepath);
-		if (!(await file.exists())) {
+		const content = await readBoundedText(filepath);
+		if (content === null) {
 			return null;
 		}
-
-		const content = await file.text();
 		const cargo = parseSafeToml(content) as CargoToml | null;
 		if (!cargo) return null;
 
@@ -114,10 +111,7 @@ export async function parseCargoToml(
 /**
  * Parse a single Cargo dependency
  */
-function parseCargoDep(
-	name: string,
-	spec: string | CargoDep,
-): Dependency | null {
+function parseCargoDep(name: string, spec: string | CargoDep): Dependency | null {
 	if (typeof spec === "string") {
 		return {
 			name,

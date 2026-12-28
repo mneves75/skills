@@ -23,9 +23,7 @@ test("command failure still rejects", async () => {
 });
 
 test("pipelines and merged stderr preserve their output", async () => {
-	const output = await runCommand(
-		1000,
-	)`(printf 'line\n'; printf 'error\n' >&2) 2>&1 | wc -l`;
+	const output = await runCommand(1000)`(printf 'line\n'; printf 'error\n' >&2) 2>&1 | wc -l`;
 	expect(output.text().trim()).toBe("2");
 });
 
@@ -42,9 +40,7 @@ test("timeout kills shell descendants before they can finish work", async () => 
 	`;
 	let pid: number | undefined;
 	try {
-		await expect(
-			runCommand(250)`${process.execPath} --eval ${script} & wait`,
-		).rejects.toThrow("Timeout");
+		await expect(runCommand(250)`${process.execPath} --eval ${script} & wait`).rejects.toThrow("Timeout");
 		const commandPid = Number(await Bun.file(pidFile).text());
 		pid = commandPid;
 		await Bun.sleep(700);
@@ -73,9 +69,7 @@ test("inherited pipes from a detached daemon cannot extend the deadline", async 
 	`;
 	const start = performance.now();
 	try {
-		await expect(
-			runCommand(200)`${process.execPath} --eval ${script}`,
-		).rejects.toThrow("Timeout");
+		await expect(runCommand(200)`${process.execPath} --eval ${script}`).rejects.toThrow("Timeout");
 		expect(performance.now() - start).toBeLessThan(2500);
 		const daemonPid = Number(await Bun.file(pidFile).text());
 		expect(() => process.kill(daemonPid, 0)).not.toThrow();
@@ -86,13 +80,17 @@ test("inherited pipes from a detached daemon cannot extend the deadline", async 
 	}
 });
 
+test("runCommand caps buffered stdout at 4 MiB", async () => {
+	const script = "process.stdout.write('x'.repeat(5 * 1024 * 1024));";
+	const output = await runCommand(5000)`${process.execPath} --eval ${script}`;
+	expect(output.text().length).toBe(4 * 1024 * 1024);
+});
+
 function killIfRunning(pid: number): void {
 	try {
 		process.kill(pid, "SIGKILL");
 	} catch (error) {
-		if (
-			!(error instanceof Error && "code" in error && error.code === "ESRCH")
-		) {
+		if (!(error instanceof Error && "code" in error && error.code === "ESRCH")) {
 			throw error;
 		}
 	}

@@ -12,10 +12,156 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import type { CheckContext, CheckResult, CheckRunner } from "../check-registry.js";
+import { type CheckContext, type CheckResult, type CheckRunner, runCachedCommand } from "../check-registry.js";
 import { runCommand } from "../command.js";
-import { dirExists, fileExists, readText } from "../files.js";
-import { createLanguageAdapter, findTaskRunner } from "./base.js";
+import { dirExists, fileExists, readBoundedText, readText } from "../files.js";
+import { getContextDependencies, hasLibrary } from "../readiness/deps/index.js";
+import {
+	countSourceMatches,
+	createLanguageAdapter,
+	findTaskRunner,
+	hasJustRecipe,
+	hasMakeTarget,
+	hasSourceMatch,
+	hasWorkflowCommand,
+	LINE_SPLIT_RE,
+	scanShortCluster,
+} from "./base.js";
+
+const CARGO_GLOBAL_VALUE_LONG = new Set(["--color", "--config"]);
+const CARGO_GLOBAL_VALUE_SHORT = new Set(["C", "Z"]);
+const CARGO_GLOBAL_NOOP_LONG = new Set(["--help", "--version", "--list", "--explain"]);
+const CARGO_GLOBAL_NOOP_SHORT = new Set(["h", "V"]);
+const CARGO_SUB_VALUE_LONG = new Set([
+	"--package",
+	"--exclude",
+	"--bin",
+	"--example",
+	"--test",
+	"--bench",
+	"--features",
+	"--jobs",
+	"--profile",
+	"--target",
+	"--target-dir",
+	"--manifest-path",
+	"--message-format",
+	"--color",
+	"--config",
+	"--config-file",
+	"--filter-expr",
+	"--test-threads",
+]);
+const CARGO_SUB_VALUE_SHORT = new Set(["p", "F", "j", "m", "Z"]);
+const CARGO_SUB_NOOP_SHORT = new Set(["h"]);
+const CLIPPY_NOOP_SHORT = new Set(["h", "V"]);
+const NEXTEST_SUB_VALUE_SHORT = new Set(["p", "F", "j", "m", "Z", "P", "E"]);
+const LIBTEST_NOOP_SHORT = new Set(["h"]);
+const LIBTEST_VALUE_SHORT = new Set(["Z"]);
+const LIBTEST_VALUE_LONG = new Set(["--skip", "--format", "--color", "--logfile", "--test-threads"]);
+
+function splitAtDoubleDash(args: readonly string[]): { head: readonly string[]; tail: readonly string[] } {
+	const sep = args.indexOf("--");
+	return sep === -1 ? { head: args, tail: [] } : { head: args.slice(0, sep), tail: args.slice(sep + 1) };
+}
+
+function hasCargoSubNoopFlag(subcommand: string, head: readonly string[]): boolean {
+	const isClippy = subcommand === "clippy";
+	const isNextest = subcommand === "nextest";
+	const noopShort = isClippy || isNextest ? CLIPPY_NOOP_SHORT : CARGO_SUB_NOOP_SHORT;
+	const valueShort = isNextest ? NEXTEST_SUB_VALUE_SHORT : CARGO_SUB_VALUE_SHORT;
+	for (let j = 0; j < head.length; j++) {
+		const arg = head[j] ?? "";
+		if (arg === "--help") return true;
+		if (isClippy && (arg === "--version" || arg === "--explain")) return true;
+		if (isNextest && arg === "--version") return true;
+		if (CARGO_SUB_VALUE_LONG.has(arg)) {
+			if (!(head[j + 1] ?? "").startsWith("-")) j++;
+			continue;
+		}
+		if (arg.startsWith("--")) continue;
+		if (arg.startsWith("-") && arg.length > 1) {
+			const res = scanShortCluster(arg, noopShort, valueShort);
+			if (res === "noop") return true;
+			if (res === "needs-value" && !(head[j + 1] ?? "").startsWith("-")) j++;
+		}
+	}
+	return false;
+}
+
+function parseCargoInvocation(args: readonly string[]): { subcommand: string; subArgs: readonly string[] } | null {
+	let i = 0;
+	if ((args[0] ?? "").startsWith("+")) i = 1;
+	for (; i < args.length; i++) {
+		const arg = args[i] ?? "";
+		if (CARGO_GLOBAL_NOOP_LONG.has(arg)) return null;
+		if (CARGO_GLOBAL_VALUE_LONG.has(arg)) {
+			if (!(args[i + 1] ?? "").startsWith("-")) i++;
+			continue;
+		}
+		if (arg.startsWith("--")) continue;
+		if (arg.startsWith("-") && arg.length > 1) {
+			const res = scanShortCluster(arg, CARGO_GLOBAL_NOOP_SHORT, CARGO_GLOBAL_VALUE_SHORT);
+			if (res === "noop") return null;
+			if (res === "needs-value" && !(args[i + 1] ?? "").startsWith("-")) i++;
+			continue;
+		}
+		const subArgs = args.slice(i + 1);
+		const { head } = splitAtDoubleDash(subArgs);
+		if (hasCargoSubNoopFlag(arg, head)) return null;
+		return { subcommand: arg, subArgs };
+	}
+	return null;
+}
+
+function hasLibtestNoopFlag(tail: readonly string[]): boolean {
+	for (let i = 0; i < tail.length; i++) {
+		const arg = tail[i] ?? "";
+		if (arg === "--list" || arg === "--help") return true;
+		if (LIBTEST_VALUE_LONG.has(arg)) {
+			if (!(tail[i + 1] ?? "").startsWith("-")) i++;
+			continue;
+		}
+		if (arg.startsWith("--")) continue;
+		if (arg.startsWith("-") && arg.length > 1) {
+			const res = scanShortCluster(arg, LIBTEST_NOOP_SHORT, LIBTEST_VALUE_SHORT);
+			if (res === "noop") return true;
+			if (res === "needs-value" && !(tail[i + 1] ?? "").startsWith("-")) i++;
+		}
+	}
+	return false;
+}
+
+function hasCargoTestRun(subArgs: readonly string[]): boolean {
+	const { head, tail } = splitAtDoubleDash(subArgs);
+	if (head.includes("--no-run") || head.includes("--list")) return false;
+	if (hasLibtestNoopFlag(tail)) return false;
+	return true;
+}
+
+function isCargoNextestRun(subArgs: readonly string[]): boolean {
+	const { head, tail } = splitAtDoubleDash(subArgs);
+	if (head.includes("--no-run") || head.includes("--list")) return false;
+	if (tail.includes("--no-run") || hasLibtestNoopFlag(tail)) {
+		return false;
+	}
+	for (let i = 0; i < head.length; i++) {
+		const arg = head[i] ?? "";
+		if (CARGO_SUB_VALUE_LONG.has(arg)) {
+			if (!(head[i + 1] ?? "").startsWith("-")) i++;
+			continue;
+		}
+		if (arg.startsWith("--")) continue;
+		if (arg.startsWith("-") && arg.length > 1) {
+			const res = scanShortCluster(arg, CLIPPY_NOOP_SHORT, NEXTEST_SUB_VALUE_SHORT);
+			if (res === "noop") return false;
+			if (res === "needs-value" && !(head[i + 1] ?? "").startsWith("-")) i++;
+			continue;
+		}
+		return arg === "run";
+	}
+	return false;
+}
 
 // ============================================================================
 // Rust-Specific Check Runners
@@ -30,8 +176,10 @@ const rustSpecificRunners: Record<string, CheckRunner> = {
 		const appPath = ctx.app.path;
 
 		// Check for clippy configuration
-		if (await fileExists(path.join(appPath, ".clippy.toml")) ||
-			await fileExists(path.join(appPath, "clippy.toml"))) {
+		if (
+			(await fileExists(path.join(appPath, ".clippy.toml"))) ||
+			(await fileExists(path.join(appPath, "clippy.toml")))
+		) {
 			return { pass: true, tool: "Clippy", configPath: "clippy.toml" };
 		}
 
@@ -68,7 +216,11 @@ const rustSpecificRunners: Record<string, CheckRunner> = {
 
 	"type-checker-strict": async (ctx: CheckContext): Promise<CheckResult> => {
 		if (await fileExists(path.join(ctx.app.path, "Cargo.toml"))) {
-			return { pass: true, tool: "Rust compiler", details: "Rust is statically typed" };
+			return {
+				pass: true,
+				tool: "Rust compiler",
+				details: "Rust is statically typed",
+			};
 		}
 		return { pass: false, details: "No Cargo.toml found" };
 	},
@@ -77,8 +229,10 @@ const rustSpecificRunners: Record<string, CheckRunner> = {
 		const appPath = ctx.app.path;
 
 		// Check for rustfmt.toml
-		if (await fileExists(path.join(appPath, "rustfmt.toml")) ||
-			await fileExists(path.join(appPath, ".rustfmt.toml"))) {
+		if (
+			(await fileExists(path.join(appPath, "rustfmt.toml"))) ||
+			(await fileExists(path.join(appPath, ".rustfmt.toml")))
+		) {
 			return { pass: true, tool: "rustfmt", configPath: "rustfmt.toml" };
 		}
 
@@ -105,33 +259,27 @@ const rustSpecificRunners: Record<string, CheckRunner> = {
 		}
 
 		// rustfmt is always available with cargo
-		return { pass: true, tool: "rustfmt", details: "Built-in (recommend explicit config)" };
+		return {
+			pass: true,
+			tool: "rustfmt",
+			details: "Built-in (recommend explicit config)",
+		};
 	},
 
 	"no-lint-ignores": async (ctx: CheckContext): Promise<CheckResult> => {
-		try {
-			const result = await runCommand()`grep -r "#\\[allow(" --include="*.rs" ${ctx.app.path} 2>/dev/null | wc -l`;
-			const count = Number.parseInt(result.text().trim(), 10) || 0;
-			return {
-				pass: count < 10,
-				details: `${count} #[allow(...)] attributes`,
-			};
-		} catch {
-			return { pass: true, details: "No Rust files found" };
-		}
+		const count = await countSourceMatches(ctx.app.path, ["rs"], /#\[allow\(/);
+		return {
+			pass: count < 10,
+			details: `${count} #[allow(...)] attributes`,
+		};
 	},
 
 	"no-unsafe-types": async (ctx: CheckContext): Promise<CheckResult> => {
-		try {
-			const result = await runCommand()`grep -r "unsafe " --include="*.rs" ${ctx.app.path} 2>/dev/null | wc -l`;
-			const count = Number.parseInt(result.text().trim(), 10) || 0;
-			return {
-				pass: count < 5,
-				details: `${count} unsafe blocks`,
-			};
-		} catch {
-			return { pass: true, details: "No Rust files found" };
-		}
+		const count = await countSourceMatches(ctx.app.path, ["rs"], /\bunsafe\s+(?:\{|fn\b|trait\b|impl\b|extern\b)/);
+		return {
+			pass: count < 5,
+			details: `${count} unsafe blocks`,
+		};
 	},
 
 	"strict-mode": async (ctx: CheckContext): Promise<CheckResult> => {
@@ -163,6 +311,13 @@ const rustSpecificRunners: Record<string, CheckRunner> = {
 	},
 
 	"zero-lint-errors": async (ctx: CheckContext): Promise<CheckResult> => {
+		if (ctx.options.staticOnly) {
+			return {
+				pass: true,
+				skipped: true,
+				details: "Skipped via --static-only",
+			};
+		}
 		try {
 			await runCommand(180000)`cd ${ctx.app.path} && cargo clippy -- -D warnings 2>&1`;
 			return { pass: true, details: "cargo clippy clean" };
@@ -190,7 +345,10 @@ const rustSpecificRunners: Record<string, CheckRunner> = {
 
 	"package-json-exists": async (ctx: CheckContext): Promise<CheckResult> => {
 		const exists = await fileExists(path.join(ctx.app.path, "Cargo.toml"));
-		return { pass: exists, details: exists ? "Cargo.toml found" : "Missing Cargo.toml" };
+		return {
+			pass: exists,
+			details: exists ? "Cargo.toml found" : "Missing Cargo.toml",
+		};
 	},
 
 	"lockfile-exists": async (ctx: CheckContext): Promise<CheckResult> => {
@@ -227,6 +385,13 @@ const rustSpecificRunners: Record<string, CheckRunner> = {
 	},
 
 	"deps-installed": async (ctx: CheckContext): Promise<CheckResult> => {
+		if (ctx.options.staticOnly) {
+			return {
+				pass: true,
+				skipped: true,
+				details: "Skipped via --static-only",
+			};
+		}
 		try {
 			await runCommand()`cd ${ctx.app.path} && cargo check 2>&1`;
 			return { pass: true, details: "cargo check succeeded" };
@@ -236,6 +401,9 @@ const rustSpecificRunners: Record<string, CheckRunner> = {
 	},
 
 	"build-succeeds": async (ctx: CheckContext): Promise<CheckResult> => {
+		if (ctx.options.staticOnly) {
+			return { pass: true, skipped: true, details: "Skipped via --static-only" };
+		}
 		if (ctx.options.skipBuild) {
 			return { pass: true, skipped: true, details: "Skipped via --skip-build" };
 		}
@@ -254,8 +422,9 @@ const rustSpecificRunners: Record<string, CheckRunner> = {
 		const hasCargoLock = await fileExists(path.join(appPath, "Cargo.lock"));
 		const hasDocker = await fileExists(path.join(appPath, "Dockerfile"));
 		const hasNix = await fileExists(path.join(appPath, "flake.nix"));
-		const hasRustToolchain = await fileExists(path.join(appPath, "rust-toolchain.toml")) ||
-			await fileExists(path.join(appPath, "rust-toolchain"));
+		const hasRustToolchain =
+			(await fileExists(path.join(appPath, "rust-toolchain.toml"))) ||
+			(await fileExists(path.join(appPath, "rust-toolchain")));
 
 		if (hasNix && hasCargoLock) {
 			return { pass: true, details: "Nix + Cargo.lock" };
@@ -281,37 +450,31 @@ const rustSpecificRunners: Record<string, CheckRunner> = {
 	// =========================================================================
 
 	"tests-exist": async (ctx: CheckContext): Promise<CheckResult> => {
-		try {
-			// Check for #[test] or #[cfg(test)] in Rust files
-			const result = await runCommand()`grep -r "#\\[test\\]\\|#\\[cfg(test)\\]" --include="*.rs" ${ctx.app.path} 2>/dev/null | head -1`;
-			const found = result.text().trim().length > 0;
-
-			if (found) {
-				return { pass: true, details: "Test functions found" };
-			}
-
-			// Check for tests directory
-			if (dirExists(path.join(ctx.app.path, "tests"))) {
-				return { pass: true, details: "tests/ directory found" };
-			}
-
-			return { pass: false, details: "No tests found" };
-		} catch {
-			return { pass: false, details: "Error scanning for tests" };
+		const found = await hasSourceMatch(ctx.app.path, ["rs"], /#\[(?:test|cfg\(test\))\]/);
+		if (found) {
+			return { pass: true, details: "Test functions found" };
 		}
+
+		// Check for tests directory
+		if (dirExists(path.join(ctx.app.path, "tests"))) {
+			return { pass: true, details: "tests/ directory found" };
+		}
+
+		return { pass: false, details: "No tests found" };
 	},
 
 	"tests-pass": async (ctx: CheckContext): Promise<CheckResult> => {
+		if (ctx.options.staticOnly) {
+			return { pass: true, skipped: true, details: "Skipped via --static-only" };
+		}
 		if (ctx.options.skipTests) {
 			return { pass: true, skipped: true, details: "Skipped via --skip-tests" };
 		}
 
-		try {
-			await runCommand(180000)`cd ${ctx.app.path} && cargo test 2>&1`;
-			return { pass: true, details: "All tests pass" };
-		} catch {
-			return { pass: false, details: "Tests failed" };
-		}
+		const res = await runCachedCommand(ctx, "cargo test", async () => {
+			await runCommand(300000)`cd ${ctx.app.path} && cargo test 2>&1`;
+		});
+		return res.ok ? { pass: true, details: "All tests pass" } : { pass: false, details: "Tests failed" };
 	},
 
 	"integration-tests": async (ctx: CheckContext): Promise<CheckResult> => {
@@ -323,7 +486,10 @@ const rustSpecificRunners: Record<string, CheckRunner> = {
 				const files = fs.readdirSync(path.join(appPath, "tests"));
 				const rsFiles = files.filter((f) => f.endsWith(".rs"));
 				if (rsFiles.length > 0) {
-					return { pass: true, details: `${rsFiles.length} integration test files` };
+					return {
+						pass: true,
+						details: `${rsFiles.length} integration test files`,
+					};
 				}
 			} catch {
 				// Ignore
@@ -361,21 +527,23 @@ const rustSpecificRunners: Record<string, CheckRunner> = {
 	},
 
 	"tests-fast": async (ctx: CheckContext): Promise<CheckResult> => {
+		if (ctx.options.staticOnly) {
+			return { pass: true, skipped: true, details: "Skipped via --static-only" };
+		}
 		if (ctx.options.skipTests) {
 			return { pass: true, skipped: true, details: "Skipped via --skip-tests" };
 		}
 
-		const start = Date.now();
-		try {
+		const res = await runCachedCommand(ctx, "cargo test", async () => {
 			await runCommand(300000)`cd ${ctx.app.path} && cargo test 2>&1`;
-			const elapsed = Date.now() - start;
-			return {
-				pass: elapsed < 300000,
-				details: `${Math.floor(elapsed / 1000)}s`,
-			};
-		} catch {
+		});
+		if (!res.ok) {
 			return { pass: false, details: "Tests failed" };
 		}
+		return {
+			pass: res.durationMs < 300000,
+			details: `${Math.floor(res.durationMs / 1000)}s`,
+		};
 	},
 
 	// =========================================================================
@@ -383,17 +551,11 @@ const rustSpecificRunners: Record<string, CheckRunner> = {
 	// =========================================================================
 
 	"inline-docs": async (ctx: CheckContext): Promise<CheckResult> => {
-		try {
-			// Check for doc comments (//! or ///)
-			const result = await runCommand()`grep -r "///\\|//!" --include="*.rs" ${ctx.app.path} 2>/dev/null | wc -l`;
-			const count = Number.parseInt(result.text().trim(), 10) || 0;
-			return {
-				pass: count > 10,
-				details: `${count} doc comments`,
-			};
-		} catch {
-			return { pass: false, details: "No doc comments found" };
-		}
+		const count = await countSourceMatches(ctx.app.path, ["rs"], /\/\/[/!]/);
+		return {
+			pass: count > 10,
+			details: `${count} doc comments`,
+		};
 	},
 
 	// =========================================================================
@@ -401,16 +563,11 @@ const rustSpecificRunners: Record<string, CheckRunner> = {
 	// =========================================================================
 
 	"console-logs-minimal": async (ctx: CheckContext): Promise<CheckResult> => {
-		try {
-			const result = await runCommand()`grep -r "println!\\|print!\\|dbg!" --include="*.rs" ${ctx.app.path} 2>/dev/null | wc -l`;
-			const count = Number.parseInt(result.text().trim(), 10) || 0;
-			return {
-				pass: count < 20,
-				details: `${count} print!/println!/dbg! calls`,
-			};
-		} catch {
-			return { pass: true, details: "No Rust files found" };
-		}
+		const count = await countSourceMatches(ctx.app.path, ["rs"], /\b(?:println|print|dbg)!/);
+		return {
+			pass: count < 20,
+			details: `${count} print!/println!/dbg! calls`,
+		};
 	},
 
 	// =========================================================================
@@ -426,21 +583,139 @@ const rustSpecificRunners: Record<string, CheckRunner> = {
 			return { pass: false, details: "No CI workflows" };
 		}
 
-		try {
-			const result = await runCommand()`grep -r "cargo test" ${workflowsDir} 2>/dev/null | wc -l`;
-			const count = Number.parseInt(result.text().trim(), 10) || 0;
-			return { pass: count > 0, details: count > 0 ? "Tests in CI" : "No tests in CI" };
-		} catch {
-			return { pass: false, details: "Error scanning workflows" };
+		const found = await hasWorkflowCommand(workflowsDir, (cmd, args) => {
+			if (cmd !== "cargo") return false;
+			const inv = parseCargoInvocation(args);
+			if (!inv) return false;
+			return inv.subcommand === "test"
+				? hasCargoTestRun(inv.subArgs)
+				: inv.subcommand === "nextest" && isCargoNextestRun(inv.subArgs);
+		});
+		return { pass: found, details: found ? "Tests in CI" : "No tests in CI" };
+	},
+
+	// =========================================================================
+	// PARITY CHECKS (testing, security, task discovery, product)
+	// =========================================================================
+
+	"test-isolation": async (ctx: CheckContext): Promise<CheckResult> => {
+		const manifest = await getContextDependencies(ctx);
+		const match = hasLibrary(manifest, ["testcontainers", "wiremock", "mockito", "rstest"]);
+		if (match.found) {
+			return {
+				pass: true,
+				tool: match.library,
+				details: "Test isolation library configured",
+			};
 		}
+		return { pass: true, skipped: true, details: "Test isolation not verified" };
+	},
+
+	"auth-implementation": async (ctx: CheckContext): Promise<CheckResult> => {
+		const manifest = await getContextDependencies(ctx);
+		const match = hasLibrary(manifest, [
+			"jsonwebtoken",
+			"oauth2",
+			"argon2",
+			"axum-login",
+			"actix-identity",
+			"openidconnect",
+		]);
+		if (match.found) {
+			return { pass: true, tool: match.library };
+		}
+		return { pass: false, details: "No auth implementation detected" };
+	},
+
+	"audit-logging": async (ctx: CheckContext): Promise<CheckResult> => {
+		const manifest = await getContextDependencies(ctx);
+		const match = hasLibrary(manifest, ["tracing-audit", "audit-log"]);
+		if (match.found) {
+			return { pass: true, tool: match.library };
+		}
+		if (await fileExists(path.join(ctx.app.path, "src/audit.rs"))) {
+			return { pass: true, details: "Custom audit module" };
+		}
+		return { pass: false, details: "No audit logging configured" };
+	},
+
+	"common-aliases": async (ctx: CheckContext): Promise<CheckResult> => {
+		const taskFiles = ["Makefile", "justfile", "Justfile", "Makefile.toml"];
+		const commonTargets = ["build", "test", "lint", "clippy", "run", "check", "clean"];
+		for (const file of taskFiles) {
+			const content = await readBoundedText(path.join(ctx.app.path, file));
+			if (!content) continue;
+			const lines = content.split(LINE_SPLIT_RE);
+			const found = commonTargets.filter((t) => {
+				const pattern = new RegExp(`^[ \\t]*(?:\\[tasks\\.${t}\\]|${t}[ \\t]*:)`);
+				return lines.some((line) => pattern.test(line));
+			});
+			if (found.length >= 3) {
+				return {
+					pass: true,
+					configPath: file,
+					details: `Has: ${found.join(", ")}`,
+				};
+			}
+		}
+		return { pass: false, details: "Fewer than 3 common task aliases" };
+	},
+
+	"ci-tasks-aligned": async (ctx: CheckContext): Promise<CheckResult> => {
+		const appWorkflows = path.join(ctx.app.path, ".github/workflows");
+		const repoWorkflows = path.join(ctx.repoRoot, ".github/workflows");
+		const workflowsDir = dirExists(appWorkflows) ? appWorkflows : repoWorkflows;
+		if (!dirExists(workflowsDir)) {
+			return { pass: false, details: "CI workflows missing" };
+		}
+		const hasCargo = await fileExists(path.join(ctx.app.path, "Cargo.toml"));
+		const hasMake = await fileExists(path.join(ctx.app.path, "Makefile"));
+		const hasJust =
+			(await fileExists(path.join(ctx.app.path, "justfile"))) ||
+			(await fileExists(path.join(ctx.app.path, "Justfile")));
+		if (!hasCargo && !hasMake && !hasJust) {
+			return { pass: false, details: "Cargo.toml/Makefile/justfile missing" };
+		}
+		const aligned = await hasWorkflowCommand(workflowsDir, (cmd, args) => {
+			if (hasCargo && cmd === "cargo") {
+				const inv = parseCargoInvocation(args);
+				if (!inv) return false;
+				return (
+					inv.subcommand === "build" ||
+					inv.subcommand === "check" ||
+					inv.subcommand === "clippy" ||
+					(inv.subcommand === "test" && !hasLibtestNoopFlag(splitAtDoubleDash(inv.subArgs).tail)) ||
+					(inv.subcommand === "nextest" && isCargoNextestRun(inv.subArgs))
+				);
+			}
+			if (hasMake && cmd === "make") {
+				return hasMakeTarget(args, ["test", "build", "lint", "check"]);
+			}
+			if (hasJust && cmd === "just") {
+				return hasJustRecipe(args, ["test", "build", "lint", "check"]);
+			}
+			return false;
+		});
+		if (aligned) {
+			return { pass: true, details: "CI workflows invoke Cargo/Make/Just tasks" };
+		}
+		return { pass: false, details: "CI workflows do not invoke Cargo/Make/Just tasks" };
+	},
+
+	"ab-testing": async (ctx: CheckContext): Promise<CheckResult> => {
+		const manifest = await getContextDependencies(ctx);
+		const match = hasLibrary(manifest, ["growthbook", "statsig", "optimizely", "unleash-api-client"]);
+		if (match.found) {
+			return { pass: true, tool: match.library };
+		}
+		return { pass: false, details: "No A/B testing library detected" };
 	},
 
 	// =========================================================================
 	// TASK DISCOVERY (Rust-specific)
 	// =========================================================================
 
-	"npm-scripts": async (ctx: CheckContext): Promise<CheckResult> =>
-		findTaskRunner(ctx.app.path, ["Makefile.toml"]),
+	"npm-scripts": async (ctx: CheckContext): Promise<CheckResult> => findTaskRunner(ctx.app.path, ["Makefile.toml"]),
 
 	"watch-mode": async (ctx: CheckContext): Promise<CheckResult> => {
 		const cargoToml = await readText(path.join(ctx.app.path, "Cargo.toml"));
