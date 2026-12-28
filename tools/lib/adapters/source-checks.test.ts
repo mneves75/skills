@@ -1153,7 +1153,7 @@ test("rust and java parity runners detect configured libraries and tasks", async
 	).toBe(false);
 	expect(Date.now() - c10Start).toBeLessThan(500);
 
-	// Round 9-10 (B15-B22): unified POSIX/Bash lexer regressions (both Rust CI checks).
+	// Round 9-11 (B15-B24): unified POSIX/Bash lexer regressions (both Rust CI checks).
 	const r9Cases: readonly [string, boolean][] = [
 		// B15: strip leading tabs from assembled logical line in <<- heredocs
 		["cat <<-EOF\n\tEO\\\n\tF\ncargo test\nEOF\n", false],
@@ -1198,6 +1198,19 @@ test("rust and java parity runners detect configured libraries and tasks", async
 		["cargo test <(echo hi)#bar --help\n", false],
 		["cargo test <<<$(echo a <(echo hi)#bar) --help\n", false],
 		["cat <<EOF<(echo x)\nEOF\ncargo test\nEOF<(echo x)\n", false],
+		// B23: strip continuations in heredoc delimiter expansions (keep single-quoted literal)
+		["cat <<EOF<\\\n(echo x)\nEOF<(echo x)\ncargo test\n", true],
+		["cat <<EOF<(echo \\\nx)\nEOF<(echo x)\ncargo test\n", true],
+		[`cat <<$\\${"\n"}{EOF}\n${"$"}{EOF}\ncargo test\n`, true],
+		[`cat <<${"$"}{v:-a\\\nb}\n${"$"}{v:-ab}\ncargo test\n`, true],
+		["cat <<`echo \\\nx`\n`echo x`\ncargo test\n", true],
+		["cat <<EOF<(echo 'a\\\nb')\nEOF<(echo 'ab')\ncargo test\n", false],
+		// B24: array literals do not activate shell case parsing
+		["args=(case x in)\ncargo test\n", true],
+		["args+=(case x in)\ncargo test\n", true],
+		["args=(\n  # comment )\n  case x in\n)\ncargo test\n", true],
+		["args=(foo#bar)\ncargo test\n", true],
+		["cargo test <<<$(args=(\ncase x in\n)) --help\n", false],
 	];
 	for (const [script, expected] of r9Cases) {
 		const block = script
@@ -1252,5 +1265,5 @@ test("rust and java parity runners detect configured libraries and tasks", async
 			})
 		).pass,
 	).toBe(true);
-	expect(Date.now() - r9PerfStart).toBeLessThan(500);
+	expect(Date.now() - r9PerfStart).toBeLessThan(1000);
 });

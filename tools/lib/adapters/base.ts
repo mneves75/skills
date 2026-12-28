@@ -327,24 +327,45 @@ function isShellWordStop(ch: string): boolean {
 	);
 }
 
-function skipCont(script: string, pos: number): number {
+function skipCont(script: string, pos: number, skipped?: number[]): number {
 	let p = pos;
 	while (p < script.length && script[p] === "\\") {
-		if (script[p + 1] === "\n") p += 2;
-		else if (script[p + 1] === "\r" && script[p + 2] === "\n") p += 3;
-		else break;
+		if (script[p + 1] === "\n") {
+			skipped?.push(p, p + 2);
+			p += 2;
+		} else if (script[p + 1] === "\r" && script[p + 2] === "\n") {
+			skipped?.push(p, p + 3);
+			p += 3;
+		} else {
+			break;
+		}
 	}
 	return p;
+}
+
+function sliceWithoutRanges(script: string, start: number, end: number, skipped: readonly number[]): string {
+	if (skipped.length === 0) return script.slice(start, end);
+	let out = "";
+	let cursor = start;
+	for (let i = 0; i + 1 < skipped.length; i += 2) {
+		const s = skipped[i] ?? end;
+		const e = skipped[i + 1] ?? end;
+		if (s < cursor || s >= end) continue;
+		out += script.slice(cursor, s);
+		cursor = Math.min(e, end);
+	}
+	if (cursor < end) out += script.slice(cursor, end);
+	return out;
 }
 
 function isDoubleQuoteEscapable(ch: string): boolean {
 	return ch === "$" || ch === "`" || ch === '"' || ch === "\\";
 }
 
-function skipInlineSpaceAndContinuations(script: string, start: number): number {
-	let p = skipCont(script, start);
+function skipInlineSpaceAndContinuations(script: string, start: number, skipped?: number[]): number {
+	let p = skipCont(script, start, skipped);
 	while (p < script.length && (script[p] === " " || script[p] === "\t")) {
-		p = skipCont(script, p + 1);
+		p = skipCont(script, p + 1, skipped);
 	}
 	return p;
 }
@@ -469,6 +490,7 @@ type SpanFrame =
 	| { kind: "dq" }
 	| { kind: "param" }
 	| { kind: "arith"; parenDepth: number }
+	| { kind: "array"; inWord: boolean }
 	| CmdSubstFrame;
 
 function makeCmdSubstFrame(): CmdSubstFrame {
@@ -489,15 +511,16 @@ function pushDollarFrame(
 	dollarPos: number,
 	stack: SpanFrame[],
 	allowAnsiC: boolean,
+	skipped?: number[],
 ): { pushed: boolean; nextIndex: number } {
-	const n1 = skipCont(script, dollarPos + 1);
+	const n1 = skipCont(script, dollarPos + 1, skipped);
 	const c1 = script[n1] ?? "";
 	if (c1 === "{") {
 		stack.push({ kind: "param" });
 		return { pushed: true, nextIndex: n1 + 1 };
 	}
 	if (c1 === "(") {
-		const n2 = skipCont(script, n1 + 1);
+		const n2 = skipCont(script, n1 + 1, skipped);
 		if (script[n2] === "(") {
 			stack.push({ kind: "arith", parenDepth: 0 });
 			return { pushed: true, nextIndex: n2 + 1 };
@@ -516,8 +539,8 @@ function pushDollarFrame(
 	return { pushed: false, nextIndex: n1 };
 }
 
-function stepBacktick(script: string, p: number, stack: SpanFrame[]): number {
-	const cur = skipCont(script, p);
+function stepBacktick(script: string, p: number, stack: SpanFrame[], skipped?: number[]): number {
+	const cur = skipCont(script, p, skipped);
 	if (cur >= script.length) return cur;
 	const ch = script[cur] ?? "";
 	if (ch === "\\" && cur + 1 < script.length) return cur + 2;
@@ -528,8 +551,8 @@ function stepBacktick(script: string, p: number, stack: SpanFrame[]): number {
 	return cur + 1;
 }
 
-function stepDoubleQuote(script: string, p: number, stack: SpanFrame[]): number {
-	const cur = skipCont(script, p);
+function stepDoubleQuote(script: string, p: number, stack: SpanFrame[], skipped?: number[]): number {
+	const cur = skipCont(script, p, skipped);
 	if (cur >= script.length) return cur;
 	const ch = script[cur] ?? "";
 	if (ch === "\\" && cur + 1 < script.length) return cur + 2;
@@ -541,12 +564,12 @@ function stepDoubleQuote(script: string, p: number, stack: SpanFrame[]): number 
 		stack.push({ kind: "backtick", inDoubleQuote: true });
 		return cur + 1;
 	}
-	if (ch === "$") return pushDollarFrame(script, cur, stack, false).nextIndex;
+	if (ch === "$") return pushDollarFrame(script, cur, stack, false, skipped).nextIndex;
 	return cur + 1;
 }
 
-function stepParam(script: string, p: number, stack: SpanFrame[]): number {
-	const cur = skipCont(script, p);
+function stepParam(script: string, p: number, stack: SpanFrame[], skipped?: number[]): number {
+	const cur = skipCont(script, p, skipped);
 	if (cur >= script.length) return cur;
 	const ch = script[cur] ?? "";
 	if (ch === "\\" && cur + 1 < script.length) return cur + 2;
@@ -568,7 +591,7 @@ function stepParam(script: string, p: number, stack: SpanFrame[]): number {
 	}
 	if (ch === "$") {
 		const parent = stack.length >= 2 ? stack[stack.length - 2] : undefined;
-		return pushDollarFrame(script, cur, stack, parent?.kind !== "dq").nextIndex;
+		return pushDollarFrame(script, cur, stack, parent?.kind !== "dq", skipped).nextIndex;
 	}
 	return cur + 1;
 }
@@ -578,8 +601,9 @@ function stepArith(
 	p: number,
 	frame: { kind: "arith"; parenDepth: number },
 	stack: SpanFrame[],
+	skipped?: number[],
 ): number {
-	const cur = skipCont(script, p);
+	const cur = skipCont(script, p, skipped);
 	if (cur >= script.length) return cur;
 	const ch = script[cur] ?? "";
 	if (ch === "\\" && cur + 1 < script.length) return cur + 2;
@@ -595,7 +619,7 @@ function stepArith(
 		stack.push({ kind: "backtick", inDoubleQuote: false });
 		return cur + 1;
 	}
-	if (ch === "$") return pushDollarFrame(script, cur, stack, true).nextIndex;
+	if (ch === "$") return pushDollarFrame(script, cur, stack, true, skipped).nextIndex;
 	if (ch === "(") {
 		frame.parenDepth++;
 		return cur + 1;
@@ -606,9 +630,59 @@ function stepArith(
 			return cur + 1;
 		}
 		stack.pop();
-		const n1 = skipCont(script, cur + 1);
+		const n1 = skipCont(script, cur + 1, skipped);
 		return script[n1] === ")" ? n1 + 1 : cur + 1;
 	}
+	return cur + 1;
+}
+
+function stepArray(
+	script: string,
+	p: number,
+	frame: { kind: "array"; inWord: boolean },
+	stack: SpanFrame[],
+	skipped?: number[],
+): number {
+	const cur = skipCont(script, p, skipped);
+	if (cur >= script.length) return cur;
+	const ch = script[cur] ?? "";
+	if (ch === "\\" && cur + 1 < script.length) {
+		frame.inWord = true;
+		return cur + 2;
+	}
+	if (ch === "'" || ch === '"' || ch === "`") {
+		frame.inWord = true;
+		stack.push(ch === "'" ? { kind: "sq" } : ch === '"' ? { kind: "dq" } : { kind: "backtick", inDoubleQuote: false });
+		return cur + 1;
+	}
+	if (ch === "$") {
+		frame.inWord = true;
+		return pushDollarFrame(script, cur, stack, true, skipped).nextIndex;
+	}
+	if (ch === "<" || ch === ">") {
+		const n1 = skipCont(script, cur + 1, skipped);
+		if (script[n1] === "(") {
+			frame.inWord = true;
+			stack.push(makeCmdSubstFrame());
+			return n1 + 1;
+		}
+		frame.inWord = false;
+		return n1;
+	}
+	if (ch === "#" && !frame.inWord) {
+		const nl = script.indexOf("\n", cur + 1);
+		return nl === -1 ? script.length : nl;
+	}
+	if (ch === "\r" && script[cur + 1] === "\n") return cur + 1;
+	if (ch === "\n" || ch === " " || ch === "\t") {
+		frame.inWord = false;
+		return cur + 1;
+	}
+	if (ch === ")") {
+		stack.pop();
+		return cur + 1;
+	}
+	frame.inWord = true;
 	return cur + 1;
 }
 
@@ -638,18 +712,19 @@ function stepCmdSubstRedir(
 	frame: CmdSubstFrame,
 	stack: SpanFrame[],
 	depth: number,
+	skipped?: number[],
 ): number {
-	const n1 = skipCont(script, cur + 1);
+	const n1 = skipCont(script, cur + 1, skipped);
 	const c1 = script[n1] ?? "";
 	if (c1 === "(") {
 		stack.push(makeCmdSubstFrame());
 		return n1 + 1;
 	}
 	if (ch === "<" && c1 === "<") {
-		const n2 = skipCont(script, n1 + 1);
+		const n2 = skipCont(script, n1 + 1, skipped);
 		if (script[n2] === "<") {
 			if (depth >= MAX_HEREDOC_NESTING) return n2 + 1;
-			return Math.max(consumeShellWord(script, n2 + 1, depth + 1), n2 + 1);
+			return Math.max(consumeShellWord(script, n2 + 1, depth + 1, skipped), n2 + 1);
 		}
 		if (depth < MAX_HEREDOC_NESTING) {
 			const parsed = parseHeredocOperator(script, cur, depth + 1);
@@ -669,11 +744,18 @@ function stepCmdSubstRedir(
 			? n1 + 1
 			: n1;
 	if (depth >= MAX_HEREDOC_NESTING) return opEnd;
-	return Math.max(consumeShellWord(script, opEnd, depth + 1), opEnd);
+	return Math.max(consumeShellWord(script, opEnd, depth + 1, skipped), opEnd);
 }
 
-function stepCmdSubst(script: string, p: number, frame: CmdSubstFrame, stack: SpanFrame[], depth: number): number {
-	const cur = skipCont(script, p);
+function stepCmdSubst(
+	script: string,
+	p: number,
+	frame: CmdSubstFrame,
+	stack: SpanFrame[],
+	depth: number,
+	skipped?: number[],
+): number {
+	const cur = skipCont(script, p, skipped);
 	if (cur >= script.length) return cur;
 	const ch = script[cur] ?? "";
 	if (ch === "\\" && cur + 1 < script.length) {
@@ -690,7 +772,7 @@ function stepCmdSubst(script: string, p: number, frame: CmdSubstFrame, stack: Sp
 	if (ch === "$") {
 		frame.inWord = true;
 		frame.wordPure = false;
-		return pushDollarFrame(script, cur, stack, true).nextIndex;
+		return pushDollarFrame(script, cur, stack, true, skipped).nextIndex;
 	}
 	if (ch === "#" && !frame.inWord) {
 		const nl = script.indexOf("\n", cur + 1);
@@ -714,32 +796,34 @@ function stepCmdSubst(script: string, p: number, frame: CmdSubstFrame, stack: Sp
 	if (ch === ";") {
 		finishCmdSubstWord(frame);
 		frame.cmdStart = true;
-		const n1 = skipCont(script, cur + 1);
+		const n1 = skipCont(script, cur + 1, skipped);
 		const c1 = script[n1] ?? "";
 		if (c1 === ";" || c1 === "&") {
 			if (frame.caseStates[frame.caseStates.length - 1] === "body") {
 				frame.caseStates[frame.caseStates.length - 1] = "pattern";
 			}
-			const n2 = c1 === ";" ? skipCont(script, n1 + 1) : n1;
+			const n2 = c1 === ";" ? skipCont(script, n1 + 1, skipped) : n1;
 			return c1 === ";" && script[n2] === "&" ? n2 + 1 : n1 + 1;
 		}
 		return n1;
 	}
 	if (ch === "|" || ch === "&") {
 		finishCmdSubstWord(frame);
-		const n1 = skipCont(script, cur + 1);
+		const n1 = skipCont(script, cur + 1, skipped);
 		const c1 = script[n1] ?? "";
 		if (ch === "&" && c1 === ">") {
-			const n2 = skipCont(script, n1 + 1);
+			const n2 = skipCont(script, n1 + 1, skipped);
 			const opEnd = script[n2] === ">" ? n2 + 1 : n2;
-			return depth >= MAX_HEREDOC_NESTING ? opEnd : Math.max(consumeShellWord(script, opEnd, depth + 1), opEnd);
+			return depth >= MAX_HEREDOC_NESTING
+				? opEnd
+				: Math.max(consumeShellWord(script, opEnd, depth + 1, skipped), opEnd);
 		}
 		frame.cmdStart = true;
 		if ((ch === "&" && c1 === "&") || (ch === "|" && (c1 === "|" || c1 === "&"))) return n1 + 1;
 		return n1;
 	}
 	if (ch === "<" || ch === ">") {
-		const n1 = skipCont(script, cur + 1);
+		const n1 = skipCont(script, cur + 1, skipped);
 		if (script[n1] === "(") {
 			frame.inWord = true;
 			frame.wordPure = false;
@@ -747,19 +831,24 @@ function stepCmdSubst(script: string, p: number, frame: CmdSubstFrame, stack: Sp
 			return n1 + 1;
 		}
 		finishCmdSubstWord(frame);
-		return stepCmdSubstRedir(script, cur, ch, frame, stack, depth);
+		return stepCmdSubstRedir(script, cur, ch, frame, stack, depth, skipped);
 	}
 	if (ch === "(") {
+		if (frame.inWord) {
+			finishCmdSubstWord(frame);
+			stack.push({ kind: "array", inWord: false });
+			return cur + 1;
+		}
 		finishCmdSubstWord(frame);
 		const top = frame.caseStates[frame.caseStates.length - 1];
 		if (top === "pattern" && frame.parenDepth === 0) return cur + 1;
-		const n1 = skipCont(script, cur + 1);
+		const n1 = skipCont(script, cur + 1, skipped);
 		if (script[n1] === "(") {
 			stack.push({ kind: "arith", parenDepth: 0 });
 			return n1 + 1;
 		}
 		frame.parenDepth++;
-		return cur + 1;
+		return n1;
 	}
 	if (ch === ")") {
 		finishCmdSubstWord(frame);
@@ -780,7 +869,7 @@ function stepCmdSubst(script: string, p: number, frame: CmdSubstFrame, stack: Sp
 	return cur + 1;
 }
 
-function skipBalancedSpan(script: string, start: number, initial: SpanFrame, depth = 0): number {
+function skipBalancedSpan(script: string, start: number, initial: SpanFrame, depth = 0, skipped?: number[]): number {
 	const stack: SpanFrame[] = [initial];
 	let p = start;
 	while (stack.length > 0 && p < script.length) {
@@ -795,29 +884,31 @@ function skipBalancedSpan(script: string, start: number, initial: SpanFrame, dep
 			stack.pop();
 			next = decodeAnsiCQuote(script, p).nextIndex;
 		} else if (frame.kind === "backtick") {
-			next = stepBacktick(script, p, stack);
+			next = stepBacktick(script, p, stack, skipped);
 		} else if (frame.kind === "dq") {
-			next = stepDoubleQuote(script, p, stack);
+			next = stepDoubleQuote(script, p, stack, skipped);
 		} else if (frame.kind === "param") {
-			next = stepParam(script, p, stack);
+			next = stepParam(script, p, stack, skipped);
 		} else if (frame.kind === "arith") {
-			next = stepArith(script, p, frame, stack);
+			next = stepArith(script, p, frame, stack, skipped);
+		} else if (frame.kind === "array") {
+			next = stepArray(script, p, frame, stack, skipped);
 		} else {
-			next = stepCmdSubst(script, p, frame, stack, depth);
+			next = stepCmdSubst(script, p, frame, stack, depth, skipped);
 		}
 		p = next > p ? next : p + 1;
 	}
 	return p;
 }
 
-function scanDollarExpansion(script: string, start: number, depth = 0): number {
-	const n1 = skipCont(script, start + 1);
+function scanDollarExpansion(script: string, start: number, depth = 0, skipped?: number[]): number {
+	const n1 = skipCont(script, start + 1, skipped);
 	const c1 = script[n1] ?? "";
-	if (c1 === "{") return skipBalancedSpan(script, n1 + 1, { kind: "param" }, depth);
+	if (c1 === "{") return skipBalancedSpan(script, n1 + 1, { kind: "param" }, depth, skipped);
 	if (c1 === "(") {
-		const n2 = skipCont(script, n1 + 1);
-		if (script[n2] === "(") return skipBalancedSpan(script, n2 + 1, { kind: "arith", parenDepth: 0 }, depth);
-		return skipBalancedSpan(script, n1 + 1, makeCmdSubstFrame(), depth);
+		const n2 = skipCont(script, n1 + 1, skipped);
+		if (script[n2] === "(") return skipBalancedSpan(script, n2 + 1, { kind: "arith", parenDepth: 0 }, depth, skipped);
+		return skipBalancedSpan(script, n1 + 1, makeCmdSubstFrame(), depth, skipped);
 	}
 	return n1;
 }
@@ -827,11 +918,12 @@ function scanDoubleQuotedWordPart(
 	start: number,
 	collectText: boolean,
 	depth = 0,
+	skipped?: number[],
 ): { text: string; nextIndex: number } {
 	let p = start;
 	let text = "";
 	while (p < script.length) {
-		p = skipCont(script, p);
+		p = skipCont(script, p, skipped);
 		if (p >= script.length) break;
 		const ch = script[p] ?? "";
 		if (ch === '"') return { text, nextIndex: p + 1 };
@@ -842,10 +934,10 @@ function scanDoubleQuotedWordPart(
 			continue;
 		}
 		if (ch === "$") {
-			const n1 = skipCont(script, p + 1);
+			const n1 = skipCont(script, p + 1, skipped);
 			const c1 = script[n1] ?? "";
 			if (c1 === "{" || c1 === "(") {
-				const end = scanDollarExpansion(script, p, depth);
+				const end = scanDollarExpansion(script, p, depth, skipped);
 				if (collectText) text += script.slice(p, end);
 				p = end > p ? end : p + 1;
 				continue;
@@ -855,7 +947,7 @@ function scanDoubleQuotedWordPart(
 			continue;
 		}
 		if (ch === "`") {
-			const end = skipBalancedSpan(script, p + 1, { kind: "backtick", inDoubleQuote: true }, depth);
+			const end = skipBalancedSpan(script, p + 1, { kind: "backtick", inDoubleQuote: true }, depth, skipped);
 			if (collectText) text += script.slice(p, end);
 			p = end > p ? end : p + 1;
 			continue;
@@ -879,8 +971,9 @@ function scanWordDollar(
 	dollarPos: number,
 	collectText: boolean,
 	depth: number,
+	skipped?: number[],
 ): { text: string; quoted: boolean; nextIndex: number } {
-	const n1 = skipCont(script, dollarPos + 1);
+	const n1 = skipCont(script, dollarPos + 1, skipped);
 	const c1 = script[n1] ?? "";
 	if (c1 === "'") {
 		const part = decodeAnsiCQuote(script, n1 + 1);
@@ -891,7 +984,7 @@ function scanWordDollar(
 		};
 	}
 	if (c1 === '"') {
-		const part = scanDoubleQuotedWordPart(script, n1 + 1, collectText, depth);
+		const part = scanDoubleQuotedWordPart(script, n1 + 1, collectText, depth, skipped);
 		return {
 			text: collectText ? part.text : "",
 			quoted: true,
@@ -899,7 +992,7 @@ function scanWordDollar(
 		};
 	}
 	if (c1 === "{" || c1 === "(") {
-		const end = scanDollarExpansion(script, dollarPos, depth);
+		const end = scanDollarExpansion(script, dollarPos, depth, skipped);
 		return {
 			text: collectText ? script.slice(dollarPos, end) : "",
 			quoted: false,
@@ -915,12 +1008,13 @@ function scanWordAssignSuffix(
 	ch: string,
 	collectText: boolean,
 	depth: number,
+	skipped?: number[],
 ): { matched: boolean; text: string; nextIndex: number } {
-	const eq = ch === "=" ? pos : skipCont(script, pos + 1);
+	const eq = ch === "=" ? pos : skipCont(script, pos + 1, skipped);
 	if (script[eq] !== "=") return { matched: false, text: "", nextIndex: pos };
-	const n = skipCont(script, eq + 1);
+	const n = skipCont(script, eq + 1, skipped);
 	if (script[n] === "(") {
-		const end = skipBalancedSpan(script, n + 1, makeCmdSubstFrame(), depth);
+		const end = skipBalancedSpan(script, n + 1, { kind: "array", inWord: false }, depth, skipped);
 		return {
 			matched: true,
 			text: collectText ? script.slice(pos, end) : "",
@@ -930,7 +1024,13 @@ function scanWordAssignSuffix(
 	return { matched: true, text: collectText ? (ch === "=" ? "=" : "+=") : "", nextIndex: eq + 1 };
 }
 
-function scanShellWord(script: string, start: number, collectText: boolean, depth = 0): ScannedWord {
+function scanShellWord(
+	script: string,
+	start: number,
+	collectText: boolean,
+	depth = 0,
+	skipped?: number[],
+): ScannedWord {
 	let p = start;
 	let text = "";
 	let isEnv = false;
@@ -938,17 +1038,17 @@ function scanShellWord(script: string, start: number, collectText: boolean, dept
 	let quoted = false;
 	let sawWord = false;
 	while (p < script.length) {
-		p = skipCont(script, p);
+		p = skipCont(script, p, skipped);
 		if (p >= script.length) break;
 		const ch = script[p] ?? "";
 		if (ch === "#" && !sawWord) break;
 		if (ch === "\r" && script[p + 1] === "\n") break;
 		if (ch === "<" || ch === ">") {
-			const n1 = skipCont(script, p + 1);
+			const n1 = skipCont(script, p + 1, skipped);
 			if (script[n1] !== "(") break;
 			sawWord = true;
 			if (!isEnv) envPrefixValid = false;
-			const end = skipBalancedSpan(script, n1 + 1, makeCmdSubstFrame(), depth);
+			const end = skipBalancedSpan(script, n1 + 1, makeCmdSubstFrame(), depth, skipped);
 			if (collectText) text += script.slice(p, end);
 			p = end > p ? end : p + 1;
 			continue;
@@ -968,7 +1068,7 @@ function scanShellWord(script: string, start: number, collectText: boolean, dept
 			sawWord = true;
 			quoted = true;
 			if (!isEnv) envPrefixValid = false;
-			const part = scanDoubleQuotedWordPart(script, p + 1, collectText, depth);
+			const part = scanDoubleQuotedWordPart(script, p + 1, collectText, depth, skipped);
 			if (collectText) text += part.text;
 			p = part.nextIndex > p ? part.nextIndex : p + 1;
 			continue;
@@ -976,7 +1076,7 @@ function scanShellWord(script: string, start: number, collectText: boolean, dept
 		if (ch === "$") {
 			sawWord = true;
 			if (!isEnv) envPrefixValid = false;
-			const part = scanWordDollar(script, p, collectText, depth);
+			const part = scanWordDollar(script, p, collectText, depth, skipped);
 			if (part.quoted) quoted = true;
 			if (collectText) text += part.text;
 			p = part.nextIndex;
@@ -985,7 +1085,7 @@ function scanShellWord(script: string, start: number, collectText: boolean, dept
 		if (ch === "`") {
 			sawWord = true;
 			if (!isEnv) envPrefixValid = false;
-			const end = skipBalancedSpan(script, p + 1, { kind: "backtick", inDoubleQuote: false }, depth);
+			const end = skipBalancedSpan(script, p + 1, { kind: "backtick", inDoubleQuote: false }, depth, skipped);
 			if (collectText) text += script.slice(p, end);
 			p = end > p ? end : p + 1;
 			continue;
@@ -1000,7 +1100,7 @@ function scanShellWord(script: string, start: number, collectText: boolean, dept
 		}
 		if (!isEnv && envPrefixValid) {
 			if ((ch === "=" || ch === "+") && sawWord) {
-				const assign = scanWordAssignSuffix(script, p, ch, collectText, depth);
+				const assign = scanWordAssignSuffix(script, p, ch, collectText, depth, skipped);
 				if (assign.matched) {
 					isEnv = true;
 					if (collectText) text += assign.text;
@@ -1046,11 +1146,12 @@ function parseHeredocOperator(
 		if (ch === "#" && !sawDelimiter) break;
 		if (ch === "\r" && script[p + 1] === "\n") break;
 		if (ch === "<" || ch === ">") {
-			const n1 = skipCont(script, p + 1);
+			const skipped: number[] = [];
+			const n1 = skipCont(script, p + 1, skipped);
 			if (script[n1] === "(") {
 				sawDelimiter = true;
-				const end = skipBalancedSpan(script, n1 + 1, makeCmdSubstFrame(), depth);
-				delimiter += script.slice(p, end);
+				const end = skipBalancedSpan(script, n1 + 1, makeCmdSubstFrame(), depth, skipped);
+				delimiter += sliceWithoutRanges(script, p, end, skipped);
 				p = end > p ? end : p + 1;
 				continue;
 			}
@@ -1075,7 +1176,8 @@ function parseHeredocOperator(
 			continue;
 		}
 		if (ch === "$") {
-			const n1 = skipCont(script, p + 1);
+			const skipped: number[] = [];
+			const n1 = skipCont(script, p + 1, skipped);
 			const c1 = script[n1] ?? "";
 			if (c1 === "'") {
 				sawDelimiter = true;
@@ -1095,8 +1197,8 @@ function parseHeredocOperator(
 			}
 			if (c1 === "{" || c1 === "(") {
 				sawDelimiter = true;
-				const end = scanDollarExpansion(script, p, depth);
-				delimiter += script.slice(p, end);
+				const end = scanDollarExpansion(script, p, depth, skipped);
+				delimiter += sliceWithoutRanges(script, p, end, skipped);
 				p = end > p ? end : p + 1;
 				continue;
 			}
@@ -1107,8 +1209,9 @@ function parseHeredocOperator(
 		}
 		if (ch === "`") {
 			sawDelimiter = true;
-			const end = skipBalancedSpan(script, p + 1, { kind: "backtick", inDoubleQuote: false }, depth);
-			delimiter += script.slice(p, end);
+			const skipped: number[] = [];
+			const end = skipBalancedSpan(script, p + 1, { kind: "backtick", inDoubleQuote: false }, depth, skipped);
+			delimiter += sliceWithoutRanges(script, p, end, skipped);
 			p = end > p ? end : p + 1;
 			continue;
 		}
@@ -1172,8 +1275,9 @@ function consumeHeredocs(script: string, start: number, queue: readonly HeredocS
 	return p;
 }
 
-function consumeShellWord(script: string, start: number, depth = 0): number {
-	return scanShellWord(script, skipInlineSpaceAndContinuations(script, start), false, depth).nextIndex;
+function consumeShellWord(script: string, start: number, depth = 0, skipped?: number[]): number {
+	return scanShellWord(script, skipInlineSpaceAndContinuations(script, start, skipped), false, depth, skipped)
+		.nextIndex;
 }
 
 function isDigitsOnly(value: string): boolean {
