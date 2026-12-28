@@ -48,9 +48,13 @@ const MAVEN_VALUE_FLAGS = new Set([
 	"--threads",
 	"-rf",
 	"--resume-from",
+	"--builder",
+	"--color",
+	"--project-settings",
+	"--install-settings",
 ]);
 
-const MAVEN_VALUE_SHORT = new Set(["f", "P", "s", "t", "l", "T"]);
+const MAVEN_VALUE_SHORT = new Set(["f", "P", "s", "t", "l", "T", "b"]);
 const MAVEN_MULTI_SINGLE_DASH = new Set([
 	"-ff",
 	"-fae",
@@ -65,28 +69,71 @@ const MAVEN_MULTI_SINGLE_DASH = new Set([
 	"-cpu",
 	"-npr",
 ]);
-const MAVEN_NOOP_LONG = new Set(["--help", "--version"]);
+const MAVEN_NOOP_LONG = new Set([
+	"--help",
+	"--version",
+	"-emp",
+	"--encrypt-master-password",
+	"-ep",
+	"--encrypt-password",
+]);
 const MAVEN_NOOP_SHORT = new Set(["h", "v"]);
 
 const GRADLE_VALUE_FLAGS = new Set([
 	"--build-file",
 	"--settings-file",
-	"--init-script",
-	"--project-dir",
+	"--console",
+	"--console-unicode",
 	"--gradle-user-home",
+	"--include-build",
+	"--init-script",
 	"--project-cache-dir",
+	"--project-dir",
+	"--project-prop",
+	"--system-prop",
+	"--max-workers",
+	"--priority",
+	"--dependency-verification",
+	"--update-locks",
+	"--write-verification-metadata",
+	"--configuration-cache-problems",
+	"--warning-mode",
+	"--develocity-plugin-version",
+	"--develocity-url",
 ]);
 const GRADLE_TASK_VALUE_OPTIONS = new Set([
 	"--task",
 	"--tests",
 	"--group",
+	"--types",
 	"--configuration",
 	"--dependency",
 	"--path",
 	"--property",
+	"--type",
+	"--dsl",
+	"--test-framework",
+	"--package",
+	"--project-name",
+	"--java-version",
+	"--into",
+	"--insecure-protocol",
+	"--gradle-version",
+	"--distribution-type",
+	"--gradle-distribution-url",
+	"--gradle-distribution-sha256-sum",
+	"--network-timeout",
 ]);
-const GRADLE_VALUE_SHORT = new Set(["b", "c", "I", "p", "g", "P", "D"]);
-const GRADLE_NOOP_LONG = new Set(["--help", "--version", "--dry-run"]);
+const GRADLE_VALUE_SHORT = new Set(["b", "c", "I", "p", "g", "P", "D", "F", "M"]);
+const GRADLE_NOOP_LONG = new Set([
+	"--help",
+	"--version",
+	"--dry-run",
+	"--task-graph",
+	"--status",
+	"--stop",
+	"--foreground",
+]);
 const GRADLE_NOOP_SHORT = new Set(["h", "?", "v", "m"]);
 
 const MAVEN_SKIP_PROPS = new Set(["skiptests", "maven.test.skip", "maven.test.skip.exec"]);
@@ -146,8 +193,17 @@ function hasGradleTask(args: readonly string[], tasks: readonly string[], disall
 	const excluded: string[] = [];
 	const executed: string[] = [];
 	let afterDoubleDash = false;
+	let testDryRun = false;
 	for (let i = 0; i < args.length; i++) {
 		const arg = args[i] ?? "";
+		if (arg === "--test-dry-run") {
+			testDryRun = true;
+			continue;
+		}
+		if (arg === "--no-test-dry-run") {
+			testDryRun = false;
+			continue;
+		}
 		if (GRADLE_TASK_VALUE_OPTIONS.has(arg)) {
 			i++;
 			continue;
@@ -193,7 +249,7 @@ function hasGradleTask(args: readonly string[], tasks: readonly string[], disall
 		}
 		executed.push(arg);
 	}
-	if (disallowExcludedTests && excluded.some((t) => matchesGradleTaskName(t, ["test", "check"]))) {
+	if (disallowExcludedTests && (testDryRun || excluded.some((t) => matchesGradleTaskName(t, ["test", "check"])))) {
 		return false;
 	}
 	return executed.some((a) => matchesGradleTaskName(a, tasks));

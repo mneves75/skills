@@ -1312,6 +1312,14 @@ test("rust and java parity runners detect configured libraries and tasks", async
 		["./gradlew -- test", true],
 		["./gradlew -- check", true],
 		["./gradlew -- test --tests FooTest", true],
+		// B28: documented built-in and init option operands do not receive task credit
+		["./gradlew --include-build check tasks", false],
+		["./gradlew --include-build=check tasks", false],
+		["./gradlew -- init --type basic --into sample --project-name check --use-defaults", false],
+		["./gradlew --task-graph test", false],
+		// B29: --no-test-dry-run preserves execution credit
+		["./gradlew test --no-test-dry-run", true],
+		["./gradlew test --test-dry-run --no-test-dry-run", true],
 	] as const) {
 		const files = {
 			"build.gradle": "plugins { id 'java' }\n",
@@ -1327,6 +1335,9 @@ test("rust and java parity runners detect configured libraries and tasks", async
 		"./gradlew -x=test check",
 		"./gradlew -qx=test check",
 		"./gradlew -x=:sub:test check",
+		// B29: simulated test runs
+		"./gradlew test --test-dry-run",
+		"./gradlew -- test --tests FooTest --test-dry-run",
 	]) {
 		expect(
 			(
@@ -1344,6 +1355,7 @@ test("rust and java parity runners detect configured libraries and tasks", async
 		["mvn -fhelp/pom.xml verify", true],
 		["mvn -Phelp verify", true],
 		["mvn -V verify", true],
+		["mvn --color test help:effective-pom", false],
 	] as const) {
 		const files = {
 			"pom.xml": pom,
