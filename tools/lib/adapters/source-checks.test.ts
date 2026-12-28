@@ -1266,4 +1266,85 @@ test("rust and java parity runners detect configured libraries and tasks", async
 		).pass,
 	).toBe(true);
 	expect(Date.now() - r9PerfStart).toBeLessThan(1000);
+
+	// Round 12 (B25): clustered short CLI flags across Cargo, Gradle, and Maven.
+	for (const [cmd, expected] of [
+		["cargo test -qh", false],
+		["cargo test -vh", false],
+		["cargo test -rh", false],
+		["cargo -qh test", false],
+		["cargo -qV test", false],
+		["cargo test -p -h", false],
+		["cargo test -- -qh", false],
+		["cargo test -q", true],
+		["cargo test -phello", true],
+		["cargo test -qphello", true],
+		["cargo test -Fhelp", true],
+		["cargo -Ch test", true],
+		["cargo test -- -q", true],
+	] as const) {
+		const files = {
+			"Cargo.toml": rustCargo,
+			".github/workflows/ci.yml": `steps:\n  - run: ${cmd}\n`,
+		};
+		expect((await run(rustAdapter, "ci-runs-tests", files)).pass).toBe(expected);
+		expect((await run(rustAdapter, "ci-tasks-aligned", files)).pass).toBe(expected);
+	}
+	for (const badClippy of ["cargo clippy -qh", "cargo clippy --version"]) {
+		expect(
+			(
+				await run(rustAdapter, "ci-tasks-aligned", {
+					"Cargo.toml": rustCargo,
+					".github/workflows/ci.yml": `steps:\n  - run: ${badClippy}\n`,
+				})
+			).pass,
+		).toBe(false);
+	}
+	for (const [cmd, expected] of [
+		["./gradlew -qh check", false],
+		["./gradlew -qm check", false],
+		["./gradlew -qv check", false],
+		["./gradlew -Phelp=1 check", true],
+		["./gradlew -V check", true],
+	] as const) {
+		const files = {
+			"build.gradle": "plugins { id 'java' }\n",
+			".github/workflows/ci.yml": `steps:\n  - run: ${cmd}\n`,
+		};
+		expect((await run(javaAdapter, "ci-runs-tests", files)).pass).toBe(expected);
+		expect((await run(javaAdapter, "ci-tasks-aligned", files)).pass).toBe(expected);
+	}
+	for (const badGradleExcl of ["./gradlew -xtest check", "./gradlew -qx test check"]) {
+		expect(
+			(
+				await run(javaAdapter, "ci-runs-tests", {
+					"build.gradle": "plugins { id 'java' }\n",
+					".github/workflows/ci.yml": `steps:\n  - run: ${badGradleExcl}\n`,
+				})
+			).pass,
+		).toBe(false);
+	}
+	for (const [cmd, expected] of [
+		["mvn -qh verify", false],
+		["mvn -Bh verify", false],
+		["mvn -Bv verify", false],
+		["mvn -fhelp/pom.xml verify", true],
+		["mvn -Phelp verify", true],
+		["mvn -V verify", true],
+	] as const) {
+		const files = {
+			"pom.xml": pom,
+			".github/workflows/ci.yml": `steps:\n  - run: ${cmd}\n`,
+		};
+		expect((await run(javaAdapter, "ci-runs-tests", files)).pass).toBe(expected);
+		expect((await run(javaAdapter, "ci-tasks-aligned", files)).pass).toBe(expected);
+	}
+	expect(
+		(
+			await run(javaAdapter, "ci-runs-tests", {
+				"pom.xml": pom,
+				".github/workflows/ci.yml": "steps:\n  - run: mvn -BDskipTests=true verify\n",
+			})
+		).pass,
+	).toBe(false);
 });

@@ -1436,6 +1436,19 @@ const MAKE_VALUE_SHORT = new Set(["C", "f", "I", "o", "W", "E", "N"]);
 const MAKE_OPT_NUM_LONG = new Set(["--jobs", "--load-average", "--max-load"]);
 const NUMERIC_ARG_RE = /^\d+(?:\.\d+)?$/;
 
+export function scanShortCluster(
+	arg: string,
+	noopShort: ReadonlySet<string>,
+	valueShort: ReadonlySet<string>,
+): "noop" | "needs-value" | "ok" {
+	for (let k = 1; k < arg.length; k++) {
+		const ch = arg[k] ?? "";
+		if (noopShort.has(ch)) return "noop";
+		if (valueShort.has(ch)) return k === arg.length - 1 ? "needs-value" : "ok";
+	}
+	return "ok";
+}
+
 export function hasMakeTarget(args: readonly string[], targets: readonly string[]): boolean {
 	let afterDoubleDash = false;
 	let matched = false;

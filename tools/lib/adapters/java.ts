@@ -34,46 +34,52 @@ function isGradleCmd(cmd: string): boolean {
 }
 
 const MAVEN_VALUE_FLAGS = new Set([
-	"-f",
 	"--file",
 	"-pl",
 	"--projects",
-	"-P",
 	"--activate-profiles",
-	"-s",
 	"--settings",
 	"-gs",
 	"--global-settings",
-	"-t",
 	"--toolchains",
 	"-gt",
 	"--global-toolchains",
-	"-l",
 	"--log-file",
-	"-T",
 	"--threads",
 	"-rf",
 	"--resume-from",
 ]);
 
+const MAVEN_VALUE_SHORT = new Set(["f", "P", "s", "t", "l", "T"]);
+const MAVEN_MULTI_SINGLE_DASH = new Set([
+	"-ff",
+	"-fae",
+	"-fn",
+	"-am",
+	"-amd",
+	"-nsu",
+	"-llr",
+	"-ntp",
+	"-up",
+	"-npu",
+	"-cpu",
+	"-npr",
+]);
+const MAVEN_NOOP_LONG = new Set(["--help", "--version"]);
+const MAVEN_NOOP_SHORT = new Set(["h", "v"]);
+
 const GRADLE_VALUE_FLAGS = new Set([
-	"-b",
 	"--build-file",
-	"-c",
 	"--settings-file",
-	"-I",
 	"--init-script",
-	"-p",
 	"--project-dir",
-	"-g",
 	"--gradle-user-home",
 	"--project-cache-dir",
 	"--task",
 ]);
-
-const MAVEN_NOOP_FLAGS = new Set(["-h", "--help", "-v", "--version"]);
-
-const GRADLE_NOOP_FLAGS = new Set(["-h", "-?", "--help", "-v", "--version", "-m", "--dry-run"]);
+const GRADLE_VALUE_SHORT = new Set(["b", "c", "I", "p", "g", "P", "D"]);
+const GRADLE_NOOP_LONG = new Set(["--help", "--version", "--dry-run"]);
+const GRADLE_NOOP_SHORT = new Set(["h", "?", "v", "m"]);
 
 const MAVEN_SKIP_PROPS = new Set(["skiptests", "maven.test.skip", "maven.test.skip.exec"]);
 
@@ -85,17 +91,13 @@ function isSkippedMavenProperty(prop: string): boolean {
 }
 
 function hasMavenGoal(args: readonly string[], goals: readonly string[], requireTestsEnabled = false): boolean {
-	if (args.some((a) => MAVEN_NOOP_FLAGS.has(a))) return false;
 	let matchedGoal = false;
 	for (let i = 0; i < args.length; i++) {
 		const arg = args[i] ?? "";
-		if (arg === "-D" || arg === "--define") {
+		if (MAVEN_NOOP_LONG.has(arg)) return false;
+		if (arg === "--define") {
 			const next = args[++i];
 			if (requireTestsEnabled && next && isSkippedMavenProperty(next)) return false;
-			continue;
-		}
-		if (arg.startsWith("-D") && arg.length > 2) {
-			if (requireTestsEnabled && isSkippedMavenProperty(arg.slice(2))) return false;
 			continue;
 		}
 		if (arg.startsWith("--define=")) {
@@ -106,7 +108,23 @@ function hasMavenGoal(args: readonly string[], goals: readonly string[], require
 			i++;
 			continue;
 		}
-		if (arg.startsWith("-")) continue;
+		if (MAVEN_MULTI_SINGLE_DASH.has(arg) || arg.startsWith("--")) continue;
+		if (arg.startsWith("-") && arg.length > 1) {
+			for (let k = 1; k < arg.length; k++) {
+				const ch = arg[k] ?? "";
+				if (MAVEN_NOOP_SHORT.has(ch)) return false;
+				if (ch === "D") {
+					const prop = k < arg.length - 1 ? arg.slice(k + 1) : args[++i];
+					if (requireTestsEnabled && prop && isSkippedMavenProperty(prop)) return false;
+					break;
+				}
+				if (MAVEN_VALUE_SHORT.has(ch)) {
+					if (k === arg.length - 1) i++;
+					break;
+				}
+			}
+			continue;
+		}
 		if (goals.includes(arg)) matchedGoal = true;
 	}
 	return matchedGoal;
@@ -117,28 +135,48 @@ function matchesGradleTaskName(arg: string, tasks: readonly string[]): boolean {
 }
 
 function hasGradleTask(args: readonly string[], tasks: readonly string[], disallowExcludedTests = false): boolean {
-	if (args.some((a) => GRADLE_NOOP_FLAGS.has(a))) return false;
 	const excluded: string[] = [];
 	const executed: string[] = [];
+	let afterDoubleDash = false;
 	for (let i = 0; i < args.length; i++) {
 		const arg = args[i] ?? "";
-		if (arg === "-x" || arg === "--exclude-task") {
-			const next = args[i + 1];
-			if (next) {
-				excluded.push(next);
-				i++;
+		if (!afterDoubleDash) {
+			if (arg === "--") {
+				afterDoubleDash = true;
+				continue;
 			}
-			continue;
+			if (GRADLE_NOOP_LONG.has(arg)) return false;
+			if (arg === "--exclude-task") {
+				const next = args[++i];
+				if (next) excluded.push(next);
+				continue;
+			}
+			if (arg.startsWith("--exclude-task=")) {
+				excluded.push(arg.slice("--exclude-task=".length));
+				continue;
+			}
+			if (GRADLE_VALUE_FLAGS.has(arg)) {
+				i++;
+				continue;
+			}
+			if (arg.startsWith("--")) continue;
+			if (arg.startsWith("-") && arg.length > 1) {
+				for (let k = 1; k < arg.length; k++) {
+					const ch = arg[k] ?? "";
+					if (GRADLE_NOOP_SHORT.has(ch)) return false;
+					if (ch === "x") {
+						const task = k < arg.length - 1 ? arg.slice(k + 1) : args[++i];
+						if (task) excluded.push(task);
+						break;
+					}
+					if (GRADLE_VALUE_SHORT.has(ch)) {
+						if (k === arg.length - 1) i++;
+						break;
+					}
+				}
+				continue;
+			}
 		}
-		if (arg.startsWith("--exclude-task=")) {
-			excluded.push(arg.slice("--exclude-task=".length));
-			continue;
-		}
-		if (GRADLE_VALUE_FLAGS.has(arg)) {
-			i++;
-			continue;
-		}
-		if (arg.startsWith("-")) continue;
 		executed.push(arg);
 	}
 	if (disallowExcludedTests && excluded.some((t) => matchesGradleTaskName(t, ["test", "check"]))) {

@@ -25,15 +25,68 @@ import {
 	hasSourceMatch,
 	hasWorkflowCommand,
 	LINE_SPLIT_RE,
+	scanShortCluster,
 } from "./base.js";
 
-const CARGO_GLOBAL_VALUE_FLAGS = new Set(["-C", "--color", "--config", "-Z"]);
-const CARGO_NOOP_FLAGS = new Set(["-h", "--help", "-V", "--version", "--list", "--explain"]);
-const NEXTEST_VALUE_FLAGS = new Set(["-P", "--profile", "--config-file", "--manifest-path", "--target-dir", "--color"]);
+const CARGO_GLOBAL_VALUE_LONG = new Set(["--color", "--config"]);
+const CARGO_GLOBAL_VALUE_SHORT = new Set(["C", "Z"]);
+const CARGO_GLOBAL_NOOP_LONG = new Set(["--help", "--version", "--list", "--explain"]);
+const CARGO_GLOBAL_NOOP_SHORT = new Set(["h", "V"]);
+const CARGO_SUB_VALUE_LONG = new Set([
+	"--package",
+	"--exclude",
+	"--bin",
+	"--example",
+	"--test",
+	"--bench",
+	"--features",
+	"--jobs",
+	"--profile",
+	"--target",
+	"--target-dir",
+	"--manifest-path",
+	"--message-format",
+	"--color",
+	"--config",
+	"--config-file",
+	"--filter-expr",
+	"--test-threads",
+]);
+const CARGO_SUB_VALUE_SHORT = new Set(["p", "F", "j", "m", "Z"]);
+const CARGO_SUB_NOOP_SHORT = new Set(["h"]);
+const CLIPPY_NOOP_SHORT = new Set(["h", "V"]);
+const NEXTEST_SUB_VALUE_SHORT = new Set(["p", "F", "j", "m", "Z", "P", "E"]);
+const LIBTEST_NOOP_SHORT = new Set(["h"]);
+const LIBTEST_VALUE_SHORT = new Set(["Z"]);
+const LIBTEST_VALUE_LONG = new Set(["--skip", "--format", "--color", "--logfile", "--test-threads"]);
 
 function splitAtDoubleDash(args: readonly string[]): { head: readonly string[]; tail: readonly string[] } {
 	const sep = args.indexOf("--");
 	return sep === -1 ? { head: args, tail: [] } : { head: args.slice(0, sep), tail: args.slice(sep + 1) };
+}
+
+function hasCargoSubNoopFlag(subcommand: string, head: readonly string[]): boolean {
+	const isClippy = subcommand === "clippy";
+	const isNextest = subcommand === "nextest";
+	const noopShort = isClippy || isNextest ? CLIPPY_NOOP_SHORT : CARGO_SUB_NOOP_SHORT;
+	const valueShort = isNextest ? NEXTEST_SUB_VALUE_SHORT : CARGO_SUB_VALUE_SHORT;
+	for (let j = 0; j < head.length; j++) {
+		const arg = head[j] ?? "";
+		if (arg === "--help") return true;
+		if (isClippy && (arg === "--version" || arg === "--explain")) return true;
+		if (isNextest && arg === "--version") return true;
+		if (CARGO_SUB_VALUE_LONG.has(arg)) {
+			if (!(head[j + 1] ?? "").startsWith("-")) j++;
+			continue;
+		}
+		if (arg.startsWith("--")) continue;
+		if (arg.startsWith("-") && arg.length > 1) {
+			const res = scanShortCluster(arg, noopShort, valueShort);
+			if (res === "noop") return true;
+			if (res === "needs-value" && !(head[j + 1] ?? "").startsWith("-")) j++;
+		}
+	}
+	return false;
 }
 
 function parseCargoInvocation(args: readonly string[]): { subcommand: string; subArgs: readonly string[] } | null {
@@ -41,22 +94,42 @@ function parseCargoInvocation(args: readonly string[]): { subcommand: string; su
 	if ((args[0] ?? "").startsWith("+")) i = 1;
 	for (; i < args.length; i++) {
 		const arg = args[i] ?? "";
-		if (CARGO_NOOP_FLAGS.has(arg)) return null;
-		if (CARGO_GLOBAL_VALUE_FLAGS.has(arg)) {
-			i++;
+		if (CARGO_GLOBAL_NOOP_LONG.has(arg)) return null;
+		if (CARGO_GLOBAL_VALUE_LONG.has(arg)) {
+			if (!(args[i + 1] ?? "").startsWith("-")) i++;
 			continue;
 		}
-		if (arg.startsWith("-")) continue;
+		if (arg.startsWith("--")) continue;
+		if (arg.startsWith("-") && arg.length > 1) {
+			const res = scanShortCluster(arg, CARGO_GLOBAL_NOOP_SHORT, CARGO_GLOBAL_VALUE_SHORT);
+			if (res === "noop") return null;
+			if (res === "needs-value" && !(args[i + 1] ?? "").startsWith("-")) i++;
+			continue;
+		}
 		const subArgs = args.slice(i + 1);
 		const { head } = splitAtDoubleDash(subArgs);
-		if (head.some((a) => a === "-h" || a === "--help")) return null;
+		if (hasCargoSubNoopFlag(arg, head)) return null;
 		return { subcommand: arg, subArgs };
 	}
 	return null;
 }
 
 function hasLibtestNoopFlag(tail: readonly string[]): boolean {
-	return tail.includes("--list") || tail.includes("-h") || tail.includes("--help");
+	for (let i = 0; i < tail.length; i++) {
+		const arg = tail[i] ?? "";
+		if (arg === "--list" || arg === "--help") return true;
+		if (LIBTEST_VALUE_LONG.has(arg)) {
+			if (!(tail[i + 1] ?? "").startsWith("-")) i++;
+			continue;
+		}
+		if (arg.startsWith("--")) continue;
+		if (arg.startsWith("-") && arg.length > 1) {
+			const res = scanShortCluster(arg, LIBTEST_NOOP_SHORT, LIBTEST_VALUE_SHORT);
+			if (res === "noop") return true;
+			if (res === "needs-value" && !(tail[i + 1] ?? "").startsWith("-")) i++;
+		}
+	}
+	return false;
 }
 
 function hasCargoTestRun(subArgs: readonly string[]): boolean {
@@ -74,11 +147,17 @@ function isCargoNextestRun(subArgs: readonly string[]): boolean {
 	}
 	for (let i = 0; i < head.length; i++) {
 		const arg = head[i] ?? "";
-		if (NEXTEST_VALUE_FLAGS.has(arg)) {
-			i++;
+		if (CARGO_SUB_VALUE_LONG.has(arg)) {
+			if (!(head[i + 1] ?? "").startsWith("-")) i++;
 			continue;
 		}
-		if (arg.startsWith("-")) continue;
+		if (arg.startsWith("--")) continue;
+		if (arg.startsWith("-") && arg.length > 1) {
+			const res = scanShortCluster(arg, CLIPPY_NOOP_SHORT, NEXTEST_SUB_VALUE_SHORT);
+			if (res === "noop") return false;
+			if (res === "needs-value" && !(head[i + 1] ?? "").startsWith("-")) i++;
+			continue;
+		}
 		return arg === "run";
 	}
 	return false;
