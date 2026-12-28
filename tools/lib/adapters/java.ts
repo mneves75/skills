@@ -75,7 +75,15 @@ const GRADLE_VALUE_FLAGS = new Set([
 	"--project-dir",
 	"--gradle-user-home",
 	"--project-cache-dir",
+]);
+const GRADLE_TASK_VALUE_OPTIONS = new Set([
 	"--task",
+	"--tests",
+	"--group",
+	"--configuration",
+	"--dependency",
+	"--path",
+	"--property",
 ]);
 const GRADLE_VALUE_SHORT = new Set(["b", "c", "I", "p", "g", "P", "D"]);
 const GRADLE_NOOP_LONG = new Set(["--help", "--version", "--dry-run"]);
@@ -140,6 +148,10 @@ function hasGradleTask(args: readonly string[], tasks: readonly string[], disall
 	let afterDoubleDash = false;
 	for (let i = 0; i < args.length; i++) {
 		const arg = args[i] ?? "";
+		if (GRADLE_TASK_VALUE_OPTIONS.has(arg)) {
+			i++;
+			continue;
+		}
 		if (!afterDoubleDash) {
 			if (arg === "--") {
 				afterDoubleDash = true;
@@ -165,7 +177,7 @@ function hasGradleTask(args: readonly string[], tasks: readonly string[], disall
 					const ch = arg[k] ?? "";
 					if (GRADLE_NOOP_SHORT.has(ch)) return false;
 					if (ch === "x") {
-						const task = k < arg.length - 1 ? arg.slice(k + 1) : args[++i];
+						const task = k < arg.length - 1 ? (arg[k + 1] === "=" ? arg.slice(k + 2) : arg.slice(k + 1)) : args[++i];
 						if (task) excluded.push(task);
 						break;
 					}
@@ -176,6 +188,8 @@ function hasGradleTask(args: readonly string[], tasks: readonly string[], disall
 				}
 				continue;
 			}
+		} else if (arg.startsWith("-")) {
+			continue;
 		}
 		executed.push(arg);
 	}

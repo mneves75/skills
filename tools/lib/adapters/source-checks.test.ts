@@ -1306,6 +1306,12 @@ test("rust and java parity runners detect configured libraries and tasks", async
 		["./gradlew -qv check", false],
 		["./gradlew -Phelp=1 check", true],
 		["./gradlew -V check", true],
+		// B26: task-value options and flags remain parsed after '--'
+		["./gradlew -- help --task test", false],
+		["./gradlew -- tasks --group test", false],
+		["./gradlew -- test", true],
+		["./gradlew -- check", true],
+		["./gradlew -- test --tests FooTest", true],
 	] as const) {
 		const files = {
 			"build.gradle": "plugins { id 'java' }\n",
@@ -1314,7 +1320,14 @@ test("rust and java parity runners detect configured libraries and tasks", async
 		expect((await run(javaAdapter, "ci-runs-tests", files)).pass).toBe(expected);
 		expect((await run(javaAdapter, "ci-tasks-aligned", files)).pass).toBe(expected);
 	}
-	for (const badGradleExcl of ["./gradlew -xtest check", "./gradlew -qx test check"]) {
+	for (const badGradleExcl of [
+		"./gradlew -xtest check",
+		"./gradlew -qx test check",
+		// B27: short exclusion with '=' sign
+		"./gradlew -x=test check",
+		"./gradlew -qx=test check",
+		"./gradlew -x=:sub:test check",
+	]) {
 		expect(
 			(
 				await run(javaAdapter, "ci-runs-tests", {
