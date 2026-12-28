@@ -64,6 +64,8 @@ const MAVEN_VALUE_FLAGS = new Set([
 	"--strict-artifact-descriptor-policy",
 	"-af",
 	"--at-file",
+	"--artifacts-update-policy",
+	"--metadata-update-policy",
 ]);
 
 const MAVEN_VALUE_SHORT = new Set(["f", "P", "s", "t", "l", "T", "b"]);
@@ -80,6 +82,8 @@ const MAVEN_MULTI_SINGLE_DASH = new Set([
 	"-cpu",
 	"-npr",
 	"-itr",
+	"-UM",
+	"-UA",
 ]);
 const MAVEN_NOOP_LONG = new Set([
 	"--help",
@@ -87,6 +91,8 @@ const MAVEN_NOOP_LONG = new Set([
 	"--enc",
 	"--shell",
 	"--up",
+	"--val",
+	"--list-aliases",
 	"-llr",
 	"--legacy-local-repository",
 ]);

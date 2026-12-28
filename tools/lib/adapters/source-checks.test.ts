@@ -1430,6 +1430,19 @@ test("rust and java parity runners detect configured libraries and tasks", async
 		// B41: Java String.trim() strips <= U+0020 only (NBSP stays part of key)
 		['mvn "-DskipTests\u00a0=true" test', true],
 		['mvn -DskipTests=true "-DskipTests =false" test', true],
+		// B42: Maven 3.10.0 / 4.x update-policy value flags, --list-aliases, and -UM/-UA
+		["mvn --artifacts-update-policy test validate", false],
+		["mvn --metadata-update-policy verify validate", false],
+		["mvn --artifacts-update-policy compile validate", false],
+		["mvn --metadata-update-policy package validate", false],
+		["mvn --artifacts-update-policy=test validate", false],
+		["mvn --metadata-update-policy=verify validate", false],
+		["mvn --artifacts-update-policy daily validate", false],
+		["mvn --artifacts-update-policy daily verify", true],
+		["mvn --metadata-update-policy daily verify", true],
+		["mvn --metadata-update-policy=daily verify", true],
+		["mvn --list-aliases verify", false],
+		["mvn -UM -UA verify", true],
 	] as const) {
 		const files = {
 			"pom.xml": pom,
@@ -1445,6 +1458,7 @@ test("rust and java parity runners detect configured libraries and tasks", async
 		'mvn "-DskipTests =true" test',
 		'mvn -DskipTests=true "-DskipTests\u00a0=false" test',
 		'mvn "-D\tskipTests\t=true" test',
+		"mvn --metadata-update-policy daily -DskipTests test",
 	]) {
 		const files = {
 			"pom.xml": pom,
