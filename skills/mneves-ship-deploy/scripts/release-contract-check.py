@@ -481,12 +481,13 @@ def match_case_label(text: str, flag_alt: re.Pattern[str]) -> tuple[str, str] | 
             return None
         end = chain.end()
         if end < len(text) and text[end] == ")":
-            for raw in text[start:end].split("|"):
+            for raw in reversed(text[start:end].split("|")):
                 found = flag_alt.fullmatch(raw.strip())
                 if found:
                     return found.group("flag"), text[end + 1:], end + 1
             return "", "", end + 1
-        return "", "", end
+        last_bar = text.rfind("|", start, end)
+        return "", "", (last_bar + 1 if last_bar != -1 else start)
 
     lead = LEADING_WS.match(text)
     lead_end = lead.end() if lead else 0
@@ -494,7 +495,7 @@ def match_case_label(text: str, flag_alt: re.Pattern[str]) -> tuple[str, str] | 
     if first is not None and first[0]:
         return first[0], first[1]
 
-    pos = 0
+    pos = first[2] if (first is not None and first[2] > lead_end) else 0
     while pos < len(text):
         prefix = CASE_INLINE_PREFIX.search(text, pos)
         if prefix is None:
@@ -778,8 +779,10 @@ def writes_release_json(text: str) -> bool:
     if "tee" in text:
         for segment in SPLIT_CMD_SEPS.split(text):
             pos = segment.rfind("release.json")
-            if pos != -1 and TEE_WORD.search(segment, 0, pos):
-                return True
+            if pos != -1:
+                tee_match = TEE_WORD.search(segment)
+                if tee_match is not None and tee_match.end() <= pos:
+                    return True
     write_match = WRITE_CALL.search(text)
     if write_match is not None and write_match.end() <= last_rel:
         return True
@@ -835,30 +838,26 @@ READ_CMD = re.compile(r"\b(?:cat|cp|grep|awk|sed|read)\b")
 ASSIGN_LHS = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*)=")
 
 
-def _has_preceding_marker(text: str, pos: int, *, redir: bool) -> bool:
-    """True when the token containing `pos` is preceded by `<` (redir) or `-[efr]` (file test)."""
-    t_start = pos
-    while t_start > 0 and not text[t_start - 1].isspace():
-        if text[t_start - 1] in ("'", '"', "<"):
-            break
-        t_start -= 1
-    i = t_start
-    if i > 0 and text[i - 1] in ("'", '"'):
-        i -= 1
-    while i > 0 and text[i - 1].isspace():
-        i -= 1
-    if redir:
-        return i > 0 and text[i - 1] == "<"
-    return i >= 2 and text[i - 2] == "-" and text[i - 1] in "efr" and (i == 2 or not (text[i - 3].isalnum() or text[i - 3] == "_"))
+NON_WS_TOKEN = re.compile(r"\S+")
+LITERAL_READINESS = ".scratch/readiness/"
 
 
-def _has_literal_readiness_prefix(text: str, *, redir: bool) -> bool:
-    needle = ".scratch/readiness/"
-    pos = text.find(needle)
-    while pos != -1:
-        if _has_preceding_marker(text, pos, redir=redir):
-            return True
-        pos = text.find(needle, pos + 1)
+def _scan_literal_readiness(candidate: str, *, redir: bool) -> bool:
+    if LITERAL_READINESS not in candidate:
+        return False
+    if redir and "<" not in candidate:
+        return False
+    prev_word = ""
+    for tok in NON_WS_TOKEN.finditer(candidate):
+        word = tok.group(0)
+        if LITERAL_READINESS in word:
+            if redir:
+                rd_pos = word.rfind(LITERAL_READINESS)
+                if prev_word.endswith("<") or word.find("<", 0, rd_pos) != -1:
+                    return True
+            elif prev_word.endswith(("-e", "-f", "-r")):
+                return True
+        prev_word = word
     return False
 
 
@@ -882,16 +881,16 @@ def make_readiness_matchers(var_name: str | None) -> tuple[Callable[[str], bool]
         return has_read, has_test
 
     def has_read_lit(candidate: str) -> bool:
-        last_pos = candidate.rfind(".scratch/readiness/")
+        last_pos = candidate.rfind(LITERAL_READINESS)
         if last_pos == -1:
             return False
         cmd = READ_CMD.search(candidate)
         if cmd is not None and cmd.end() <= last_pos:
             return True
-        return "<" in candidate and _has_literal_readiness_prefix(candidate, redir=True)
+        return _scan_literal_readiness(candidate, redir=True)
 
     def has_test_lit(candidate: str) -> bool:
-        return ".scratch/readiness/" in candidate and _has_literal_readiness_prefix(candidate, redir=False)
+        return _scan_literal_readiness(candidate, redir=False)
 
     return has_read_lit, has_test_lit
 
@@ -953,8 +952,9 @@ def readiness(repo: Repo, script: Path | None, view: list[Line] | None) -> Resul
     for line, text in code:
         if is_message(text) or not record_path.search(text):
             continue
-        rd_pos = text.rfind(".scratch/readiness/")
-        assignment = ASSIGN_LHS.search(text, 0, rd_pos) if rd_pos != -1 else None
+        rd_pos = text.rfind(LITERAL_READINESS)
+        assign_match = ASSIGN_LHS.search(text) if rd_pos != -1 else None
+        assignment = assign_match if (assign_match is not None and assign_match.end() <= rd_pos) else None
         has_read, has_test = make_readiness_matchers(assignment.group(1) if assignment else None)
         reads_record = any(has_read(candidate) for _, candidate in code if not is_message(candidate))
         guard = readiness_refusal(code, has_test, has_read) if reads_record else None

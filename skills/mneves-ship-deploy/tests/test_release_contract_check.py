@@ -1980,6 +1980,95 @@ class LinearTimePatterns(unittest.TestCase):
         self._assert_linear("var-read-pos", lambda: v_read(var_adv), True)
         self._assert_linear("var-test-pos", lambda: v_test('[ -f "$REC" ]'), True)
 
+        # B1: repeated literal readiness prefixes stay single-pass linear
+        rd_adv = "x" + ".scratch/readiness/" * 3367 + ".scratch/readiness/$SHA/production.json"
+        self._assert_linear("b1-test-neg", lambda: has_test(rd_adv), False)
+        self._assert_linear("b1-read-neg", lambda: has_read("< x " + rd_adv), False)
+
+        # B2: `case $in in ...` and `|`-separated chains preserve real `in` arms and stay linear
+        force_alt = re.compile(r"""["']?(?P<flag>--force)["']?""")
+        self._assert_linear(
+            "b2-case-in-force",
+            lambda: m.match_case_label("case $in in --force) ok ;; --waive) ok ;; esac", force_alt),
+            ("--force", " ok ;; --waive) ok ;; esac"),
+        )
+        self._assert_linear(
+            "b2-case-in-check",
+            lambda: m.match_case_label("case $in in --check) ok ;; esac", flag_alt),
+            ("--check", " ok ;; esac"),
+        )
+        self._assert_linear(
+            "b2-case-bar-in-force",
+            lambda: m.match_case_label("case $x in a | in --force) ok ;; esac", force_alt),
+            ("--force", " ok ;; esac"),
+        )
+        self._assert_linear(
+            "b2-case-last-alt",
+            lambda: m.match_case_label(
+                "  --force|--unsafe) bad",
+                re.compile(r"""["']?(?P<flag>--(?:force|unsafe))["']?"""),
+            ),
+            ("--unsafe", " bad"),
+        )
+        self._assert_linear("b2-bar-in-adv", lambda: m.match_case_label("in | " * 16000 + "in ! )", flag_alt), None)
+        self._assert_linear("b2-in-adv", lambda: m.match_case_label("in " * 20000 + "! )", flag_alt), None)
+
+        # B3: no endpos-fabricated word boundary before `release.json`
+        self._assert_linear("b3-cat-teerelease", lambda: m.writes_release_json("cat teerelease.json"), False)
+        self._assert_linear("b3-echo-teerelease", lambda: m.writes_release_json("echo teerelease.json"), False)
+        self._assert_linear("b3-tee-pos", lambda: m.writes_release_json("tee out/release.json"), True)
+        self._assert_linear(
+            "b3-teerelease-then-tee",
+            lambda: m.writes_release_json("teerelease.json tee out/release.json"),
+            True,
+        )
+
+        # B4: quoted readiness paths and missing space after `-f`
+        self._assert_linear(
+            "b4-no-space-f",
+            lambda: has_test('[ -f".scratch/readiness/$SHA/production.json" ]'),
+            False,
+        )
+        self._assert_linear(
+            "b4-quoted-redir",
+            lambda: has_read('jq . < "$ROOT"/.scratch/readiness/$SHA/production.json'),
+            True,
+        )
+        self._assert_linear(
+            "b4-tight-quoted-redir",
+            lambda: has_read('cat<"$ROOT"/.scratch/readiness/$SHA/production.json'),
+            True,
+        )
+
+    def test_v2_readiness_b4_and_b3_end_to_end(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="rcc-b3b4.") as tmp:
+            repo = build_conforming(Path(tmp) / "repo")
+            release_sh = repo / "scripts" / "release.sh"
+            release_sh.write_text(
+                "#!/usr/bin/env bash\n"
+                "# release-contract: 2\n"
+                'SHA="0123456789abcdef0123456789abcdef01234567"\n'
+                '[ -f".scratch/readiness/$SHA/production.json" ] || die missing\n'
+                'cat ".scratch/readiness/$SHA/production.json"\n'
+                "cat teerelease.json\n"
+                "case $in in --force) echo nope ;; --waive) echo ok ;; esac\n"
+            )
+            release_sh.chmod(0o755)
+            checks = report_for(repo)
+            self.assertEqual(checks["release.readiness"]["status"], "FAIL")
+            self.assertEqual(checks["release.evidence"]["status"], "FAIL")
+            self.assertEqual(checks["release.waivers"]["status"], "FAIL")
+
+            release_sh.write_text(
+                "#!/usr/bin/env bash\n"
+                "# release-contract: 2\n"
+                'ROOT=/tmp\n'
+                'SHA="0123456789abcdef0123456789abcdef01234567"\n'
+                'jq . < "$ROOT"/.scratch/readiness/$SHA/production.json || die missing\n'
+            )
+            release_sh.chmod(0o755)
+            self.assertEqual(report_for(repo)["release.readiness"]["status"], "PASS")
+
 
 if __name__ == "__main__":
     unittest.main()
