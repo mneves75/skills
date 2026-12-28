@@ -1320,6 +1320,24 @@ test("rust and java parity runners detect configured libraries and tasks", async
 		// B29: --no-test-dry-run preserves execution credit
 		["./gradlew test --no-test-dry-run", true],
 		["./gradlew test --test-dry-run --no-test-dry-run", true],
+		// B30: --types on tasks is boolean (must not swallow the following task)
+		["./gradlew tasks --types test", true],
+		["./gradlew -- tasks --types check", true],
+		["./gradlew tasks --groups test", false],
+		["./gradlew tasks --groups=test check", true],
+		// B31: --test-dry-run is scoped to the preceding task
+		["./gradlew :a:test :b:test --test-dry-run", true],
+		["./gradlew :a:test --test-dry-run :b:test", true],
+		["./gradlew -- :a:test :b:test --test-dry-run", true],
+		["./gradlew --test-dry-run test", false],
+		["./gradlew :a:test :b:test -x :b:test", true],
+		// B32: JavaExec --args and other Gradle 9.9.4 task value options
+		["./gradlew run --args test", false],
+		["./gradlew -- run --args check", false],
+		["./gradlew run --args=test", false],
+		["./gradlew run --args foo test", true],
+		["./gradlew outgoingVariants --variant test", false],
+		["./gradlew updateDaemonJvm --jvm-vendor test", false],
 	] as const) {
 		const files = {
 			"build.gradle": "plugins { id 'java' }\n",
@@ -1335,9 +1353,13 @@ test("rust and java parity runners detect configured libraries and tasks", async
 		"./gradlew -x=test check",
 		"./gradlew -qx=test check",
 		"./gradlew -x=:sub:test check",
-		// B29: simulated test runs
+		// B29 & B31: simulated test runs
 		"./gradlew test --test-dry-run",
 		"./gradlew -- test --tests FooTest --test-dry-run",
+		"./gradlew :a:test --test-dry-run :b:test --test-dry-run",
+		"./gradlew test --test-dry-run test",
+		"./gradlew test --no-test-dry-run --test-dry-run",
+		"./gradlew :a:test --test-dry-run :b:test -x :b:test",
 	]) {
 		expect(
 			(
@@ -1356,6 +1378,24 @@ test("rust and java parity runners detect configured libraries and tasks", async
 		["mvn -Phelp verify", true],
 		["mvn -V verify", true],
 		["mvn --color test help:effective-pom", false],
+		// B33: Maven 4 value options (separated and '=' attached)
+		["mvn --install-toolchains test validate", false],
+		["mvn --install-toolchains=test validate", false],
+		["mvn --install-toolchains /tmp/tc.xml verify", true],
+		["mvn --install-toolchains=/tmp/tc.xml verify", true],
+		["mvn -it test validate", false],
+		["mvn -fos test validate", false],
+		["mvn --fail-on-severity=WARN verify", true],
+		["mvn -sadp test validate", false],
+		["mvn -af test validate", false],
+		// B34: early-exit Maven options with '=' attached, launcher redirects, '--', last-flag-wins -D
+		["mvn --encrypt-password=demo verify", false],
+		["mvn --encrypt-master-password=demo verify", false],
+		["mvn -ep=demo verify", false],
+		["mvn -emp=demo verify", false],
+		["mvn --enc verify", false],
+		["mvn -- verify", true],
+		["mvn -DskipTests=true -DskipTests=false verify", true],
 	] as const) {
 		const files = {
 			"pom.xml": pom,
