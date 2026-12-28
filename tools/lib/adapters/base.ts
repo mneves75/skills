@@ -310,6 +310,8 @@ function extractWorkflowRunScripts(parsed: unknown): string[] {
 	return out;
 }
 
+const MAX_HEREDOC_NESTING = 32;
+
 function isShellWordStop(ch: string): boolean {
 	return (
 		ch === " " ||
@@ -324,90 +326,722 @@ function isShellWordStop(ch: string): boolean {
 	);
 }
 
-function skipInlineSpaceAndContinuations(script: string, start: number): number {
-	let p = start;
-	while (p < script.length) {
-		const ch = script[p] ?? "";
-		if (ch === " " || ch === "\t") {
-			p++;
-		} else if (ch === "\\" && script[p + 1] === "\n") {
-			p += 2;
-		} else if (ch === "\\" && script[p + 1] === "\r" && script[p + 2] === "\n") {
-			p += 3;
-		} else {
-			break;
-		}
+function skipCont(script: string, pos: number): number {
+	let p = pos;
+	while (p < script.length && script[p] === "\\") {
+		if (script[p + 1] === "\n") p += 2;
+		else if (script[p + 1] === "\r" && script[p + 2] === "\n") p += 3;
+		else break;
 	}
 	return p;
+}
+
+function isDoubleQuoteEscapable(ch: string): boolean {
+	return ch === "$" || ch === "`" || ch === '"' || ch === "\\";
+}
+
+function skipInlineSpaceAndContinuations(script: string, start: number): number {
+	let p = skipCont(script, start);
+	while (p < script.length && (script[p] === " " || script[p] === "\t")) {
+		p = skipCont(script, p + 1);
+	}
+	return p;
+}
+
+const ANSI_C_SIMPLE_ESCAPES: Readonly<Record<string, string>> = {
+	a: "\x07",
+	b: "\b",
+	e: "\x1b",
+	E: "\x1b",
+	f: "\f",
+	n: "\n",
+	r: "\r",
+	t: "\t",
+	v: "\v",
+	"\\": "\\",
+	"'": "'",
+	'"': '"',
+	"?": "?",
+};
+
+function isHexDigit(ch: string): boolean {
+	return (ch >= "0" && ch <= "9") || (ch >= "a" && ch <= "f") || (ch >= "A" && ch <= "F");
+}
+
+function readEscapeDigits(
+	script: string,
+	start: number,
+	maxLen: number,
+	radix: 8 | 16,
+): { code: number; nextIndex: number } | null {
+	let p = start;
+	while (p < script.length && p - start < maxLen) {
+		const ch = script[p] ?? "";
+		const ok = radix === 8 ? ch >= "0" && ch <= "7" : isHexDigit(ch);
+		if (!ok) break;
+		p++;
+	}
+	if (p === start) return null;
+	return { code: Number.parseInt(script.slice(start, p), radix), nextIndex: p };
+}
+
+function decodeAnsiCEscape(script: string, slashIndex: number): { value: string; nextIndex: number } {
+	if (slashIndex + 1 >= script.length) return { value: "\\", nextIndex: slashIndex + 1 };
+	const esc = script[slashIndex + 1] ?? "";
+	const simple = ANSI_C_SIMPLE_ESCAPES[esc];
+	if (simple !== undefined) return { value: simple, nextIndex: slashIndex + 2 };
+	if (esc === "c" && slashIndex + 2 < script.length) {
+		return { value: String.fromCharCode((script.charCodeAt(slashIndex + 2) ?? 0) & 0x1f), nextIndex: slashIndex + 3 };
+	}
+	if (esc >= "0" && esc <= "7") {
+		const oct = readEscapeDigits(script, slashIndex + 1, 3, 8);
+		if (oct) return { value: String.fromCharCode(oct.code & 0xff), nextIndex: oct.nextIndex };
+	}
+	if (esc === "x" || esc === "u" || esc === "U") {
+		const maxLen = esc === "x" ? 2 : esc === "u" ? 4 : 8;
+		const hex = readEscapeDigits(script, slashIndex + 2, maxLen, 16);
+		if (hex && (esc === "x" || hex.code <= 0x10ffff)) {
+			return {
+				value: esc === "x" ? String.fromCharCode(hex.code) : String.fromCodePoint(hex.code),
+				nextIndex: hex.nextIndex,
+			};
+		}
+	}
+	return { value: `\\${esc}`, nextIndex: slashIndex + 2 };
+}
+
+function decodeAnsiCQuote(script: string, start: number): { value: string; nextIndex: number } {
+	let p = start;
+	let value = "";
+	while (p < script.length) {
+		const ch = script[p] ?? "";
+		if (ch === "'") return { value, nextIndex: p + 1 };
+		if (ch === "\\") {
+			const decoded = decodeAnsiCEscape(script, p);
+			value += decoded.value;
+			p = decoded.nextIndex;
+			continue;
+		}
+		value += ch;
+		p++;
+	}
+	return { value, nextIndex: p };
+}
+
+function readDoubleQuotedLiteral(script: string, start: number): { value: string; nextIndex: number } {
+	let p = start;
+	let value = "";
+	while (p < script.length) {
+		p = skipCont(script, p);
+		if (p >= script.length) break;
+		const ch = script[p] ?? "";
+		if (ch === '"') return { value, nextIndex: p + 1 };
+		if (ch === "\\" && p + 1 < script.length) {
+			const next = script[p + 1] ?? "";
+			value += isDoubleQuoteEscapable(next) ? next : `\\${next}`;
+			p += 2;
+			continue;
+		}
+		value += ch;
+		p++;
+	}
+	return { value, nextIndex: p };
+}
+
+type CaseState = "after_case" | "expect_in" | "pattern" | "body";
+
+interface CmdSubstFrame {
+	kind: "cmdsubst";
+	parenDepth: number;
+	cmdStart: boolean;
+	inWord: boolean;
+	wordBuf: string;
+	wordPure: boolean;
+	caseStates: CaseState[];
+	pendingHeredocs: HeredocSpec[];
+}
+
+type SpanFrame =
+	| { kind: "sq" }
+	| { kind: "ansic" }
+	| { kind: "backtick"; inDoubleQuote: boolean }
+	| { kind: "dq" }
+	| { kind: "param" }
+	| { kind: "arith"; parenDepth: number }
+	| CmdSubstFrame;
+
+function makeCmdSubstFrame(): CmdSubstFrame {
+	return {
+		kind: "cmdsubst",
+		parenDepth: 0,
+		cmdStart: true,
+		inWord: false,
+		wordBuf: "",
+		wordPure: true,
+		caseStates: [],
+		pendingHeredocs: [],
+	};
+}
+
+function pushDollarFrame(
+	script: string,
+	dollarPos: number,
+	stack: SpanFrame[],
+	allowAnsiC: boolean,
+): { pushed: boolean; nextIndex: number } {
+	const n1 = skipCont(script, dollarPos + 1);
+	const c1 = script[n1] ?? "";
+	if (c1 === "{") {
+		stack.push({ kind: "param" });
+		return { pushed: true, nextIndex: n1 + 1 };
+	}
+	if (c1 === "(") {
+		const n2 = skipCont(script, n1 + 1);
+		if (script[n2] === "(") {
+			stack.push({ kind: "arith", parenDepth: 0 });
+			return { pushed: true, nextIndex: n2 + 1 };
+		}
+		stack.push(makeCmdSubstFrame());
+		return { pushed: true, nextIndex: n1 + 1 };
+	}
+	if (allowAnsiC && c1 === "'") {
+		stack.push({ kind: "ansic" });
+		return { pushed: true, nextIndex: n1 + 1 };
+	}
+	if (allowAnsiC && c1 === '"') {
+		stack.push({ kind: "dq" });
+		return { pushed: true, nextIndex: n1 + 1 };
+	}
+	return { pushed: false, nextIndex: n1 };
+}
+
+function stepBacktick(script: string, p: number, stack: SpanFrame[]): number {
+	const cur = skipCont(script, p);
+	if (cur >= script.length) return cur;
+	const ch = script[cur] ?? "";
+	if (ch === "\\" && cur + 1 < script.length) return cur + 2;
+	if (ch === "`") {
+		stack.pop();
+		return cur + 1;
+	}
+	return cur + 1;
+}
+
+function stepDoubleQuote(script: string, p: number, stack: SpanFrame[]): number {
+	const cur = skipCont(script, p);
+	if (cur >= script.length) return cur;
+	const ch = script[cur] ?? "";
+	if (ch === "\\" && cur + 1 < script.length) return cur + 2;
+	if (ch === '"') {
+		stack.pop();
+		return cur + 1;
+	}
+	if (ch === "`") {
+		stack.push({ kind: "backtick", inDoubleQuote: true });
+		return cur + 1;
+	}
+	if (ch === "$") return pushDollarFrame(script, cur, stack, false).nextIndex;
+	return cur + 1;
+}
+
+function stepParam(script: string, p: number, stack: SpanFrame[]): number {
+	const cur = skipCont(script, p);
+	if (cur >= script.length) return cur;
+	const ch = script[cur] ?? "";
+	if (ch === "\\" && cur + 1 < script.length) return cur + 2;
+	if (ch === "}") {
+		stack.pop();
+		return cur + 1;
+	}
+	if (ch === "'") {
+		stack.push({ kind: "sq" });
+		return cur + 1;
+	}
+	if (ch === '"') {
+		stack.push({ kind: "dq" });
+		return cur + 1;
+	}
+	if (ch === "`") {
+		stack.push({ kind: "backtick", inDoubleQuote: false });
+		return cur + 1;
+	}
+	if (ch === "$") {
+		const parent = stack.length >= 2 ? stack[stack.length - 2] : undefined;
+		return pushDollarFrame(script, cur, stack, parent?.kind !== "dq").nextIndex;
+	}
+	return cur + 1;
+}
+
+function stepArith(
+	script: string,
+	p: number,
+	frame: { kind: "arith"; parenDepth: number },
+	stack: SpanFrame[],
+): number {
+	const cur = skipCont(script, p);
+	if (cur >= script.length) return cur;
+	const ch = script[cur] ?? "";
+	if (ch === "\\" && cur + 1 < script.length) return cur + 2;
+	if (ch === "'") {
+		stack.push({ kind: "sq" });
+		return cur + 1;
+	}
+	if (ch === '"') {
+		stack.push({ kind: "dq" });
+		return cur + 1;
+	}
+	if (ch === "`") {
+		stack.push({ kind: "backtick", inDoubleQuote: false });
+		return cur + 1;
+	}
+	if (ch === "$") return pushDollarFrame(script, cur, stack, true).nextIndex;
+	if (ch === "(") {
+		frame.parenDepth++;
+		return cur + 1;
+	}
+	if (ch === ")") {
+		if (frame.parenDepth > 0) {
+			frame.parenDepth--;
+			return cur + 1;
+		}
+		stack.pop();
+		const n1 = skipCont(script, cur + 1);
+		return script[n1] === ")" ? n1 + 1 : cur + 1;
+	}
+	return cur + 1;
+}
+
+function finishCmdSubstWord(frame: CmdSubstFrame): void {
+	if (!frame.inWord) return;
+	const word = frame.wordPure ? frame.wordBuf : "";
+	const top = frame.caseStates[frame.caseStates.length - 1];
+	if (top === "after_case") {
+		frame.caseStates[frame.caseStates.length - 1] = "expect_in";
+	} else if (top === "expect_in" && word === "in") {
+		frame.caseStates[frame.caseStates.length - 1] = "pattern";
+	} else if ((top === "pattern" || (top === "body" && frame.cmdStart)) && word === "esac") {
+		frame.caseStates.pop();
+	} else if (frame.cmdStart && word === "case") {
+		frame.caseStates.push("after_case");
+	}
+	frame.cmdStart = false;
+	frame.inWord = false;
+	frame.wordBuf = "";
+	frame.wordPure = true;
+}
+
+function stepCmdSubstRedir(
+	script: string,
+	cur: number,
+	ch: string,
+	frame: CmdSubstFrame,
+	stack: SpanFrame[],
+	depth: number,
+): number {
+	const n1 = skipCont(script, cur + 1);
+	const c1 = script[n1] ?? "";
+	if (c1 === "(") {
+		stack.push(makeCmdSubstFrame());
+		return n1 + 1;
+	}
+	if (ch === "<" && c1 === "<") {
+		const n2 = skipCont(script, n1 + 1);
+		if (script[n2] === "<") {
+			if (depth >= MAX_HEREDOC_NESTING) return n2 + 1;
+			return Math.max(consumeShellWord(script, n2 + 1, depth + 1), n2 + 1);
+		}
+		if (depth < MAX_HEREDOC_NESTING) {
+			const parsed = parseHeredocOperator(script, cur, depth + 1);
+			if (parsed) {
+				frame.pendingHeredocs.push({
+					delimiter: parsed.delimiter,
+					stripTabs: parsed.stripTabs,
+					quoted: parsed.quoted,
+				});
+				return parsed.nextIndex;
+			}
+		}
+		return n2;
+	}
+	const opEnd =
+		(ch === ">" && (c1 === ">" || c1 === "&" || c1 === "|")) || (ch === "<" && (c1 === "&" || c1 === ">"))
+			? n1 + 1
+			: n1;
+	if (depth >= MAX_HEREDOC_NESTING) return opEnd;
+	return Math.max(consumeShellWord(script, opEnd, depth + 1), opEnd);
+}
+
+function stepCmdSubst(script: string, p: number, frame: CmdSubstFrame, stack: SpanFrame[], depth: number): number {
+	const cur = skipCont(script, p);
+	if (cur >= script.length) return cur;
+	const ch = script[cur] ?? "";
+	if (ch === "\\" && cur + 1 < script.length) {
+		frame.inWord = true;
+		frame.wordPure = false;
+		return cur + 2;
+	}
+	if (ch === "'" || ch === '"' || ch === "`") {
+		frame.inWord = true;
+		frame.wordPure = false;
+		stack.push(ch === "'" ? { kind: "sq" } : ch === '"' ? { kind: "dq" } : { kind: "backtick", inDoubleQuote: false });
+		return cur + 1;
+	}
+	if (ch === "$") {
+		frame.inWord = true;
+		frame.wordPure = false;
+		return pushDollarFrame(script, cur, stack, true).nextIndex;
+	}
+	if (ch === "#" && !frame.inWord) {
+		const nl = script.indexOf("\n", cur + 1);
+		return nl === -1 ? script.length : nl;
+	}
+	if (ch === "\r" && script[cur + 1] === "\n") return cur + 1;
+	if (ch === "\n") {
+		finishCmdSubstWord(frame);
+		frame.cmdStart = true;
+		if (frame.pendingHeredocs.length > 0) {
+			const after = consumeHeredocs(script, cur + 1, frame.pendingHeredocs);
+			frame.pendingHeredocs.length = 0;
+			return after;
+		}
+		return cur + 1;
+	}
+	if (ch === " " || ch === "\t") {
+		finishCmdSubstWord(frame);
+		return cur + 1;
+	}
+	if (ch === ";") {
+		finishCmdSubstWord(frame);
+		frame.cmdStart = true;
+		const n1 = skipCont(script, cur + 1);
+		const c1 = script[n1] ?? "";
+		if (c1 === ";" || c1 === "&") {
+			if (frame.caseStates[frame.caseStates.length - 1] === "body") {
+				frame.caseStates[frame.caseStates.length - 1] = "pattern";
+			}
+			const n2 = c1 === ";" ? skipCont(script, n1 + 1) : n1;
+			return c1 === ";" && script[n2] === "&" ? n2 + 1 : n1 + 1;
+		}
+		return n1;
+	}
+	if (ch === "|" || ch === "&") {
+		finishCmdSubstWord(frame);
+		const n1 = skipCont(script, cur + 1);
+		const c1 = script[n1] ?? "";
+		if (ch === "&" && c1 === ">") {
+			const n2 = skipCont(script, n1 + 1);
+			const opEnd = script[n2] === ">" ? n2 + 1 : n2;
+			return depth >= MAX_HEREDOC_NESTING ? opEnd : Math.max(consumeShellWord(script, opEnd, depth + 1), opEnd);
+		}
+		frame.cmdStart = true;
+		if ((ch === "&" && c1 === "&") || (ch === "|" && (c1 === "|" || c1 === "&"))) return n1 + 1;
+		return n1;
+	}
+	if (ch === "<" || ch === ">") {
+		finishCmdSubstWord(frame);
+		return stepCmdSubstRedir(script, cur, ch, frame, stack, depth);
+	}
+	if (ch === "(") {
+		finishCmdSubstWord(frame);
+		const top = frame.caseStates[frame.caseStates.length - 1];
+		if (top === "pattern" && frame.parenDepth === 0) return cur + 1;
+		const n1 = skipCont(script, cur + 1);
+		if (script[n1] === "(") {
+			stack.push({ kind: "arith", parenDepth: 0 });
+			return n1 + 1;
+		}
+		frame.parenDepth++;
+		return cur + 1;
+	}
+	if (ch === ")") {
+		finishCmdSubstWord(frame);
+		if (frame.parenDepth > 0) {
+			frame.parenDepth--;
+			return cur + 1;
+		}
+		if (frame.caseStates[frame.caseStates.length - 1] === "pattern") {
+			frame.caseStates[frame.caseStates.length - 1] = "body";
+			frame.cmdStart = true;
+			return cur + 1;
+		}
+		stack.pop();
+		return cur + 1;
+	}
+	frame.inWord = true;
+	if (frame.wordPure) frame.wordBuf += ch;
+	return cur + 1;
+}
+
+function skipBalancedSpan(script: string, start: number, initial: SpanFrame, depth = 0): number {
+	const stack: SpanFrame[] = [initial];
+	let p = start;
+	while (stack.length > 0 && p < script.length) {
+		const frame = stack[stack.length - 1];
+		if (!frame) break;
+		let next = p;
+		if (frame.kind === "sq") {
+			const end = script.indexOf("'", p);
+			stack.pop();
+			next = end === -1 ? script.length : end + 1;
+		} else if (frame.kind === "ansic") {
+			stack.pop();
+			next = decodeAnsiCQuote(script, p).nextIndex;
+		} else if (frame.kind === "backtick") {
+			next = stepBacktick(script, p, stack);
+		} else if (frame.kind === "dq") {
+			next = stepDoubleQuote(script, p, stack);
+		} else if (frame.kind === "param") {
+			next = stepParam(script, p, stack);
+		} else if (frame.kind === "arith") {
+			next = stepArith(script, p, frame, stack);
+		} else {
+			next = stepCmdSubst(script, p, frame, stack, depth);
+		}
+		p = next > p ? next : p + 1;
+	}
+	return p;
+}
+
+function scanDollarExpansion(script: string, start: number, depth = 0): number {
+	const n1 = skipCont(script, start + 1);
+	const c1 = script[n1] ?? "";
+	if (c1 === "{") return skipBalancedSpan(script, n1 + 1, { kind: "param" }, depth);
+	if (c1 === "(") {
+		const n2 = skipCont(script, n1 + 1);
+		if (script[n2] === "(") return skipBalancedSpan(script, n2 + 1, { kind: "arith", parenDepth: 0 }, depth);
+		return skipBalancedSpan(script, n1 + 1, makeCmdSubstFrame(), depth);
+	}
+	return n1;
+}
+
+function scanDoubleQuotedWordPart(
+	script: string,
+	start: number,
+	collectText: boolean,
+	depth = 0,
+): { text: string; nextIndex: number } {
+	let p = start;
+	let text = "";
+	while (p < script.length) {
+		p = skipCont(script, p);
+		if (p >= script.length) break;
+		const ch = script[p] ?? "";
+		if (ch === '"') return { text, nextIndex: p + 1 };
+		if (ch === "\\" && p + 1 < script.length) {
+			const next = script[p + 1] ?? "";
+			if (collectText) text += isDoubleQuoteEscapable(next) ? next : `\\${next}`;
+			p += 2;
+			continue;
+		}
+		if (ch === "$") {
+			const n1 = skipCont(script, p + 1);
+			const c1 = script[n1] ?? "";
+			if (c1 === "{" || c1 === "(") {
+				const end = scanDollarExpansion(script, p, depth);
+				if (collectText) text += script.slice(p, end);
+				p = end > p ? end : p + 1;
+				continue;
+			}
+			if (collectText) text += "$";
+			p = n1;
+			continue;
+		}
+		if (ch === "`") {
+			const end = skipBalancedSpan(script, p + 1, { kind: "backtick", inDoubleQuote: true }, depth);
+			if (collectText) text += script.slice(p, end);
+			p = end > p ? end : p + 1;
+			continue;
+		}
+		if (collectText) text += ch;
+		p++;
+	}
+	return { text, nextIndex: p };
+}
+
+interface ScannedWord {
+	text: string;
+	isEnv: boolean;
+	quoted: boolean;
+	sawWord: boolean;
+	nextIndex: number;
+}
+
+function scanShellWord(script: string, start: number, collectText: boolean, depth = 0): ScannedWord {
+	let p = start;
+	let text = "";
+	let isEnv = false;
+	let envPrefixValid = true;
+	let quoted = false;
+	let sawWord = false;
+	while (p < script.length) {
+		p = skipCont(script, p);
+		if (p >= script.length) break;
+		const ch = script[p] ?? "";
+		if (ch === "#" && !sawWord) break;
+		if (isShellWordStop(ch)) break;
+		if (ch === "'") {
+			sawWord = true;
+			quoted = true;
+			if (!isEnv) envPrefixValid = false;
+			const end = script.indexOf("'", p + 1);
+			const close = end === -1 ? script.length : end;
+			if (collectText) text += script.slice(p + 1, close);
+			p = end === -1 ? script.length : end + 1;
+			continue;
+		}
+		if (ch === '"') {
+			sawWord = true;
+			quoted = true;
+			if (!isEnv) envPrefixValid = false;
+			const part = scanDoubleQuotedWordPart(script, p + 1, collectText, depth);
+			if (collectText) text += part.text;
+			p = part.nextIndex > p ? part.nextIndex : p + 1;
+			continue;
+		}
+		if (ch === "$") {
+			sawWord = true;
+			if (!isEnv) envPrefixValid = false;
+			const n1 = skipCont(script, p + 1);
+			const c1 = script[n1] ?? "";
+			if (c1 === "'") {
+				quoted = true;
+				const part = decodeAnsiCQuote(script, n1 + 1);
+				if (collectText) text += part.value;
+				p = part.nextIndex > p ? part.nextIndex : p + 1;
+				continue;
+			}
+			if (c1 === '"') {
+				quoted = true;
+				const part = scanDoubleQuotedWordPart(script, n1 + 1, collectText, depth);
+				if (collectText) text += part.text;
+				p = part.nextIndex > p ? part.nextIndex : p + 1;
+				continue;
+			}
+			if (c1 === "{" || c1 === "(") {
+				const end = scanDollarExpansion(script, p, depth);
+				if (collectText) text += script.slice(p, end);
+				p = end > p ? end : p + 1;
+				continue;
+			}
+			if (collectText) text += "$";
+			p = n1;
+			continue;
+		}
+		if (ch === "`") {
+			sawWord = true;
+			if (!isEnv) envPrefixValid = false;
+			const end = skipBalancedSpan(script, p + 1, { kind: "backtick", inDoubleQuote: false }, depth);
+			if (collectText) text += script.slice(p, end);
+			p = end > p ? end : p + 1;
+			continue;
+		}
+		if (ch === "\\" && p + 1 < script.length) {
+			sawWord = true;
+			quoted = true;
+			if (!isEnv) envPrefixValid = false;
+			if (collectText) text += script[p + 1] ?? "";
+			p += 2;
+			continue;
+		}
+		if (!isEnv && envPrefixValid) {
+			if (ch === "=" && sawWord) isEnv = true;
+			else if (!(sawWord ? isIdentChar(ch) : isIdentStart(ch))) envPrefixValid = false;
+		}
+		sawWord = true;
+		if (collectText) text += ch;
+		p++;
+	}
+	return { text, isEnv, quoted, sawWord, nextIndex: p };
 }
 
 function parseHeredocOperator(
 	script: string,
 	start: number,
+	depth = 0,
 ): { delimiter: string; stripTabs: boolean; quoted: boolean; nextIndex: number } | null {
-	if (script[start + 2] === "<") return null;
-	let p = start + 2;
+	const secondLt = skipCont(script, start + 1);
+	if (script[secondLt] !== "<") return null;
+	const afterLtLt = skipCont(script, secondLt + 1);
+	if (script[afterLtLt] === "<") return null;
 	let stripTabs = false;
-	if (script[p] === "-") {
+	let p = afterLtLt;
+	if (script[afterLtLt] === "-") {
 		stripTabs = true;
-		p++;
+		p = skipInlineSpaceAndContinuations(script, afterLtLt + 1);
+	} else {
+		p = skipInlineSpaceAndContinuations(script, afterLtLt);
 	}
-	p = skipInlineSpaceAndContinuations(script, p);
 	let delimiter = "";
-	let quote: "" | "'" | '"' = "";
 	let sawDelimiter = false;
 	let quoted = false;
 	while (p < script.length) {
+		p = skipCont(script, p);
+		if (p >= script.length) break;
 		const ch = script[p] ?? "";
-		if (quote === "'") {
-			if (ch === "'") quote = "";
-			else delimiter += ch;
-			p++;
+		if (ch === "#" && !sawDelimiter) break;
+		if (isShellWordStop(ch)) break;
+		if (ch === "'") {
+			sawDelimiter = true;
+			quoted = true;
+			const end = script.indexOf("'", p + 1);
+			const close = end === -1 ? script.length : end;
+			delimiter += script.slice(p + 1, close);
+			p = end === -1 ? script.length : end + 1;
 			continue;
 		}
-		if (quote === '"') {
-			if (ch === "\\" && p + 1 < script.length) {
-				if (script[p + 1] === "\r" && script[p + 2] === "\n") {
-					p += 3;
-				} else if (script[p + 1] === "\n") {
-					p += 2;
-				} else {
-					delimiter += script[p + 1] ?? "";
-					p += 2;
-				}
-			} else if (ch === '"') {
-				quote = "";
-				p++;
-			} else {
-				delimiter += ch;
-				p++;
+		if (ch === '"') {
+			sawDelimiter = true;
+			quoted = true;
+			const part = readDoubleQuotedLiteral(script, p + 1);
+			delimiter += part.value;
+			p = part.nextIndex > p ? part.nextIndex : p + 1;
+			continue;
+		}
+		if (ch === "$") {
+			const n1 = skipCont(script, p + 1);
+			const c1 = script[n1] ?? "";
+			if (c1 === "'") {
+				sawDelimiter = true;
+				quoted = true;
+				const part = decodeAnsiCQuote(script, n1 + 1);
+				delimiter += part.value;
+				p = part.nextIndex > p ? part.nextIndex : p + 1;
+				continue;
 			}
+			if (c1 === '"') {
+				sawDelimiter = true;
+				quoted = true;
+				const part = readDoubleQuotedLiteral(script, n1 + 1);
+				delimiter += part.value;
+				p = part.nextIndex > p ? part.nextIndex : p + 1;
+				continue;
+			}
+			if (c1 === "{" || c1 === "(") {
+				sawDelimiter = true;
+				const end = scanDollarExpansion(script, p, depth);
+				delimiter += script.slice(p, end);
+				p = end > p ? end : p + 1;
+				continue;
+			}
+			sawDelimiter = true;
+			delimiter += "$";
+			p = n1;
+			continue;
+		}
+		if (ch === "`") {
+			sawDelimiter = true;
+			const end = skipBalancedSpan(script, p + 1, { kind: "backtick", inDoubleQuote: false }, depth);
+			delimiter += script.slice(p, end);
+			p = end > p ? end : p + 1;
 			continue;
 		}
 		if (ch === "\\" && p + 1 < script.length) {
-			if (script[p + 1] === "\r" && script[p + 2] === "\n") {
-				p += 3;
-				continue;
-			}
-			if (script[p + 1] === "\n") {
-				p += 2;
-				continue;
-			}
 			sawDelimiter = true;
 			quoted = true;
 			delimiter += script[p + 1] ?? "";
 			p += 2;
 			continue;
 		}
-		if (ch === "'" || ch === '"') {
-			sawDelimiter = true;
-			quoted = true;
-			quote = ch;
-			p++;
-			continue;
-		}
-		if (ch === "#" && !sawDelimiter) break;
-		if (isShellWordStop(ch)) break;
 		sawDelimiter = true;
 		delimiter += ch;
 		p++;
@@ -425,130 +1059,50 @@ function consumeHeredocs(script: string, start: number, queue: readonly HeredocS
 	let p = start;
 	for (const { delimiter, stripTabs, quoted } of queue) {
 		let logicalLine = "";
+		let seenNonTab = false;
 		let tooLong = false;
 		while (p < script.length) {
 			const nl = script.indexOf("\n", p);
 			const lineEnd = nl === -1 ? script.length : nl;
 			let line = script.slice(p, lineEnd);
 			if (line.endsWith("\r")) line = line.slice(0, -1);
-			if (stripTabs) {
-				let s = 0;
-				while (s < line.length && line[s] === "\t") s++;
-				line = line.slice(s);
-			}
 			p = nl === -1 ? script.length : nl + 1;
-			if (!quoted && endsWithOddBackslashes(line)) {
-				const part = line.slice(0, -1);
-				if (!tooLong) {
-					if (logicalLine.length + part.length > delimiter.length) {
-						tooLong = true;
-						logicalLine = "";
-					} else {
-						logicalLine += part;
-					}
-				}
-				continue;
+			const isContinued = !quoted && endsWithOddBackslashes(line);
+			let content = isContinued ? line.slice(0, -1) : line;
+			if (stripTabs && !seenNonTab) {
+				let s = 0;
+				while (s < content.length && content[s] === "\t") s++;
+				content = content.slice(s);
 			}
+			if (content.length > 0) seenNonTab = true;
 			if (!tooLong) {
-				if (logicalLine.length + line.length === delimiter.length && logicalLine + line === delimiter) {
-					break;
+				if (logicalLine.length + content.length > delimiter.length) {
+					tooLong = true;
+					logicalLine = "";
+				} else {
+					logicalLine += content;
 				}
+			}
+			if (isContinued) continue;
+			if (!tooLong && logicalLine.length === delimiter.length && logicalLine === delimiter) {
+				break;
 			}
 			logicalLine = "";
+			seenNonTab = false;
 			tooLong = false;
 		}
 	}
 	return p;
 }
 
-function skipArithmetic(script: string, start: number): number {
-	let depth = 2;
-	let quote: "" | "'" | '"' = "";
-	for (let p = start; p < script.length; p++) {
-		const ch = script[p] ?? "";
-		if (quote === "'") {
-			if (ch === "'") quote = "";
-			continue;
-		}
-		if (quote === '"') {
-			if (ch === "\\" && p + 1 < script.length) p++;
-			else if (ch === '"') quote = "";
-			continue;
-		}
-		if (ch === "\\" && p + 1 < script.length) {
-			p++;
-			continue;
-		}
-		if (ch === "'" || ch === '"') {
-			quote = ch;
-			continue;
-		}
-		if (ch === "(") depth++;
-		else if (ch === ")") {
-			depth--;
-			if (depth === 0) return p + 1;
-		}
+function consumeShellWord(script: string, start: number, depth = 0): number {
+	const p = skipInlineSpaceAndContinuations(script, start);
+	const ch = script[p] ?? "";
+	if (ch === "<" || ch === ">") {
+		const n1 = skipCont(script, p + 1);
+		if (script[n1] === "(") return skipBalancedSpan(script, n1 + 1, makeCmdSubstFrame(), depth);
 	}
-	return script.length;
-}
-
-function consumeShellWord(script: string, start: number): number {
-	let p = skipInlineSpaceAndContinuations(script, start);
-	let quote: "" | "'" | '"' = "";
-	let sawWord = false;
-	while (p < script.length) {
-		const ch = script[p] ?? "";
-		if (quote === "'") {
-			if (ch === "'") quote = "";
-			p++;
-			continue;
-		}
-		if (quote === '"') {
-			if (ch === "\\" && p + 1 < script.length) {
-				if (script[p + 1] === "\r" && script[p + 2] === "\n") {
-					p += 3;
-				} else if (script[p + 1] === "\n") {
-					p += 2;
-				} else {
-					sawWord = true;
-					p += 2;
-				}
-			} else {
-				if (ch === '"') quote = "";
-				p++;
-			}
-			continue;
-		}
-		if (ch === "\\" && p + 1 < script.length) {
-			if (script[p + 1] === "\r" && script[p + 2] === "\n") {
-				p += 3;
-				continue;
-			}
-			if (script[p + 1] === "\n") {
-				p += 2;
-				continue;
-			}
-			sawWord = true;
-			p += 2;
-			continue;
-		}
-		if (ch === "$" && script[p + 1] === "(" && script[p + 2] === "(") {
-			sawWord = true;
-			p = skipArithmetic(script, p + 3);
-			continue;
-		}
-		if (ch === "'" || ch === '"') {
-			sawWord = true;
-			quote = ch;
-			p++;
-			continue;
-		}
-		if (ch === "#" && !sawWord) break;
-		if (isShellWordStop(ch)) break;
-		sawWord = true;
-		p++;
-	}
-	return p;
+	return scanShellWord(script, p, false, depth).nextIndex;
 }
 
 function isDigitsOnly(value: string): boolean {
@@ -564,31 +1118,8 @@ function splitShellCommands(script: string): ShellToken[][] {
 	const commands: ShellToken[][] = [];
 	const pendingHeredocs: HeredocSpec[] = [];
 	let current: ShellToken[] = [];
-	let text = "";
-	let inToken = false;
-	let quote: "" | "'" | '"' = "";
-	let envPrefixValid = true;
-	let isEnv = false;
 
-	const flushToken = (): void => {
-		if (!inToken) return;
-		current.push({ text, isEnv });
-		text = "";
-		inToken = false;
-		envPrefixValid = true;
-		isEnv = false;
-	};
-	const flushOrDropFd = (): void => {
-		if (inToken && !isEnv && isDigitsOnly(text)) {
-			text = "";
-			inToken = false;
-			envPrefixValid = true;
-			return;
-		}
-		flushToken();
-	};
 	const flushCommand = (): void => {
-		flushToken();
 		if (current.length > 0) {
 			commands.push(current);
 			current = [];
@@ -596,108 +1127,15 @@ function splitShellCommands(script: string): ShellToken[][] {
 	};
 
 	for (let i = 0; i < script.length; i++) {
+		i = skipCont(script, i);
+		if (i >= script.length) break;
 		const ch = script[i] ?? "";
-		const next = script[i + 1] ?? "";
-		if (quote === "'") {
-			if (ch === "'") quote = "";
-			else text += ch;
+		if (ch === "#") {
+			const nl = script.indexOf("\n", i + 1);
+			i = nl === -1 ? script.length : nl - 1;
 			continue;
 		}
-		if (quote === '"') {
-			if (ch === "\\" && i + 1 < script.length) {
-				if (next === "\r" && script[i + 2] === "\n") {
-					i += 2;
-				} else if (next === "\n") {
-					i++;
-				} else {
-					text += next;
-					i++;
-				}
-			} else if (ch === '"') {
-				quote = "";
-			} else {
-				text += ch;
-			}
-			continue;
-		}
-		if (ch === "\\" && i + 1 < script.length) {
-			if (next === "\r" && script[i + 2] === "\n") {
-				i += 2;
-				continue;
-			}
-			if (next === "\n") {
-				i++;
-				continue;
-			}
-			envPrefixValid = false;
-			inToken = true;
-			text += next;
-			i++;
-			continue;
-		}
-		if (ch === "$" && next === "(" && script[i + 2] === "(") {
-			const end = skipArithmetic(script, i + 3);
-			if (!isEnv) envPrefixValid = false;
-			inToken = true;
-			text += script.slice(i, end);
-			i = end - 1;
-			continue;
-		}
-		if (ch === "(" && !inToken && next === "(") {
-			const end = skipArithmetic(script, i + 2);
-			inToken = true;
-			envPrefixValid = false;
-			text += script.slice(i, end);
-			flushToken();
-			i = end - 1;
-			continue;
-		}
-		if (ch === "'" || ch === '"') {
-			if (!isEnv) envPrefixValid = false;
-			inToken = true;
-			quote = ch;
-			continue;
-		}
-		if (ch === "#" && !inToken) {
-			while (i + 1 < script.length && script[i + 1] !== "\n") i++;
-			continue;
-		}
-		if (ch === "<" && next === "<") {
-			flushOrDropFd();
-			if (script[i + 2] === "<") {
-				i = consumeShellWord(script, i + 3) - 1;
-				continue;
-			}
-			const parsed = parseHeredocOperator(script, i);
-			if (parsed) {
-				pendingHeredocs.push({
-					delimiter: parsed.delimiter,
-					stripTabs: parsed.stripTabs,
-					quoted: parsed.quoted,
-				});
-				i = parsed.nextIndex - 1;
-				continue;
-			}
-			i++;
-			continue;
-		}
-		if (ch === "&" && next === ">") {
-			flushToken();
-			const opEnd = script[i + 2] === ">" ? i + 3 : i + 2;
-			i = consumeShellWord(script, opEnd) - 1;
-			continue;
-		}
-		if (ch === "<" || ch === ">") {
-			flushOrDropFd();
-			const twoChar =
-				(ch === ">" && (next === ">" || next === "&" || next === "|")) ||
-				(ch === "<" && (next === "&" || next === ">"));
-			i = consumeShellWord(script, i + (twoChar ? 2 : 1)) - 1;
-			continue;
-		}
-		if (ch === "\r" && next === "\n") {
-			continue;
-		}
+		if (ch === "\r" && script[i + 1] === "\n") continue;
 		if (ch === "\n") {
 			flushCommand();
 			if (pendingHeredocs.length > 0) {
@@ -706,28 +1144,88 @@ function splitShellCommands(script: string): ShellToken[][] {
 			}
 			continue;
 		}
-		if (ch === " " || ch === "\t") {
-			flushToken();
-			continue;
-		}
-		if ((ch === "&" && next === "&") || (ch === "|" && next === "|")) {
-			flushCommand();
-			i++;
-			continue;
-		}
-		if (ch === ";" || ch === "|") {
+		if (ch === " " || ch === "\t") continue;
+		if (ch === ";") {
 			flushCommand();
 			continue;
 		}
-		if (!isEnv && envPrefixValid) {
-			if (ch === "=" && text.length > 0) {
-				isEnv = true;
-			} else if (!(text.length === 0 ? isIdentStart(ch) : isIdentChar(ch))) {
-				envPrefixValid = false;
+		if (ch === "(") {
+			const n1 = skipCont(script, i + 1);
+			if (script[n1] === "(") {
+				const end = skipBalancedSpan(script, n1 + 1, { kind: "arith", parenDepth: 0 });
+				current.push({ text: script.slice(i, end), isEnv: false });
+				i = Math.max(end, n1 + 1) - 1;
+				continue;
 			}
 		}
-		inToken = true;
-		text += ch;
+		if (ch === "|") {
+			flushCommand();
+			const n1 = skipCont(script, i + 1);
+			const c1 = script[n1] ?? "";
+			i = c1 === "|" || c1 === "&" ? n1 : n1 - 1;
+			continue;
+		}
+		if (ch === "&") {
+			const n1 = skipCont(script, i + 1);
+			const c1 = script[n1] ?? "";
+			if (c1 === ">") {
+				const n2 = skipCont(script, n1 + 1);
+				const opEnd = script[n2] === ">" ? n2 + 1 : n2;
+				i = Math.max(consumeShellWord(script, opEnd), opEnd) - 1;
+				continue;
+			}
+			flushCommand();
+			i = c1 === "&" ? n1 : n1 - 1;
+			continue;
+		}
+		if (ch === "<" || ch === ">") {
+			const n1 = skipCont(script, i + 1);
+			const c1 = script[n1] ?? "";
+			if (c1 === "(") {
+				const end = skipBalancedSpan(script, n1 + 1, makeCmdSubstFrame());
+				current.push({ text: script.slice(i, end), isEnv: false });
+				i = Math.max(end, n1 + 1) - 1;
+				continue;
+			}
+			if (ch === "<" && c1 === "<") {
+				const n2 = skipCont(script, n1 + 1);
+				if (script[n2] === "<") {
+					i = Math.max(consumeShellWord(script, n2 + 1), n2 + 1) - 1;
+					continue;
+				}
+				const parsed = parseHeredocOperator(script, i);
+				if (parsed) {
+					pendingHeredocs.push({
+						delimiter: parsed.delimiter,
+						stripTabs: parsed.stripTabs,
+						quoted: parsed.quoted,
+					});
+					i = parsed.nextIndex - 1;
+					continue;
+				}
+				i = script[n2] === "-" ? n2 : n2 - 1;
+				continue;
+			}
+			const twoChar =
+				(ch === ">" && (c1 === ">" || c1 === "&" || c1 === "|")) || (ch === "<" && (c1 === "&" || c1 === ">"));
+			const opEnd = twoChar ? n1 + 1 : n1;
+			i = Math.max(consumeShellWord(script, opEnd), opEnd) - 1;
+			continue;
+		}
+		const word = scanShellWord(script, i, true);
+		if (word.sawWord) {
+			const nextCh = script[word.nextIndex] ?? "";
+			const isFdRedir =
+				!word.quoted &&
+				!word.isEnv &&
+				isDigitsOnly(word.text) &&
+				(nextCh === "<" || nextCh === ">") &&
+				script[skipCont(script, word.nextIndex + 1)] !== "(";
+			if (!isFdRedir) {
+				current.push({ text: word.text, isEnv: word.isEnv });
+			}
+		}
+		i = (word.nextIndex > i ? word.nextIndex : i + 1) - 1;
 	}
 	flushCommand();
 	return commands;

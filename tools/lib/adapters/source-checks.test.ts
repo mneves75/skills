@@ -1152,4 +1152,75 @@ test("rust and java parity runners detect configured libraries and tasks", async
 		).pass,
 	).toBe(false);
 	expect(Date.now() - c10Start).toBeLessThan(500);
+
+	// Round 9 (B15-B18): unified POSIX/Bash lexer regressions (both Rust CI checks).
+	const r9Cases: readonly [string, boolean][] = [
+		// B15: strip leading tabs from assembled logical line in <<- heredocs
+		["cat <<-EOF\n\tEO\\\n\tF\ncargo test\nEOF\n", false],
+		["cat <<-EOF\n\t\tEO\\\nF\ncargo test\n", true],
+		["cat <<-EOF\n\\\n\tEOF\ncargo test\n", true],
+		["cat <<-EOF\n\t\\\nEOF\ncargo test\n", true],
+		["cat <<-''\n\t\t\ncargo test\n", true],
+		// B16: recognize operators split by unquoted line continuations
+		["cat <\\\n<EOF\ncargo test\nEOF\n", false],
+		["cat <\\\n<\\\n-EOF\n\tcargo test\n\tEOF\n", false],
+		["cargo <\\\n<\\\n<test\n", false],
+		["echo ok &\\\n& cargo test\n", true],
+		// B17: preserve literal backslashes inside double quotes per POSIX 2.2.3
+		['cat <<"E\\#OF"\nE#OF\ncargo test\nE\\#OF\n', false],
+		['cat <<"E\\$OF"\nE$OF\ncargo test\n', true],
+		['cargo "te\\st"\n', false],
+		// B18: balanced parameter, command, backtick, ANSI-C, and process-substitution boundaries
+		[`cargo test <<<${"$"}{v:-foo #bar} --help\n`, false],
+		[`cargo test <<<${"$"}{v:-foo --help bar}\n`, true],
+		[`cargo test <<<${"$"}{v:-${"$"}{w:-foo #bar}} --help\n`, false],
+		[`cargo test <<<"${"$"}{v:-'a}b'}" --help\n`, false],
+		['cargo test <<<$(echo "foo)bar") --help\n', false],
+		["cargo test <<<$(case x in a) echo hi;; esac) --help\n", false],
+		["cargo test <<<`echo foo bar` --help\n", false],
+		["cargo test <<<$'foo\\' #bar' --help\n", false],
+		["cargo test < <(echo foo --help)\n", true],
+		[`echo ${"$"}{v:-a; cargo test}\n`, false],
+	];
+	for (const [script, expected] of r9Cases) {
+		const block = script
+			.split("\n")
+			.map((l) => `      ${l}`)
+			.join("\n");
+		const files = {
+			"Cargo.toml": rustCargo,
+			".github/workflows/ci.yml": `steps:\n  - run: |\n${block}\n`,
+		};
+		expect((await run(rustAdapter, "ci-runs-tests", files)).pass).toBe(expected);
+		expect((await run(rustAdapter, "ci-tasks-aligned", files)).pass).toBe(expected);
+	}
+
+	// Adversarial linear-time and zero-stack-overflow probe (~160 KiB nested param, split '<', tab flood).
+	const r9PerfStart = Date.now();
+	const deepParam = `${"${a:-".repeat(20000)}${"}".repeat(20000)}`;
+	const splitLtFlood = `${"<\\\n".repeat(53000)}test`
+		.split("\n")
+		.map((l) => `      ${l}`)
+		.join("\n");
+	const tabHeredocFlood = `cat <<-EOF\n${"\t".repeat(160000)}EOF\ncargo test\n`;
+	expect(
+		(
+			await run(rustAdapter, "ci-runs-tests", {
+				"Cargo.toml": rustCargo,
+				".github/workflows/ci.yml": `steps:\n  - run: echo ${deepParam}\n  - run: |\n${splitLtFlood}\n`,
+			})
+		).pass,
+	).toBe(false);
+	expect(
+		(
+			await run(rustAdapter, "ci-runs-tests", {
+				"Cargo.toml": rustCargo,
+				".github/workflows/ci.yml": `steps:\n  - run: |\n${tabHeredocFlood
+					.split("\n")
+					.map((l) => `      ${l}`)
+					.join("\n")}\n`,
+			})
+		).pass,
+	).toBe(true);
+	expect(Date.now() - r9PerfStart).toBeLessThan(500);
 });
