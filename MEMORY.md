@@ -16,15 +16,14 @@ measure whether a *target* codebase is ready for agents.
 
 - **3.1.2 candidate** (after 3.1.1): `autoreview` and `full-stop` no longer let an agent downgrade
   a regression the change causes in an affected caller, or a reachable security flaw, because it is
-  rare. The same exceptions were in `council` 2.3.0 and left with its review mode in 3.0.0. Binding
-  results live in private gate records and the `v3.1.2` tag message.
-- **3.1.1** (PR #131, tag `v3.1.1`; after 3.1.0 `574fb96`): fixes `Q1` (`collectStepRuns` script deduplication),
+  rare. The same exceptions were in `council` 2.3.0 and left with its review mode in 3.0.0.
+- **3.1.1 candidate** (PR #131, based on 3.1.0 `574fb96`): fixes `Q1` (`collectStepRuns` script deduplication),
   `Q2b`/`Q2c` ($O(1)$ Gradle dry-run epoch tracking and `GradleExclusionIndex`), and `C-1d` (plus
   sibling linear-time rewrites in `skills/mneves-ship-deploy/scripts/release-contract-check.py`);
   adds permanent `mvn --val verify` and CPU-time linear-scaling regression tests; folds `v3.1.0`
   into `docs/readiness/ledger.md`; re-verifies orchestrator Defaults on `2026-12-28`; adds required
-  CI ruleset on `main`; and regenerates `site/`. Binding results live in private gate records and
-  the `v3.1.1` tag message.
+  CI ruleset on `main`; and regenerates `site/`. For each candidate, check the private gate
+  records and, after publication, the corresponding annotated tag for the binding result.
 - **3.1.0** (PR #120, merge `574fb96`, tag `v3.1.0`, tree `bdacdaf`, CI `52330042406`, Pages
   `52332502305`): completes actionable `plans/009` backlog and audit
   hardening (`NV-2` base-commit `pr-evidence`, `H-1` `pstack` `bun audit` + Dependabot entries, `H-5`/
