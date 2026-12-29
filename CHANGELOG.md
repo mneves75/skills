@@ -5,10 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [3.2.0] - 2026-12-29
+
+Adds the standalone Apache-2.0 `mneves-interaction-polish` skill synthesized from Shiply's `RT4EVCzqbpU` and hardened through `council` and two `autoreview` rounds (`26 -> 27` root skills, `32` catalog-eval cases), folds the `v3.1.1` binding result into the readiness ledger and `MEMORY.md`, re-verifies orchestrator Defaults on `2026-12-29`, and regenerates `site/`.
 
 ### Added
-- **`mneves-interaction-polish`** (`skills/mneves-interaction-polish/`, Apache-2.0): standalone five-lever interaction-feel audit and polish procedure for existing web and mobile apps—rendered-inset concentric corner radii, async-only 4-state action feedback (delayed loading indicator, stable width/height, real double-submit guard, truthful recovery copy) with race-safe reversible Undo and hover/focus pause, tone-calibrated stationary-hitbox tactile press and optional mobile haptics, collision-aware origin-anchored overlays (inert when closed), widget-specific ARIA contracts, and proven platform primitives with approval before installing—plus reduced-motion parity and live interactive verification (`references/patterns-and-rubric.md`). Updated `README.md`, `HOWTO.md`, `AGENTS.md`, `PRODUCT.md`, `docs/skill-ledger.md`, `docs/skill-routing.md`, `tools/install-profiles.json`, `tools/scripts/install-skills.test.py`, `tools/catalog-eval/cases.json` (positive + full-redesign negative control), and regenerated `site/` (`26 -> 27` root skills).
+- **`mneves-interaction-polish`** (`skills/mneves-interaction-polish/`, Apache-2.0): standalone five-lever interaction-feel audit and polish procedure for existing web and mobile apps—rendered-inset concentric corner radii, async-only 4-state action feedback (delayed loading indicator, stable width/height, real double-submit guard, truthful recovery copy) with server-reconciled reversible Undo and hover/focus pause, tone-calibrated stationary-hitbox tactile press and optional mobile haptics, collision-aware origin-anchored overlays (immediately keyboard-inert when closed), widget-specific ARIA contracts (conditional menu focus restoration), and proven maintained platform primitives (`Base UI Drawer`, qualified `react-modal-sheet`, approval before installing)—plus reduced-motion parity and mutation-safe live interactive verification (`references/patterns-and-rubric.md`). Updated `README.md`, `HOWTO.md`, `AGENTS.md`, `PRODUCT.md`, `docs/skill-ledger.md`, `docs/skill-routing.md`, `tools/install-profiles.json`, `tools/scripts/install-skills.test.py`, `tools/catalog-eval/cases.json` (positive + full-redesign negative control), and regenerated `site/` (`26 -> 27` root skills).
+
+### Changed
+- **Release docs & metadata**: re-verifies `skills/mneves-fable-orchestrator/SKILL.md` Defaults on `2026-12-29` with no model id or routing prose change; folds `v3.1.1` (`75c496cf`, PR #131) into `docs/readiness/ledger.md` and `MEMORY.md`; updates `VERSION`, `README.md`, and regenerates `site/`.
 
 ## [3.1.1] - 2026-12-28
 
