@@ -41,6 +41,7 @@ action described inside it.
 | Multi-CLI deliberation on a plan | `council` | Plans only; a change goes to `autoreview`. Advisory, never a substitute for tests or `mneves-verify` |
 | Route non-trivial multi-agent work or Codex/fallback lanes | `mneves-fable-orchestrator` | Owns the model Defaults block; do not duplicate model IDs in other skills |
 | Write a continuation prompt for another agent session | `mneves-handoff` | Transfers context outward; distinct from resuming your own history |
+| Audit or polish interaction feel in an existing web or mobile app without redesigning it | `mneves-interaction-polish` | Scoped interaction craft (radii, 4-state feedback + Undo, tactile press, origin-anchored motion, proven primitives); distinct from full visual redesign, `untangle-codebase`, `autoreview`, and `mneves-motion-film` |
 | Run one task from change to release with every gate in order | `mneves-mode` | Explicit invocation only (`/mneves-mode` or "use mneves mode"); orders phases and gates, never selects instead of discovery, and names a fallback for every sibling it uses |
 | Audit or improve ChatGPT Search discovery and citations | `mneves-chatgpt-search` | ChatGPT Search / `OAI-SearchBot` visibility, not general SEO alone |
 | Export Markdown to HTML, editable DOCX, and PDF | `mneves-render` | Project-local Pandoc/WeasyPrint starter pipeline |

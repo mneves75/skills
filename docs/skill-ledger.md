@@ -13,15 +13,15 @@ the skill; every collection skill is generated from the pinned sources in
 [`sources.json`](../collections/pstack/sources.json) and passes the Agent Skills reference
 validator inside the sync.
 
-The current root catalog has 26 skills. It is the 23 recorded in the historical refresh plus
+The current root catalog has 27 skills. It is the 23 recorded in the historical refresh plus
 `untangle-codebase` (1.46.0), `mneves-socratic-tutor` (1.47.0), `mneves-mode` (2.0.0), the five
-OpenBot-originated skills added in 2.4.0, `mneves-bot-mncode-bridge` (2.5.0) and
-`chaos-engineering` (2.8.0), minus the three retired in 2.0.0 (`mneves-eli5`,
-`mneves-socratic-tutor`, `mneves-superaudit`), minus the three YouTube format skills merged and the
-one skill archived in 3.0.0.
+OpenBot-originated skills added in 2.4.0, `mneves-bot-mncode-bridge` (2.5.0),
+`chaos-engineering` (2.8.0) and `mneves-interaction-polish` (3.2.0), minus the three retired
+in 2.0.0 (`mneves-eli5`, `mneves-socratic-tutor`, `mneves-superaudit`), minus the three YouTube
+format skills merged and the one skill archived in 3.0.0.
 The opening counts describe the historical refresh inventory.
 
-## Root skills (26)
+## Root skills (27)
 
 | Skill | Disposition | Reason and kept controls |
 |---|---|---|
@@ -36,6 +36,7 @@ The opening counts describe the historical refresh inventory.
 | `mneves-expert-review` | changed | Stress-tests drafts and decisions, explicitly not code diffs, so it does not compete with `autoreview`. 2.0.0 requires verifying every linked primary source supports its claim and cutting unconfirmed citations. |
 | `mneves-fable-orchestrator` | changed | Normative routing and the only model Defaults block. 2.0.0 disables DeepSeek (removing the economy fallback), adds worker-contract and prototype-first brief discipline, and keeps closed independent review gates. |
 | `mneves-handoff` | retained | Writes context for another agent; pstack's `recall` rebuilds your own. Different jobs. |
+| `mneves-interaction-polish` | added | Added in 3.2.0. Original Apache-2.0 five-lever interaction-feel audit and polish procedure synthesizing and hardening Shiply's *"How to Make Your App Worth Paying For"* (`RT4EVCzqbpU`): rendered-inset concentric radii, async-only 4-state feedback (delayed spinner, stable dimensions, real double-submit guard) with server-reconciled reversible Undo and hover/focus pause, stationary-hitbox tactile press/haptics, collision-aware origin and immediately keyboard-inert closed overlays, widget-specific ARIA contracts (conditional menu focus restoration), proven maintained cross-platform primitives (approval before install), reduced-motion parity, and mutation-safe live interactive verification. Read-only audit mode vs bounded polish mode. |
 | `mneves-mode` | changed | Added in 2.0.0. In 2.2.0 it becomes an explicit-only operator mode: frame, origin first, one `references/playbook-<phase>.md` per phase, and a fixed gate order from test first to release and cleanup. Third-party siblings are listed with source and fallback in `references/optional-siblings.md`; the hygiene check fails on any skill name that does not resolve. A no-router selection probe scored 68/68, so it carries no routing tie-breakers ([evidence](specs/mneves-mode-router/progress.md)). |
 | `mneves-motion-film` | retained | Distinct media pipeline with its own checks and tests; its scripts were hardened in 1.45.0 (H-M2 to H-M6), outside the pstack refresh. |
 | `mneves-production-readiness` | changed | Readiness gate; imports its security rows from `mneves-security` rather than re-auditing. 2.0.0 distinguishes code rollback from persistent-state rollback, checks preview writable bindings before negative controls, and treats pending observation windows as `NOT TESTED`. |
