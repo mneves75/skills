@@ -267,14 +267,18 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function collectStepRuns(steps: unknown, seen: Set<object>, out: string[]): void {
+function collectStepRuns(steps: unknown, seen: Set<object>, seenScripts: Set<string>, out: string[]): void {
 	if (!Array.isArray(steps) || seen.has(steps)) return;
 	seen.add(steps);
 	for (const step of steps) {
 		if (!isPlainRecord(step) || seen.has(step)) continue;
 		seen.add(step);
 		if (Object.hasOwn(step, "run") && typeof step["run"] === "string") {
-			out.push(step["run"]);
+			const run = step["run"];
+			if (!seenScripts.has(run)) {
+				seenScripts.add(run);
+				out.push(run);
+			}
 		}
 	}
 }
@@ -283,14 +287,15 @@ function extractWorkflowRunScripts(parsed: unknown): string[] {
 	if (!isPlainRecord(parsed)) return [];
 	const out: string[] = [];
 	const seen = new Set<object>([parsed]);
+	const seenScripts = new Set<string>();
 	if (Object.hasOwn(parsed, "steps")) {
-		collectStepRuns(parsed["steps"], seen, out);
+		collectStepRuns(parsed["steps"], seen, seenScripts, out);
 	}
 	if (Object.hasOwn(parsed, "runs")) {
 		const runs = parsed["runs"];
 		if (isPlainRecord(runs) && !seen.has(runs) && Object.hasOwn(runs, "steps")) {
 			seen.add(runs);
-			collectStepRuns(runs["steps"], seen, out);
+			collectStepRuns(runs["steps"], seen, seenScripts, out);
 		}
 	}
 	if (Object.hasOwn(parsed, "jobs")) {
@@ -302,7 +307,7 @@ function extractWorkflowRunScripts(parsed: unknown): string[] {
 				if (!isPlainRecord(job) || seen.has(job)) continue;
 				seen.add(job);
 				if (Object.hasOwn(job, "steps")) {
-					collectStepRuns(job["steps"], seen, out);
+					collectStepRuns(job["steps"], seen, seenScripts, out);
 				}
 			}
 		}

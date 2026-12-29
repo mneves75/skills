@@ -1442,6 +1442,7 @@ test("rust and java parity runners detect configured libraries and tasks", async
 		["mvn --metadata-update-policy daily verify", true],
 		["mvn --metadata-update-policy=daily verify", true],
 		["mvn --list-aliases verify", false],
+		["mvn --val verify", false],
 		["mvn -UM -UA verify", true],
 	] as const) {
 		const files = {
@@ -1468,3 +1469,76 @@ test("rust and java parity runners detect configured libraries and tasks", async
 		expect((await run(javaAdapter, "ci-tasks-aligned", files)).pass).toBe(true);
 	}
 });
+
+function elapsedCpuMs(start: NodeJS.CpuUsage): number {
+	const delta = process.cpuUsage(start);
+	return (delta.user + delta.system) / 1000;
+}
+
+test("Q1: repeated YAML aliases and mapping merges stay linear and preserve matches", async () => {
+	const bigEcho = `echo ${"a".repeat(32000)}`;
+	const aliasSteps = Array.from({ length: 8000 }, () => "  - run: *s").join("\n");
+	const negAlias = `steps:\n  - run: &s "${bigEcho}"\n${aliasSteps}\n`;
+	const posAlias = `${negAlias}  - run: cargo test\n`;
+	const mergeSteps = Array.from({ length: 4000 }, () => "  - <<: *t").join("\n");
+	const negMerge = `base: &t\n  run: "${bigEcho}"\nsteps:\n${mergeSteps}\n`;
+	const posMerge = `${negMerge}  - run: cargo test\n`;
+	const cargoToml = '[package]\nname = "demo"\nversion = "0.1.0"\n';
+
+	for (const [yaml, expected] of [
+		[negAlias, false],
+		[posAlias, true],
+		[negMerge, false],
+		[posMerge, true],
+	] as const) {
+		const cpuStart = process.cpuUsage();
+		const res = await run(rustAdapter, "ci-runs-tests", {
+			"Cargo.toml": cargoToml,
+			".github/workflows/ci.yml": yaml,
+		});
+		expect(res.pass).toBe(expected);
+		expect(elapsedCpuMs(cpuStart)).toBeLessThan(2000);
+	}
+}, 30_000);
+
+test("Q2b/Q2c: Gradle dry-run epochs and exclusion index stay linear and exact", async () => {
+	const buildGradle = "plugins { id 'java' }\n";
+	for (const [cmd, expected] of [
+		["./gradlew :a:test --test-dry-run test --no-test-dry-run", true],
+		["./gradlew test --test-dry-run :a:test --no-test-dry-run", true],
+		["./gradlew :test --test-dry-run test --no-test-dry-run", true],
+		["./gradlew check --test-dry-run test --no-test-dry-run", true],
+		["./gradlew :a:test :a:check --no-test-dry-run test --test-dry-run", false],
+		["./gradlew :a:check --no-test-dry-run test --test-dry-run", false],
+		["./gradlew :a:test --no-test-dry-run :a:check test --test-dry-run", false],
+	] as const) {
+		const res = await run(javaAdapter, "ci-runs-tests", {
+			"build.gradle": buildGradle,
+			".github/workflows/ci.yml": `steps:\n  - run: ${cmd}\n`,
+		});
+		expect(res.pass).toBe(expected);
+	}
+
+	const tasks = Array.from({ length: 12000 }, (_, i) => `:m${i}:test`);
+	const toggles = Array.from({ length: 8000 }, (_, i) =>
+		i % 2 === 0 ? "test --test-dry-run" : "test --no-test-dry-run",
+	);
+	const q2bCmd = `./gradlew ${tasks.join(" ")} ${toggles.join(" ")}`;
+	const exclAll = tasks.map((t) => `-x ${t}`);
+	const q2cAll = `./gradlew ${tasks.join(" ")} ${exclAll.join(" ")}`;
+	const q2cOne = `./gradlew ${tasks.join(" ")} ${exclAll.slice(0, -1).join(" ")}`;
+
+	for (const [cmd, expected] of [
+		[q2bCmd, true],
+		[q2cAll, false],
+		[q2cOne, true],
+	] as const) {
+		const cpuStart = process.cpuUsage();
+		const res = await run(javaAdapter, "ci-runs-tests", {
+			"build.gradle": buildGradle,
+			".github/workflows/ci.yml": `steps:\n  - run: ${cmd}\n`,
+		});
+		expect(res.pass).toBe(expected);
+		expect(elapsedCpuMs(cpuStart)).toBeLessThan(2000);
+	}
+}, 30_000);
