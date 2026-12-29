@@ -81,6 +81,8 @@ Report assessed scope/source, mode, evidence, blocking gaps, and ranked smallest
 the report path and exit status when the tool ran. A report run with the skip flags is not runtime proof.
 Stop when each requested assessment area has evidence or a precise blocker.
 
+For recurring agent tool or workflow failures, propose editable synthetic regression cases in the report. Only when remediation and execution are explicitly authorized, implement them with synthetic inputs, mocked responses, expected behavior, and scoring criteria: reproduce the original failure first, change one variable at a time, and retest held-out cases while leaving live prompts, accounts, and tools untouched.
+
 When context-file guidance is a proposed fix, read
 [references/context-file-template.md](references/context-file-template.md).
 

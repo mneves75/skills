@@ -42,7 +42,7 @@ Include:
 
 - Changed paths and starting/ending revision (when Git is available).
 - Problem-to-fix decisions and rejected alternatives.
-- Retained safety mechanisms and special cases with rationale.
+- Retained safety mechanisms, pre-edit mechanism-purpose challenges, and special cases with rationale (counting overlapping removed lines once so savings are never double-counted).
 - Actual commands and flow outcomes (baseline vs post-change, including bad inputs).
 - Per-criterion `PASS` / `FAIL` / `BLOCKED` status and independent review/acceptance results
   (distinguishing local checks from deployed proof and supplied skill text from native host

@@ -18,3 +18,7 @@
 
 3. **Fallback.** Name the missing skill and run direct read-only checks on the exact target.
    Label every dimension you could not check `NOT TESTED` or `BLOCKED`.
+4. **Measurement honesty.** Separate proposals, measured results, and projections, disclose
+   incomplete windows, compare claimed gains under equivalent controlled conditions (one heavy
+   benchmark per machine at a time), and never extrapolate spend from local CPU time or
+   double-count overlapping gains or deleted lines.

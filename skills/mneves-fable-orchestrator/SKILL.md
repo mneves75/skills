@@ -162,6 +162,9 @@ with the coordinator.
    deliverable quality. Caller choices and host policy override portable defaults.
    Add workers only for independent outputs or required review. Give concurrent writers
    disjoint paths and isolated worktrees. Never disturb another writer's pending changes.
+   Size parallel concurrency to available RAM and disk, and run at most one heavy benchmark per
+   machine at a time. The coordinator is the sole delivery owner: workers never publish branches,
+   PRs, comments, or releases.
 3. Set a return condition. On a failed assumption, repeated failure or scope change, the worker
    returns evidence. The coordinator narrows the diagnosis or revises the plan, then sends
    only the correction to the same capable worker. Escalate only the unresolved part. Keep
@@ -199,7 +202,7 @@ and hard constraints verbatim. Fill in this brief once, without forwarding the t
 Goal and ownership — outcome, repository, revision, exact paths, callers and behavior to keep.
 Evidence — observation, expected behavior and smallest reproducer.
 Limits — shared tree, preserve others' changes. No subagents, advisor, cross-session memory,
-PR watching or unauthorized external writes. Use bounded reads. Resolve reversible details
+PR watching, branch/PR/comment/release publication, or unauthorized external writes. Use bounded reads. Resolve reversible details
 by small experiments. Return product questions, permission stops and failed assumptions.
 Frontend review — inspect desktop and narrow-screen captures. Report missing views as
 coverage gaps. For clipping, give the width, impact and reproduction.
@@ -227,6 +230,9 @@ Inspect the cited artifact and reconcile the strongest counterexample; a missing
 an unused instruction is not proof of a workflow defect. Check the format and coverage of a
 collector before making absence claims. Label measured facts, estimates and unknowns; do not
 infer savings from instruction size or attribute total session usage to one task without proof.
+Separate proposals, measured results, and projections; never extrapolate monetary spend from
+local CPU time or sum overlapping gains; and re-measure the combined final change set before
+accepting aggregate improvement claims.
 Retrieve bounded relevant excerpts, keeping full critical output locally when needed.
 
 Use an independent fresh-context review when risk, the repository, or the user requires it; it
