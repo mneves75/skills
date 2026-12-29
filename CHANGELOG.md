@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.1.2] - 2026-12-28
+
+Stops two review skills from telling an agent to downgrade a real regression or a reachable security flaw because it is rare.
+
+### Fixed
+- **Severity exceptions in review loops**: `autoreview` and `full-stop` no longer let an agent mark a regression the change causes, or a security flaw an attacker can reach, as low priority because it is rare or on another code path. A regression in a caller the change affects keeps its grade, and a reachable security flaw is graded by its impact. A code path the change does not affect stays low priority. `council` carried the same two exceptions in 2.3.0, until 3.0.0 moved code review out of it.
+
+### Changed
+- **Release docs and metadata**: updates `VERSION`, `README.md` and `MEMORY.md`, and regenerates `site/`. The orchestrator Defaults keep the `2026-12-28` verification date from 3.1.1, with no model id or routing text change.
+
 ## [3.1.1] - 2026-12-28
 
 Eliminates quadratic worst-case paths found in the v3.1.0 full security audit (`Q1`, `Q2b`/`Q2c`, `C-1d` and sibling regexes in `release-contract-check.py`), adds the permanent `mvn --val verify` regression row, folds the `v3.1.0` binding result into the readiness ledger, and documents required CI checks on `main`.
