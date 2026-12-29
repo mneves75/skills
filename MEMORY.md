@@ -17,7 +17,9 @@ measure whether a *target* codebase is ready for agents.
 - **3.1.2 candidate** (after 3.1.1): `autoreview` and `full-stop` no longer let an agent downgrade
   a regression the change causes in an affected caller, or a reachable security flaw, because it is
   rare. The same exceptions were in `council` 2.3.0 and left with its review mode in 3.0.0.
-- **3.1.1 candidate** (PR #131, based on 3.1.0 `574fb96`): fixes `Q1` (`collectStepRuns` script deduplication),
+  This candidate records the 3.1.1 production result in `docs/readiness/ledger.md`.
+- **3.1.1** (PR #131, merge `75c496c`, tag `v3.1.1`, tree `c2a5c53`, CI `52432601976`, Pages
+  `52434402051`): fixes `Q1` (`collectStepRuns` script deduplication),
   `Q2b`/`Q2c` ($O(1)$ Gradle dry-run epoch tracking and `GradleExclusionIndex`), and `C-1d` (plus
   sibling linear-time rewrites in `skills/mneves-ship-deploy/scripts/release-contract-check.py`);
   adds permanent `mvn --val verify` and CPU-time linear-scaling regression tests; folds `v3.1.0`
