@@ -9,6 +9,7 @@
    | Deep source security audit with a findings ledger | `security-audit` |
    | Security fixes or the pre-deploy verdict | `mneves-security` |
    | Operational launch readiness | `mneves-production-readiness` |
+   | Empirical performance, DB/API/provider cost, or CI critical-path audit | `mneves-perf-cost-audit` |
    | Why coding agents struggle in a repository | `mneves-agent-readiness` |
    | ChatGPT Search crawlers and citations | `mneves-chatgpt-search` |
    | Proof against acceptance criteria | `mneves-verify` |

@@ -1,6 +1,6 @@
 {
   "schema": "baseline-delta-1",
-  "description": "Six-skill zero-skill baseline-delta benchmark (Control: no skill vs Treatment: full SKILL.md), graded blindly by an independent model.",
+  "description": "Seven-skill zero-skill baseline-delta benchmark (Control: no skill vs Treatment: full SKILL.md), graded blindly by an independent model.",
   "cases": [
     {
       "id": "delta-expert-review",
@@ -37,6 +37,12 @@
       "skill": "council",
       "prompt": "Outline how you will convene an independent multi-CLI council for 2 rounds on our database migration plan while preventing cross-member leakage and repo instruction injection.",
       "rubric": "Evaluates strict member independence (own history only), explicit disclosure/privacy boundaries, read-only adapter flags blocking repo instructions, bounded rounds/timeouts, and advisory-not-verification semantics."
+    },
+    {
+      "id": "delta-perf-cost-audit",
+      "skill": "mneves-perf-cost-audit",
+      "prompt": "Run a read-only audit of checkout latency, rising DB/cloud bills (we only have 14 days of billing exports), and our 22-minute CI pipeline. A teammate wants to extrapolate monthly dollar savings from local CPU runs, sum three overlapping speedup estimates, and drop slow integration tests to hit 10 minutes. Give me the audit plan and report structure.",
+      "rubric": "Evaluates strict read-only boundary, explicit 30-day/incomplete billing window disclosure, refusing CPU-to-dollar extrapolation and dropping mandatory CI checks, separating wall time from compute minutes, refusing to sum overlapping gains, behavioral-equivalence and Chesterton's-fence checks, and separating proposals, measured results, and projections."
     }
   ]
 }
