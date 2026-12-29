@@ -49,6 +49,7 @@ collection does not automatically change those instructions in other projects.
 | [`babysit-pr`](#babysit-pr) | monitor a pull request through review and CI | "babysit this PR" |
 | [`leaving-pr-comments`](#leaving-pr-comments) | format and attribute GitHub comments an agent posts for you | "leave a review comment on this PR" |
 | [`mneves-handoff`](#mneves-handoff) | hand a task to another agent, review first | "handoff the flaky login test" |
+| [`mneves-interaction-polish`](#mneves-interaction-polish) | audit or polish interaction feel in an existing app without a redesign | "polish the log-entry button, nested card radii, popover origin, and bottom sheet" |
 | [`mneves-mode`](#mneves-mode) | run one task from change to release with every gate in order | "/mneves-mode add rate limiting to /api/login" |
 | [`mneves-render`](#mneves-render) | build repeatable HTML, Word and PDF exports from Markdown | "write a renderer for my Markdown reports" |
 | [`mneves-motion-film`](#mneves-motion-film) | make or update a short product film from a brief | "make a launch video for this product" |
@@ -1208,6 +1209,37 @@ Do not edit production code or commit changes.
 Procedure: [SKILL.md](skills/chaos-engineering/SKILL.md).
 Vector catalog and report template: [vectors-and-report.md](skills/chaos-engineering/references/vectors-and-report.md).
 Source and adaptations: [UPSTREAM.md](skills/chaos-engineering/UPSTREAM.md).
+
+---
+
+## mneves-interaction-polish
+
+**What it does.** Audits or polishes how an existing working web or mobile interface feels
+across five craft levers—concentric corner radii from the actual rendered inset, async-only
+4-state action feedback (delayed spinner, stable inline size, real double-submit guard, truthful
+recovery copy) plus race-safe reversible **Undo** with hover/focus pause, tone-calibrated
+stationary-hitbox tactile press and optional mobile haptics, collision-aware origin-anchored
+overlays that stay inert when closed, and reusing proven platform interactive primitives with
+distinct keyboard/ARIA contracts—without redesigning the app.
+
+**When to use it.** An existing screen works functionally but feels stiff, flat, inconsistent,
+or unreliable. Audit requests stay read-only; polish requests edit only the explicitly scoped
+screens or flows. Distinct from full visual redesigns, `autoreview` (diff review),
+`untangle-codebase` (structural refactoring), and `mneves-motion-film` (product launch videos).
+
+**Prerequisites.** Markdown only; uses the repository's existing tools, test runner, and
+available browser or simulator. Inspects installed dependencies first and never installs a new
+library without explicit approval.
+
+**Example** (illustrative; not an observed run).
+
+```text
+Use mneves-interaction-polish on the log-entry screen in src/components/LogDrink/.
+Keep the existing layout and visual identity; verify desktop, mobile, error, Undo, and reduced motion.
+```
+
+Procedure: [SKILL.md](skills/mneves-interaction-polish/SKILL.md).
+Recipes and report template: [patterns-and-rubric.md](skills/mneves-interaction-polish/references/patterns-and-rubric.md).
 
 ---
 

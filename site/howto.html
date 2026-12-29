@@ -91,6 +91,7 @@ blockquote{margin:0 0 1rem;padding:.25rem 1rem;border-left:3px solid var(--rule)
 <li><a href="#mneves-openbot-routine-pre-wake-checks">mneves-openbot-routine-pre-wake-checks</a></li>
 <li><a href="#mneves-bot-mncode-bridge">mneves-bot-mncode-bridge</a></li>
 <li><a href="#chaos-engineering">chaos-engineering</a></li>
+<li><a href="#mneves-interaction-polish">mneves-interaction-polish</a></li>
 <li><a href="#pstack-collection">pstack collection</a></li>
 <li><a href="#combining-them">Combining them</a></li>
 </ol></nav>
@@ -122,6 +123,7 @@ blockquote{margin:0 0 1rem;padding:.25rem 1rem;border-left:3px solid var(--rule)
 <li><a href="#mneves-openbot-routine-pre-wake-checks">mneves-openbot-routine-pre-wake-checks</a></li>
 <li><a href="#mneves-bot-mncode-bridge">mneves-bot-mncode-bridge</a></li>
 <li><a href="#chaos-engineering">chaos-engineering</a></li>
+<li><a href="#mneves-interaction-polish">mneves-interaction-polish</a></li>
 <li><a href="#pstack-collection">pstack collection</a></li>
 <li><a href="#combining-them">Combining them</a></li>
 </ol></details></nav>
@@ -212,6 +214,11 @@ collection does not automatically change those instructions in other projects.</
 <td><a href="#mneves-handoff"><code>mneves-handoff</code></a></td>
 <td>hand a task to another agent, review first</td>
 <td>&quot;handoff the flaky login test&quot;</td>
+</tr>
+<tr>
+<td><a href="#mneves-interaction-polish"><code>mneves-interaction-polish</code></a></td>
+<td>audit or polish interaction feel in an existing app without a redesign</td>
+<td>&quot;polish the log-entry button, nested card radii, popover origin, and bottom sheet&quot;</td>
 </tr>
 <tr>
 <td><a href="#mneves-mode"><code>mneves-mode</code></a></td>
@@ -1244,6 +1251,28 @@ branch or ticket), discards redundant or inconclusive tests, and delivers the re
 <p>Procedure: <a href="https://github.com/mneves75/skills/blob/main/skills/chaos-engineering/SKILL.md">SKILL.md</a>.
 Vector catalog and report template: <a href="https://github.com/mneves75/skills/blob/main/skills/chaos-engineering/references/vectors-and-report.md">vectors-and-report.md</a>.
 Source and adaptations: <a href="https://github.com/mneves75/skills/blob/main/skills/chaos-engineering/UPSTREAM.md">UPSTREAM.md</a>.</p>
+<hr>
+<h2 id="mneves-interaction-polish">mneves-interaction-polish</h2>
+<p><strong>What it does.</strong> Audits or polishes how an existing working web or mobile interface feels
+across five craft levers—concentric corner radii from the actual rendered inset, async-only
+4-state action feedback (delayed spinner, stable inline size, real double-submit guard, truthful
+recovery copy) plus race-safe reversible <strong>Undo</strong> with hover/focus pause, tone-calibrated
+stationary-hitbox tactile press and optional mobile haptics, collision-aware origin-anchored
+overlays that stay inert when closed, and reusing proven platform interactive primitives with
+distinct keyboard/ARIA contracts—without redesigning the app.</p>
+<p><strong>When to use it.</strong> An existing screen works functionally but feels stiff, flat, inconsistent,
+or unreliable. Audit requests stay read-only; polish requests edit only the explicitly scoped
+screens or flows. Distinct from full visual redesigns, <code>autoreview</code> (diff review),
+<code>untangle-codebase</code> (structural refactoring), and <code>mneves-motion-film</code> (product launch videos).</p>
+<p><strong>Prerequisites.</strong> Markdown only; uses the repository&#39;s existing tools, test runner, and
+available browser or simulator. Inspects installed dependencies first and never installs a new
+library without explicit approval.</p>
+<p><strong>Example</strong> (illustrative; not an observed run).</p>
+<pre tabindex="0"><code class="language-text">Use mneves-interaction-polish on the log-entry screen in src/components/LogDrink/.
+Keep the existing layout and visual identity; verify desktop, mobile, error, Undo, and reduced motion.
+</code></pre>
+<p>Procedure: <a href="https://github.com/mneves75/skills/blob/main/skills/mneves-interaction-polish/SKILL.md">SKILL.md</a>.
+Recipes and report template: <a href="https://github.com/mneves75/skills/blob/main/skills/mneves-interaction-polish/references/patterns-and-rubric.md">patterns-and-rubric.md</a>.</p>
 <hr>
 <h2 id="pstack-collection">pstack collection</h2>
 <p><a href="https://github.com/mneves75/skills/blob/main/collections/pstack/"><code>collections/pstack</code></a> adds 43 skills from Lauren Tan&#39;s pstack. It is not

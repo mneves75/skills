@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **`mneves-interaction-polish`** (`skills/mneves-interaction-polish/`, Apache-2.0): standalone five-lever interaction-feel audit and polish procedure for existing web and mobile apps—rendered-inset concentric corner radii, async-only 4-state action feedback (delayed loading indicator, stable width/height, real double-submit guard, truthful recovery copy) with race-safe reversible Undo and hover/focus pause, tone-calibrated stationary-hitbox tactile press and optional mobile haptics, collision-aware origin-anchored overlays (inert when closed), widget-specific ARIA contracts, and proven platform primitives with approval before installing—plus reduced-motion parity and live interactive verification (`references/patterns-and-rubric.md`). Updated `README.md`, `HOWTO.md`, `AGENTS.md`, `PRODUCT.md`, `docs/skill-ledger.md`, `docs/skill-routing.md`, `tools/install-profiles.json`, `tools/scripts/install-skills.test.py`, `tools/catalog-eval/cases.json` (positive + full-redesign negative control), and regenerated `site/` (`26 -> 27` root skills).
+
 ## [3.1.1] - 2026-12-28
 
 Eliminates quadratic worst-case paths found in the v3.1.0 full security audit (`Q1`, `Q2b`/`Q2c`, `C-1d` and sibling regexes in `release-contract-check.py`), adds the permanent `mvn --val verify` regression row, folds the `v3.1.0` binding result into the readiness ledger, and documents required CI checks on `main`.
