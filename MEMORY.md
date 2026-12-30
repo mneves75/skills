@@ -14,7 +14,21 @@ measure whether a *target* codebase is ready for agents.
 
 ## Where things stand
 
-- **3.1.1 candidate** (after 3.1.0 `574fb96`): fixes `Q1` (`collectStepRuns` script deduplication),
+- **3.3.0 candidate** (after 3.2.0 `479b037`): adds standalone Apache-2.0
+  `mneves-perf-cost-audit` (`27 -> 28` root skills, `34` catalog-eval cases, `14` hard `71`-skill
+  cases, `7` baseline-delta cases); folds single-source delivery, measurement-honesty,
+  flakiness-budget, synthetic-regression, and Chesterton's-fence rules into 7 existing skill files
+  (`council` + 2 `gpt-6.3-astra` review rounds); folds `v3.2.0` into `docs/readiness/ledger.md`;
+  keeps orchestrator Defaults verified on `2026-12-29`; updates `VERSION`/`README.md`; and
+  regenerates `site/`. Binding results live in private gate records and the `v3.3.0` tag message.
+- **3.2.0** (PR #134, merge `479b037`, tag `v3.2.0`, tree `a914c66`, CI `52605124207`, Pages
+  `52607240932`): adds standalone Apache-2.0
+  `mneves-interaction-polish` (`RT4EVCzqbpU`, hardened through `council` and 2 `autoreview` rounds;
+  `26 -> 27` root skills, `32` catalog-eval cases); folds `v3.1.1` into `docs/readiness/ledger.md`;
+  re-verifies orchestrator Defaults on `2026-12-29`; updates `VERSION`/`README.md`; and regenerates
+  `site/`. Binding results live in private gate records and the `v3.2.0` tag message.
+- **3.1.1** (PR #131, merge `75c496c`, tag `v3.1.1`, tree `c2a5c53`, CI `52432601976`, Pages
+  `52434402051`): fixes `Q1` (`collectStepRuns` script deduplication),
   `Q2b`/`Q2c` ($O(1)$ Gradle dry-run epoch tracking and `GradleExclusionIndex`), and `C-1d` (plus
   sibling linear-time rewrites in `skills/mneves-ship-deploy/scripts/release-contract-check.py`);
   adds permanent `mvn --val verify` and CPU-time linear-scaling regression tests; folds `v3.1.0`

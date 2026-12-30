@@ -28,6 +28,7 @@ Users install with `npx skills@latest add mneves75/skills` or a plain `git clone
 │   ├── mneves-chatgpt-search/     # ChatGPT discovery, crawler access, citations and referral attribution
 │   ├── mneves-expert-review/      # Expert-panel review/optimization pass
 │   ├── mneves-handoff/            # Discussion-first handoff prompt for another agent (MIT, adapted)
+│   ├── mneves-interaction-polish/ # Interaction craft audit & polish across 5 feel levers (+ references/)
 │   ├── mneves-mode/               # Explicit operator mode (/mneves-mode): phase order, gates, playbooks
 │   ├── mneves-render/             # Project-local Markdown -> HTML, editable DOCX and PDF
 │   ├── mneves-motion-film/        # Product film from a brief: facts, music, Remotion, checks (+ scripts/, tests/)
@@ -86,8 +87,8 @@ python3 tools/scripts/check-pr-evidence.py --policy .github/pr-risk-policy.json 
 python3 tools/scripts/check-pr-evidence.test.py  # unit + temp-repo git E2E tests for PR evidence guard
 python3 tools/scripts/skill-route-hook.py --config .claude/skill-triggers.json  # PreToolUse JIT skill/rule hook (reads JSON on stdin)
 python3 tools/scripts/skill-route-hook.test.py   # unit + CLI tests for JIT skill-route hook
-python3 tools/scripts/catalog-eval.py check   # 32-case routing confusion-matrix cases valid against skills/ (no model call)
-python3 tools/scripts/catalog-eval.py check --include-pstack --cases tools/catalog-eval/cases-hard.json  # 14-case 70-skill hard routing check
+python3 tools/scripts/catalog-eval.py check   # 34-case routing confusion-matrix cases valid against skills/ (no model call)
+python3 tools/scripts/catalog-eval.py check --include-pstack --cases tools/catalog-eval/cases-hard.json  # 14-case 71-skill hard routing check
 python3 tools/scripts/catalog-eval.py check --include-pstack --cases tools/catalog-eval/cases-router.json  # 68 frozen mneves-mode router cases valid (no model call)
 python3 tools/scripts/catalog-eval.test.py    # catalog-eval checks and `run` against fake claude/codex (no quota)
 python3 tools/scripts/baseline-delta-eval.py check  # 7-case blinded zero-skill baseline-delta cases valid (no model call)

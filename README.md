@@ -1,6 +1,6 @@
 # Skills
 
-![Version](https://img.shields.io/badge/version-3.1.1-blue)
+![Version](https://img.shields.io/badge/version-3.3.0-blue)
 ![License](https://img.shields.io/badge/license-Apache--2.0%20%2B%20MIT-green)
 ![CI](https://github.com/mneves75/skills/actions/workflows/ci.yml/badge.svg)
 ![Claude Code](https://img.shields.io/badge/Claude%20Code-compatible-purple)
@@ -36,6 +36,7 @@ artifacts.
 | [mneves-agent-readiness](skills/mneves-agent-readiness/) | Evaluate codebase readiness for AI agents: 9 pillars, maturity levels L1–L5, local-only |
 | [mneves-expert-review](skills/mneves-expert-review/) | Scoped stress test: objective, first principles, relevant research, one combined challenge, distinct alternatives, improved deliverable |
 | [mneves-handoff](skills/mneves-handoff/) | Clipboard-ready, path-free prompt that hands a task to another agent for independent review and discussion first |
+| [mneves-interaction-polish](skills/mneves-interaction-polish/) | Audit or polish interaction feel in an existing web or mobile app (concentric radii, 4-state feedback with undo, tactile press, origin-anchored motion, proven UI primitives) without a redesign |
 | [mneves-mode](skills/mneves-mode/) | Explicit operator mode (`/mneves-mode` or "use mneves mode") that frames a task, orders its phases from change to release, and runs each gate through the installed skill or a stated fallback |
 | [mneves-render](skills/mneves-render/) | Build project-local Markdown renderers for HTML, editable DOCX and PDF, with shared design, tested starter templates and content/visual verification |
 | [mneves-motion-film](skills/mneves-motion-film/) | Make a short product film from a brief: text quoted from the product's pages, synthesized music on a beat grid, Remotion render, and scripted checks for facts, contrast, loudness, codecs and audio sync, reviewed by a fresh reviewer for up to five rounds, then delivered with any open problem listed |

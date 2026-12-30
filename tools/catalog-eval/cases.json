@@ -1,6 +1,6 @@
 {
   "schema": "catalog-eval-1",
-  "description": "Frozen 32-case routing confusion-matrix benchmark over live skills/*/SKILL.md metadata (names + descriptions only).",
+  "description": "Frozen 34-case routing confusion-matrix benchmark over live skills/*/SKILL.md metadata (names + descriptions only).",
   "cases": [
     {
       "id": "sec-pre-deploy-gate",
@@ -257,6 +257,22 @@
       "expected": ["mneves-perf-cost-audit"],
       "forbidden": ["mneves-production-readiness", "untangle-codebase", "security-audit", "chaos-engineering"],
       "notes": "Read-only DB/API cost and idle-work audit belongs to mneves-perf-cost-audit."
+    },
+    {
+      "id": "interaction-polish-feel",
+      "cluster": "workflow-specialists",
+      "prompt": "Audit and polish the interaction feel of this existing screen without redesigning it: fix nested card corner radii, add 4-state loading/error/undo feedback on the log button, add subtle tactile press feedback, anchor the settings popover to its trigger, and replace the snap-only bottom sheet with a draggable primitive.",
+      "expected": ["mneves-interaction-polish"],
+      "forbidden": ["untangle-codebase", "autoreview", "mneves-motion-film", "none"],
+      "notes": "Five-lever interaction craft polish on an existing working app belongs to mneves-interaction-polish."
+    },
+    {
+      "id": "neg-full-redesign",
+      "cluster": "negative-control",
+      "prompt": "Rebrand our entire SaaS marketing site from scratch with a new visual identity, color palette, typography, and landing-page layout.",
+      "expected": ["none"],
+      "forbidden": ["mneves-interaction-polish", "mneves-motion-film", "untangle-codebase"],
+      "notes": "A full visual redesign of a marketing site must not trigger mneves-interaction-polish."
     }
   ]
 }
