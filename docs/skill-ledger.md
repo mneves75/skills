@@ -13,15 +13,16 @@ the skill; every collection skill is generated from the pinned sources in
 [`sources.json`](../collections/pstack/sources.json) and passes the Agent Skills reference
 validator inside the sync.
 
-The current root catalog has 27 skills. It is the 23 recorded in the historical refresh plus
+The current root catalog has 28 skills. It is the 23 recorded in the historical refresh plus
 `untangle-codebase` (1.46.0), `mneves-socratic-tutor` (1.47.0), `mneves-mode` (2.0.0), the five
 OpenBot-originated skills added in 2.4.0, `mneves-bot-mncode-bridge` (2.5.0),
-`chaos-engineering` (2.8.0) and `mneves-interaction-polish` (3.2.0), minus the three retired
-in 2.0.0 (`mneves-eli5`, `mneves-socratic-tutor`, `mneves-superaudit`), minus the three YouTube
-format skills merged and the one skill archived in 3.0.0.
+`chaos-engineering` (2.8.0), `mneves-interaction-polish` (3.2.0) and `mneves-perf-cost-audit`
+(3.3.0), minus the three retired in 2.0.0 (`mneves-eli5`, `mneves-socratic-tutor`,
+`mneves-superaudit`), minus the three YouTube format skills merged and the one skill archived in
+3.0.0.
 The opening counts describe the historical refresh inventory.
 
-## Root skills (27)
+## Root skills (28)
 
 | Skill | Disposition | Reason and kept controls |
 |---|---|---|
@@ -40,6 +41,7 @@ The opening counts describe the historical refresh inventory.
 | `mneves-mode` | changed | Added in 2.0.0. In 2.2.0 it becomes an explicit-only operator mode: frame, origin first, one `references/playbook-<phase>.md` per phase, and a fixed gate order from test first to release and cleanup. Third-party siblings are listed with source and fallback in `references/optional-siblings.md`; the hygiene check fails on any skill name that does not resolve. A no-router selection probe scored 68/68, so it carries no routing tie-breakers ([evidence](specs/mneves-mode-router/progress.md)). |
 | `mneves-motion-film` | retained | Distinct media pipeline with its own checks and tests; its scripts were hardened in 1.45.0 (H-M2 to H-M6), outside the pstack refresh. |
 | `mneves-production-readiness` | changed | Readiness gate; imports its security rows from `mneves-security` rather than re-auditing. 2.0.0 distinguishes code rollback from persistent-state rollback, checks preview writable bindings before negative controls, and treats pending observation windows as `NOT TESTED`. |
+| `mneves-perf-cost-audit` | added | Strictly read-only, single-objective empirical audit of app/infra performance, database/API/provider cost, and CI critical paths (+ `references/diagnostics-and-report.md`). Never edits code, prunes tests, or opens PRs; distinct from retired multi-mode `mneves-superaudit`, `mneves-production-readiness`, `untangle-codebase`, and `mneves-agent-readiness`. |
 | `mneves-render` | retained | Distinct Markdown export pipeline with Pandoc acceptance tests. |
 | `mneves-security` | changed | Owns remediation, privacy/OWASP launch readiness and the exact-candidate deploy verdict; routes a requested deep source audit to `security-audit` and treats its records as candidate evidence, never as a gate. 2.0.0 slims `SKILL.md` by extracting `references/deploy-gate.md`. |
 | `mneves-ship-deploy` | changed | Release sequence and contract checks; requires the security gate first. 2.0.0 extracts detailed phase checklists into `references/phases.md` and adds candidate/artifact identity, preview writable-binding, observation-window, and persistent-state rollback checks. |

@@ -32,6 +32,7 @@ action described inside it.
 | Run a deep, read-only, six-phase coverage-led source security audit | `security-audit` | Strictly read-only with Node validators; never edits code and never replaces the `mneves-security` deploy gate |
 | Deploy to an explicitly authorized environment | `mneves-ship-deploy` | Security and readiness gates apply before deployment |
 | Assess operational launch or deployment readiness | `mneves-production-readiness` | A general critique of a plan may use `mneves-expert-review`; choose by the requested evidence |
+| Audit app performance, DB/API/provider cost, or CI critical paths (read-only) | `mneves-perf-cost-audit` | Strictly read-only diagnostic report; never edits code, cleans up tests, or opens PRs; distinct from launch readiness (`mneves-production-readiness`), agent DX (`mneves-agent-readiness`), structural refactoring (`untangle-codebase`), and verification (`mneves-verify`) |
 | Assess why agents struggle in a repository | `mneves-agent-readiness` | Different from production launch readiness |
 | Watch a PR | `babysit-pr` | Does not authorize merging |
 | Take a change unattended to a proven PR | `full-stop` | Explicit invocation by name only; punctuation "Full stop." does not invoke it; never merges |

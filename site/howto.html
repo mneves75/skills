@@ -92,6 +92,7 @@ blockquote{margin:0 0 1rem;padding:.25rem 1rem;border-left:3px solid var(--rule)
 <li><a href="#mneves-bot-mncode-bridge">mneves-bot-mncode-bridge</a></li>
 <li><a href="#chaos-engineering">chaos-engineering</a></li>
 <li><a href="#mneves-interaction-polish">mneves-interaction-polish</a></li>
+<li><a href="#mneves-perf-cost-audit">mneves-perf-cost-audit</a></li>
 <li><a href="#pstack-collection">pstack collection</a></li>
 <li><a href="#combining-them">Combining them</a></li>
 </ol></nav>
@@ -124,6 +125,7 @@ blockquote{margin:0 0 1rem;padding:.25rem 1rem;border-left:3px solid var(--rule)
 <li><a href="#mneves-bot-mncode-bridge">mneves-bot-mncode-bridge</a></li>
 <li><a href="#chaos-engineering">chaos-engineering</a></li>
 <li><a href="#mneves-interaction-polish">mneves-interaction-polish</a></li>
+<li><a href="#mneves-perf-cost-audit">mneves-perf-cost-audit</a></li>
 <li><a href="#pstack-collection">pstack collection</a></li>
 <li><a href="#combining-them">Combining them</a></li>
 </ol></details></nav>
@@ -249,6 +251,11 @@ collection does not automatically change those instructions in other projects.</
 <td><a href="#mneves-production-readiness"><code>mneves-production-readiness</code></a></td>
 <td>check an app is ready for paying customers before each staging or production deploy</td>
 <td>&quot;is this ready for production? give me the fix plan&quot;</td>
+</tr>
+<tr>
+<td><a href="#mneves-perf-cost-audit"><code>mneves-perf-cost-audit</code></a></td>
+<td>run a read-only empirical audit of performance, DB/API/provider cost, and CI critical paths</td>
+<td>&quot;audit runtime performance, DB/API cost and CI critical paths, read-only&quot;</td>
 </tr>
 <tr>
 <td><a href="#mneves-chatgpt-search"><code>mneves-chatgpt-search</code></a></td>
@@ -1273,6 +1280,44 @@ Keep the existing layout and visual identity; verify desktop, mobile, error, Und
 </code></pre>
 <p>Procedure: <a href="https://github.com/mneves75/skills/blob/main/skills/mneves-interaction-polish/SKILL.md">SKILL.md</a>.
 Recipes and report template: <a href="https://github.com/mneves75/skills/blob/main/skills/mneves-interaction-polish/references/patterns-and-rubric.md">patterns-and-rubric.md</a>.</p>
+<hr>
+<h2 id="mneves-perf-cost-audit">mneves-perf-cost-audit</h2>
+<p><strong>What it does.</strong> Runs a strictly read-only empirical audit across three domains: application
+and infrastructure performance (startup, rendering/jank, CPU, peak RAM, payload size, hot-path
+logging, background and idle work), database and API cost/efficiency (calls, rows read/written,
+bytes, N+1 queries, indexes, over-fetching, batching, caching and pool saturation, preserving
+behavioral equivalence), and CI critical paths and runner cost (queue wait, install, build,
+lint, test shards, caches and path filters without weakening mandatory controls). Delivers one
+ranked, evidence-backed report separating proposals, measured results, and projections.</p>
+<p><strong>When to use it.</strong> You want to diagnose slowness, growing cloud/database bills, idle spend, or
+slow CI pipelines without editing tracked code, pruning tests, or opening PRs. Distinct from
+<code>mneves-production-readiness</code> (launch safety and deploy gate), <code>mneves-agent-readiness</code> (AI
+agent DX), <code>untangle-codebase</code> (coupling diagnosis and refactoring), <code>security-audit</code> /
+<code>mneves-security</code> (security audits and deploy gates), and <code>mneves-verify</code> (independent
+acceptance of implemented changes).</p>
+<p><strong>Prerequisites.</strong> Repository read access and optional access to authorized CI, usage, and
+billing summaries. Markdown only: no helper executable, model pin, new dependency, or sibling
+skill is required. Disposable benchmarks run only outside tracked code with synthetic data and
+mocked dependencies, respecting host execution approval rules.</p>
+<p><strong>Example</strong> (illustrative; not an observed run).</p>
+<pre tabindex="0"><code class="language-text">Use mneves-perf-cost-audit on this repo to audit checkout latency, DB/API cost, and CI critical paths.
+Strictly read-only: do not edit files, prune tests, or open PRs.
+</code></pre>
+<ol>
+<li>It reads manifests, configs, schemas, and CI workflows, records the exact commit, inspects
+up to 30 accessible days of authorized telemetry (disclosing incomplete windows), and
+classifies failures into infrastructure blocks, reproducible failures, and suspected flakes.</li>
+<li>It runs at most one heavy benchmark per machine at a time under equivalent controlled
+conditions, applies seven validity checks (limiter profiling, confirming work ran, Amdahl
+and physical limits, alternated repeats, wall vs compute minutes, and no CPU-to-dollar
+extrapolation), and checks behavioral equivalence for every DB/API recommendation.</li>
+<li>It runs a Chesterton&#39;s-fence check before suggesting changes to non-obvious mechanisms,
+stops each domain after two consecutive negative passes (missing telemetry excluded), and
+delivers a ranked report with discarded hypotheses, evidence limits, reproduction commands,
+and rollback notes without summing overlapping gains.</li>
+</ol>
+<p>Procedure: <a href="https://github.com/mneves75/skills/blob/main/skills/mneves-perf-cost-audit/SKILL.md">SKILL.md</a>.
+Worksheets and report template: <a href="https://github.com/mneves75/skills/blob/main/skills/mneves-perf-cost-audit/references/diagnostics-and-report.md">diagnostics-and-report.md</a>.</p>
 <hr>
 <h2 id="pstack-collection">pstack collection</h2>
 <p><a href="https://github.com/mneves75/skills/blob/main/collections/pstack/"><code>collections/pstack</code></a> adds 43 skills from Lauren Tan&#39;s pstack. It is not

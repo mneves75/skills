@@ -14,7 +14,15 @@ measure whether a *target* codebase is ready for agents.
 
 ## Where things stand
 
-- **3.2.0 candidate** (after 3.1.1 `75c496c`): adds standalone Apache-2.0
+- **3.3.0 candidate** (after 3.2.0 `479b037`): adds standalone Apache-2.0
+  `mneves-perf-cost-audit` (`27 -> 28` root skills, `34` catalog-eval cases, `14` hard `71`-skill
+  cases, `7` baseline-delta cases); folds single-source delivery, measurement-honesty,
+  flakiness-budget, synthetic-regression, and Chesterton's-fence rules into 7 existing skill files
+  (`council` + 2 `gpt-6.3-astra` review rounds); folds `v3.2.0` into `docs/readiness/ledger.md`;
+  keeps orchestrator Defaults verified on `2026-12-29`; updates `VERSION`/`README.md`; and
+  regenerates `site/`. Binding results live in private gate records and the `v3.3.0` tag message.
+- **3.2.0** (PR #134, merge `479b037`, tag `v3.2.0`, tree `a914c66`, CI `52605124207`, Pages
+  `52607240932`): adds standalone Apache-2.0
   `mneves-interaction-polish` (`RT4EVCzqbpU`, hardened through `council` and 2 `autoreview` rounds;
   `26 -> 27` root skills, `32` catalog-eval cases); folds `v3.1.1` into `docs/readiness/ledger.md`;
   re-verifies orchestrator Defaults on `2026-12-29`; updates `VERSION`/`README.md`; and regenerates

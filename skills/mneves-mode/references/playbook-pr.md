@@ -22,3 +22,7 @@ hooks alone); parallel PR streams require a merge queue or merged-tree re-verifi
 pushing a follow-up fix, check the PR's
 auto-merge and merge-queue state, and stop if the push could merge it. Never merge, force-push
 shared history or change auto-merge settings without the user's explicit authorization.
+When PR publication is authorized, consolidate validated changes for one coherent delivery into
+one PR: update an existing PR for the same work rather than opening one per finding, worker, or
+phase (or per-worker PRs plus an aggregator PR) unless the user asks to split publication, never
+open an empty PR without a validated change, and check whether a merge triggers deployment.
