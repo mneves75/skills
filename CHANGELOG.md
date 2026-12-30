@@ -5,15 +5,36 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [3.1.2] - 2026-12-28
+## [3.3.1] - 2026-12-30
 
-Stops two review skills from telling an agent to downgrade a real regression or a reachable security flaw because it is rare.
+Fixes how two review skills grade findings in rarely used code.
 
 ### Fixed
-- **Severity exceptions in review loops**: `autoreview` and `full-stop` no longer let an agent mark a regression the change causes, or a security flaw an attacker can reach, as low priority because it is rare or on another code path. A regression in a caller the change affects keeps its grade, and a reachable security flaw is graded by its impact. A code path the change does not affect stays low priority. `council` carried the same two exceptions in 2.3.0, until 3.0.0 moved code review out of it.
+- **`autoreview` and `full-stop` preserve the severity of regressions in rarely used callers.** A regression caused by the change keeps its grade. Reviewers grade a reachable security flaw by its impact. Unaffected paths and minor costs stay low priority.
 
 ### Changed
-- **Release docs and metadata**: updates `VERSION`, `README.md` and `MEMORY.md`, and regenerates `site/`. The orchestrator Defaults keep the `2026-12-28` verification date from 3.1.1, with no model id or routing text change.
+- **Release records.** Records v3.3.0 in the readiness ledger, updates the version and README badge, and regenerates the site. The model IDs in the orchestrator’s Defaults block were verified again on 2026-12-30. Routing is unchanged.
+
+## [3.3.0] - 2026-12-29
+
+Adds the standalone Apache-2.0 `mneves-perf-cost-audit` skill (strictly read-only empirical performance, database/API/provider cost, and CI critical-path audit; `27 -> 28` root skills, `34` catalog-eval cases, `14` hard `71`-skill cases, `7` baseline-delta cases), folds `Auditoria 360`-inspired operational delivery, measurement-honesty, flakiness-budget, synthetic-regression, and Chesterton's-fence rules into seven existing skill files (hardened through `council` and two `gpt-6.3-astra` review rounds), folds the `v3.2.0` binding result into the readiness ledger and `MEMORY.md`, keeps orchestrator Defaults verified on `2026-12-29`, and regenerates `site/`.
+
+### Added
+- **`mneves-perf-cost-audit`** (`skills/mneves-perf-cost-audit/`, Apache-2.0): strictly read-only single-objective empirical audit of application/infrastructure performance, database/API/provider cost, and CI critical paths (+ `references/diagnostics-and-report.md`). Enforces safe redacted extraction (allowlisted non-secret configs, aggregate billing, sanitized command placeholders, `BLOCKED` when safe inspection is unavailable), up-to-30-day telemetry windows with incomplete-window disclosure, seven benchmark validity checks (equivalent controlled conditions, limiter profiling, confirming work ran, Amdahl/physical limits, alternated repeats distinguishing sample `max` from tail percentiles, independent wall vs billed compute measurement, and `N/A — missing billing data` unless both pricing and usage are verified), non-executing `EXPLAIN` (restricting `EXPLAIN ANALYZE` to proven side-effect-free `SELECT` reads on an authorized disposable local database), behavioral-equivalence invariants, Chesterton's-fence challenges, a 2-consecutive-negative-pass stop rule, and anti-inflation accounting (never summing overlapping gains). Benchmarked `4/4` `with_skill` wins (`+4` net delta, counterbalanced blinded `claude-opus-5-6` / `gpt-6.2-sol`) and `92/92` live routing probes prior to merging `v3.2.0`. Updated `README.md`, `HOWTO.md`, `AGENTS.md`, `PRODUCT.md`, `docs/skill-ledger.md`, `docs/skill-routing.md`, `tools/install-profiles.json`, `tools/scripts/install-skills.test.py`, `tools/catalog-eval/{cases,cases-hard,baseline-delta-cases}.json`, `skills/mneves-mode/references/playbook-audit.md`, and regenerated `site/` (`27 -> 28` root skills).
+
+### Changed
+- **Existing skill hardening (`67bd21c`)**: folds single-source operational rules into `mneves-fable-orchestrator` (resource-bounded concurrency, one heavy benchmark per machine, coordinator-only publication, no CPU-to-money extrapolation or summing overlapping gains), `mneves-verify` (separate `Performance, cost & CI` and `Flakiness` evidence rows with incomplete-window disclosure, untrusted telemetry/no-secrets/PII guard, and frozen flakiness repeat budgets), `untangle-codebase` + `references/checklists.md` (dynamic/config/script/consumer checks, mechanism-purpose rationale, fresh second-agent challenge for material uncertainty/risk when available and authorized, deduplicated removed-line counts), `mneves-agent-readiness` (proposal-first synthetic regression cases), `skills/mneves-mode/references/playbook-pr.md` (consolidated PR rule per coherent authorized delivery and merge-triggers-deploy check), and `skills/mneves-mode/references/playbook-audit.md` (measurement honesty).
+- **Release docs & metadata**: keeps `skills/mneves-fable-orchestrator/SKILL.md` Defaults verified on `2026-12-29` with no model id or routing prose change; folds `v3.2.0` (`479b037e`, PR #134) into `docs/readiness/ledger.md` and `MEMORY.md`; updates `VERSION`, `README.md`, and regenerates `site/`.
+
+## [3.2.0] - 2026-12-29
+
+Adds the standalone Apache-2.0 `mneves-interaction-polish` skill synthesized from Shiply's `RT4EVCzqbpU` and hardened through `council` and two `autoreview` rounds (`26 -> 27` root skills, `32` catalog-eval cases), folds the `v3.1.1` binding result into the readiness ledger and `MEMORY.md`, re-verifies orchestrator Defaults on `2026-12-29`, and regenerates `site/`.
+
+### Added
+- **`mneves-interaction-polish`** (`skills/mneves-interaction-polish/`, Apache-2.0): standalone five-lever interaction-feel audit and polish procedure for existing web and mobile apps—rendered-inset concentric corner radii, async-only 4-state action feedback (delayed loading indicator, stable width/height, real double-submit guard, truthful recovery copy) with server-reconciled reversible Undo and hover/focus pause, tone-calibrated stationary-hitbox tactile press and optional mobile haptics, collision-aware origin-anchored overlays (immediately keyboard-inert when closed), widget-specific ARIA contracts (conditional menu focus restoration), and proven maintained platform primitives (`Base UI Drawer`, qualified `react-modal-sheet`, approval before installing)—plus reduced-motion parity and mutation-safe live interactive verification (`references/patterns-and-rubric.md`). Updated `README.md`, `HOWTO.md`, `AGENTS.md`, `PRODUCT.md`, `docs/skill-ledger.md`, `docs/skill-routing.md`, `tools/install-profiles.json`, `tools/scripts/install-skills.test.py`, `tools/catalog-eval/cases.json` (positive + full-redesign negative control), and regenerated `site/` (`26 -> 27` root skills).
+
+### Changed
+- **Release docs & metadata**: re-verifies `skills/mneves-fable-orchestrator/SKILL.md` Defaults on `2026-12-29` with no model id or routing prose change; folds `v3.1.1` (`75c496cf`, PR #131) into `docs/readiness/ledger.md` and `MEMORY.md`; updates `VERSION`, `README.md`, and regenerates `site/`.
 
 ## [3.1.1] - 2026-12-28
 

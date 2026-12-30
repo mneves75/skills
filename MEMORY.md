@@ -14,18 +14,32 @@ measure whether a *target* codebase is ready for agents.
 
 ## Where things stand
 
-- **3.1.2 candidate** (after 3.1.1): `autoreview` and `full-stop` no longer let an agent downgrade
-  a regression the change causes in an affected caller, or a reachable security flaw, because it is
-  rare. The same exceptions were in `council` 2.3.0 and left with its review mode in 3.0.0.
-  This candidate records the 3.1.1 production result in `docs/readiness/ledger.md`.
+- **3.3.1 candidate** updates `autoreview` and `full-stop` to preserve the grade of a
+  regression in a rarely used caller and grade a reachable security flaw by impact. It
+  records the v3.3.0 release in the ledger. For the binding result, check the private
+  gate records and, after publication, the annotated release tag.
+- **3.3.0** (PR #135, merge `101a0e8`, tag `v3.3.0`, tree `7589b95`, CI `52661705536`, Pages
+  `52663216937`) adds standalone Apache-2.0
+  `mneves-perf-cost-audit` (`27 -> 28` root skills, `34` catalog-eval cases, `14` hard `71`-skill
+  cases, `7` baseline-delta cases); folds single-source delivery, measurement-honesty,
+  flakiness-budget, synthetic-regression, and Chesterton's-fence rules into 7 existing skill files
+  (`council` + 2 `gpt-6.3-astra` review rounds); folds `v3.2.0` into `docs/readiness/ledger.md`;
+  keeps orchestrator Defaults verified on `2026-12-29`; updates `VERSION`/`README.md`; and
+  regenerates `site/`. Binding results live in private gate records and the `v3.3.0` tag message.
+- **3.2.0** (PR #134, merge `479b037`, tag `v3.2.0`, tree `a914c66`, CI `52605124207`, Pages
+  `52607240932`): adds standalone Apache-2.0
+  `mneves-interaction-polish` (`RT4EVCzqbpU`, hardened through `council` and 2 `autoreview` rounds;
+  `26 -> 27` root skills, `32` catalog-eval cases); folds `v3.1.1` into `docs/readiness/ledger.md`;
+  re-verifies orchestrator Defaults on `2026-12-29`; updates `VERSION`/`README.md`; and regenerates
+  `site/`. Binding results live in private gate records and the `v3.2.0` tag message.
 - **3.1.1** (PR #131, merge `75c496c`, tag `v3.1.1`, tree `c2a5c53`, CI `52432601976`, Pages
   `52434402051`): fixes `Q1` (`collectStepRuns` script deduplication),
   `Q2b`/`Q2c` ($O(1)$ Gradle dry-run epoch tracking and `GradleExclusionIndex`), and `C-1d` (plus
   sibling linear-time rewrites in `skills/mneves-ship-deploy/scripts/release-contract-check.py`);
   adds permanent `mvn --val verify` and CPU-time linear-scaling regression tests; folds `v3.1.0`
   into `docs/readiness/ledger.md`; re-verifies orchestrator Defaults on `2026-12-28`; adds required
-  CI ruleset on `main`; and regenerates `site/`. For each candidate, check the private gate
-  records and, after publication, the corresponding annotated tag for the binding result.
+  CI ruleset on `main`; and regenerates `site/`. Binding results live in private gate records and
+  the `v3.1.1` tag message.
 - **3.1.0** (PR #120, merge `574fb96`, tag `v3.1.0`, tree `bdacdaf`, CI `52330042406`, Pages
   `52332502305`): completes actionable `plans/009` backlog and audit
   hardening (`NV-2` base-commit `pr-evidence`, `H-1` `pstack` `bun audit` + Dependabot entries, `H-5`/

@@ -32,6 +32,7 @@ action described inside it.
 | Run a deep, read-only, six-phase coverage-led source security audit | `security-audit` | Strictly read-only with Node validators; never edits code and never replaces the `mneves-security` deploy gate |
 | Deploy to an explicitly authorized environment | `mneves-ship-deploy` | Security and readiness gates apply before deployment |
 | Assess operational launch or deployment readiness | `mneves-production-readiness` | A general critique of a plan may use `mneves-expert-review`; choose by the requested evidence |
+| Audit app performance, DB/API/provider cost, or CI critical paths (read-only) | `mneves-perf-cost-audit` | Strictly read-only diagnostic report; never edits code, cleans up tests, or opens PRs; distinct from launch readiness (`mneves-production-readiness`), agent DX (`mneves-agent-readiness`), structural refactoring (`untangle-codebase`), and verification (`mneves-verify`) |
 | Assess why agents struggle in a repository | `mneves-agent-readiness` | Different from production launch readiness |
 | Watch a PR | `babysit-pr` | Does not authorize merging |
 | Take a change unattended to a proven PR | `full-stop` | Explicit invocation by name only; punctuation "Full stop." does not invoke it; never merges |
@@ -41,6 +42,7 @@ action described inside it.
 | Multi-CLI deliberation on a plan | `council` | Plans only; a change goes to `autoreview`. Advisory, never a substitute for tests or `mneves-verify` |
 | Route non-trivial multi-agent work or Codex/fallback lanes | `mneves-fable-orchestrator` | Owns the model Defaults block; do not duplicate model IDs in other skills |
 | Write a continuation prompt for another agent session | `mneves-handoff` | Transfers context outward; distinct from resuming your own history |
+| Audit or polish interaction feel in an existing web or mobile app without redesigning it | `mneves-interaction-polish` | Scoped interaction craft (radii, 4-state feedback + Undo, tactile press, origin-anchored motion, proven primitives); distinct from full visual redesign, `untangle-codebase`, `autoreview`, and `mneves-motion-film` |
 | Run one task from change to release with every gate in order | `mneves-mode` | Explicit invocation only (`/mneves-mode` or "use mneves mode"); orders phases and gates, never selects instead of discovery, and names a fallback for every sibling it uses |
 | Audit or improve ChatGPT Search discovery and citations | `mneves-chatgpt-search` | ChatGPT Search / `OAI-SearchBot` visibility, not general SEO alone |
 | Export Markdown to HTML, editable DOCX, and PDF | `mneves-render` | Project-local Pandoc/WeasyPrint starter pipeline |

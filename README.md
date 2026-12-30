@@ -1,6 +1,6 @@
 # Skills
 
-![Version](https://img.shields.io/badge/version-3.1.2-blue)
+![Version](https://img.shields.io/badge/version-3.3.1-blue)
 ![License](https://img.shields.io/badge/license-Apache--2.0%20%2B%20MIT-green)
 ![CI](https://github.com/mneves75/skills/actions/workflows/ci.yml/badge.svg)
 ![Claude Code](https://img.shields.io/badge/Claude%20Code-compatible-purple)
@@ -36,12 +36,14 @@ artifacts.
 | [mneves-agent-readiness](skills/mneves-agent-readiness/) | Evaluate codebase readiness for AI agents: 9 pillars, maturity levels L1–L5, local-only |
 | [mneves-expert-review](skills/mneves-expert-review/) | Scoped stress test: objective, first principles, relevant research, one combined challenge, distinct alternatives, improved deliverable |
 | [mneves-handoff](skills/mneves-handoff/) | Clipboard-ready, path-free prompt that hands a task to another agent for independent review and discussion first |
+| [mneves-interaction-polish](skills/mneves-interaction-polish/) | Audit or polish interaction feel in an existing web or mobile app (concentric radii, 4-state feedback with undo, tactile press, origin-anchored motion, proven UI primitives) without a redesign |
 | [mneves-mode](skills/mneves-mode/) | Explicit operator mode (`/mneves-mode` or "use mneves mode") that frames a task, orders its phases from change to release, and runs each gate through the installed skill or a stated fallback |
 | [mneves-render](skills/mneves-render/) | Build project-local Markdown renderers for HTML, editable DOCX and PDF, with shared design, tested starter templates and content/visual verification |
 | [mneves-motion-film](skills/mneves-motion-film/) | Make a short product film from a brief: text quoted from the product's pages, synthesized music on a beat grid, Remotion render, and scripted checks for facts, contrast, loudness, codecs and audio sync, reviewed by a fresh reviewer for up to five rounds, then delivered with any open problem listed |
 | [mneves-security](skills/mneves-security/) | Evidence-backed security/privacy audit and vulnerability hunting (candidates must name a crossed boundary and survive a fresh disprover), ordered remediation, authorized safe fixes and the mandatory gate before every staging or production deploy, using current OWASP guidance, adversarial review and independent acceptance |
 | [security-audit](skills/security-audit/) | Six-phase, coverage-led source audit with independent candidate and final verification, three finding verdicts, a schema-checked ledger and machine-readable findings; ships its Node validators and tests, and is not a deploy gate |
 | [mneves-production-readiness](skills/mneves-production-readiness/) | Gate staging and production deploys on production readiness: a ledger of evidence-backed controls (data, recovery, money, operations, ownership), a verdict per target and a detailed fix plan; security rows delegate to `mneves-security` |
+| [mneves-perf-cost-audit](skills/mneves-perf-cost-audit/) | Strictly read-only empirical audit of app performance, database/API/provider cost, and CI critical paths; ranked evidence-backed report with zero code edits, test pruning, or PRs |
 | [mneves-fable-orchestrator](skills/mneves-fable-orchestrator/) | One coordinator assigns independent tasks, keeps reviewers separate from builders and verifies results. Includes [T3 Code dispatch](skills/mneves-fable-orchestrator/references/t3-dispatch.md) and [usage measurement](docs/usage-efficiency.md#check-local-t3-coverage). Ships [`codex-lane`](skills/mneves-fable-orchestrator/tools/codex-lane) |
 | [mneves-ship-deploy](skills/mneves-ship-deploy/) | Deploy the pushed commit, prove it live, then tag, through dev (when present) and staging without redundant confirmation; explicit approval of the exact candidate before production; ships a release-contract check |
 | [mneves-teach-back-srs](skills/mneves-teach-back-srs/) | Spaced-repetition learning through codebase teach-back sessions (SM-2 + SQLite) |

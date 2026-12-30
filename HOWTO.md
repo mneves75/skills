@@ -49,12 +49,14 @@ collection does not automatically change those instructions in other projects.
 | [`babysit-pr`](#babysit-pr) | monitor a pull request through review and CI | "babysit this PR" |
 | [`leaving-pr-comments`](#leaving-pr-comments) | format and attribute GitHub comments an agent posts for you | "leave a review comment on this PR" |
 | [`mneves-handoff`](#mneves-handoff) | hand a task to another agent, review first | "handoff the flaky login test" |
+| [`mneves-interaction-polish`](#mneves-interaction-polish) | audit or polish interaction feel in an existing app without a redesign | "polish the log-entry button, nested card radii, popover origin, and bottom sheet" |
 | [`mneves-mode`](#mneves-mode) | run one task from change to release with every gate in order | "/mneves-mode add rate limiting to /api/login" |
 | [`mneves-render`](#mneves-render) | build repeatable HTML, Word and PDF exports from Markdown | "write a renderer for my Markdown reports" |
 | [`mneves-motion-film`](#mneves-motion-film) | make or update a short product film from a brief | "make a launch video for this product" |
 | [`mneves-security`](#mneves-security) | hunt vulnerabilities, audit security/privacy, plan remediation, apply authorized safe fixes and gate every staging or production deploy | "audit security and privacy; fix confirmed local issues; do not deploy" |
 | [`security-audit`](#security-audit) | run a deep, coverage-led source audit with a ledger and machine-readable findings | "full security audit of this codebase, with the coverage ledger" |
 | [`mneves-production-readiness`](#mneves-production-readiness) | check an app is ready for paying customers before each staging or production deploy | "is this ready for production? give me the fix plan" |
+| [`mneves-perf-cost-audit`](#mneves-perf-cost-audit) | run a read-only empirical audit of performance, DB/API/provider cost, and CI critical paths | "audit runtime performance, DB/API cost and CI critical paths, read-only" |
 | [`mneves-chatgpt-search`](#mneves-chatgpt-search) | improve ChatGPT Search discovery and measure citations/referrals | "improve this site's ChatGPT Search visibility" |
 | [`mneves-expert-review`](#mneves-expert-review) | stress-test a plan or answer before it ships | "challenge this design" |
 | [`mneves-verify`](#mneves-verify) | get an independent PASS/FAIL before "done" | "verify it", "prove it" |
@@ -1208,6 +1210,83 @@ Do not edit production code or commit changes.
 Procedure: [SKILL.md](skills/chaos-engineering/SKILL.md).
 Vector catalog and report template: [vectors-and-report.md](skills/chaos-engineering/references/vectors-and-report.md).
 Source and adaptations: [UPSTREAM.md](skills/chaos-engineering/UPSTREAM.md).
+
+---
+
+## mneves-interaction-polish
+
+**What it does.** Audits or polishes how an existing working web or mobile interface feels
+across five craft levers—concentric corner radii from the actual rendered inset, async-only
+4-state action feedback (delayed spinner, stable inline size, real double-submit guard, truthful
+recovery copy) plus race-safe reversible **Undo** with hover/focus pause, tone-calibrated
+stationary-hitbox tactile press and optional mobile haptics, collision-aware origin-anchored
+overlays that stay inert when closed, and reusing proven platform interactive primitives with
+distinct keyboard/ARIA contracts—without redesigning the app.
+
+**When to use it.** An existing screen works functionally but feels stiff, flat, inconsistent,
+or unreliable. Audit requests stay read-only; polish requests edit only the explicitly scoped
+screens or flows. Distinct from full visual redesigns, `autoreview` (diff review),
+`untangle-codebase` (structural refactoring), and `mneves-motion-film` (product launch videos).
+
+**Prerequisites.** Markdown only; uses the repository's existing tools, test runner, and
+available browser or simulator. Inspects installed dependencies first and never installs a new
+library without explicit approval.
+
+**Example** (illustrative; not an observed run).
+
+```text
+Use mneves-interaction-polish on the log-entry screen in src/components/LogDrink/.
+Keep the existing layout and visual identity; verify desktop, mobile, error, Undo, and reduced motion.
+```
+
+Procedure: [SKILL.md](skills/mneves-interaction-polish/SKILL.md).
+Recipes and report template: [patterns-and-rubric.md](skills/mneves-interaction-polish/references/patterns-and-rubric.md).
+
+---
+
+## mneves-perf-cost-audit
+
+**What it does.** Runs a strictly read-only empirical audit across three domains: application
+and infrastructure performance (startup, rendering/jank, CPU, peak RAM, payload size, hot-path
+logging, background and idle work), database and API cost/efficiency (calls, rows read/written,
+bytes, N+1 queries, indexes, over-fetching, batching, caching and pool saturation, preserving
+behavioral equivalence), and CI critical paths and runner cost (queue wait, install, build,
+lint, test shards, caches and path filters without weakening mandatory controls). Delivers one
+ranked, evidence-backed report separating proposals, measured results, and projections.
+
+**When to use it.** You want to diagnose slowness, growing cloud/database bills, idle spend, or
+slow CI pipelines without editing tracked code, pruning tests, or opening PRs. Distinct from
+`mneves-production-readiness` (launch safety and deploy gate), `mneves-agent-readiness` (AI
+agent DX), `untangle-codebase` (coupling diagnosis and refactoring), `security-audit` /
+`mneves-security` (security audits and deploy gates), and `mneves-verify` (independent
+acceptance of implemented changes).
+
+**Prerequisites.** Repository read access and optional access to authorized CI, usage, and
+billing summaries. Markdown only: no helper executable, model pin, new dependency, or sibling
+skill is required. Disposable benchmarks run only outside tracked code with synthetic data and
+mocked dependencies, respecting host execution approval rules.
+
+**Example** (illustrative; not an observed run).
+
+```text
+Use mneves-perf-cost-audit on this repo to audit checkout latency, DB/API cost, and CI critical paths.
+Strictly read-only: do not edit files, prune tests, or open PRs.
+```
+
+1. It reads manifests, configs, schemas, and CI workflows, records the exact commit, inspects
+   up to 30 accessible days of authorized telemetry (disclosing incomplete windows), and
+   classifies failures into infrastructure blocks, reproducible failures, and suspected flakes.
+2. It runs at most one heavy benchmark per machine at a time under equivalent controlled
+   conditions, applies seven validity checks (limiter profiling, confirming work ran, Amdahl
+   and physical limits, alternated repeats, wall vs compute minutes, and no CPU-to-dollar
+   extrapolation), and checks behavioral equivalence for every DB/API recommendation.
+3. It runs a Chesterton's-fence check before suggesting changes to non-obvious mechanisms,
+   stops each domain after two consecutive negative passes (missing telemetry excluded), and
+   delivers a ranked report with discarded hypotheses, evidence limits, reproduction commands,
+   and rollback notes without summing overlapping gains.
+
+Procedure: [SKILL.md](skills/mneves-perf-cost-audit/SKILL.md).
+Worksheets and report template: [diagnostics-and-report.md](skills/mneves-perf-cost-audit/references/diagnostics-and-report.md).
 
 ---
 

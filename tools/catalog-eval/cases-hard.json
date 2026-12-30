@@ -1,6 +1,6 @@
 {
   "schema": "catalog-eval-1",
-  "description": "13 harder ambiguous, trigger-free, and 69-skill cross-collection routing stress tests (run with --include-pstack).",
+  "description": "14 harder ambiguous, trigger-free, and 71-skill cross-collection routing stress tests (run with --include-pstack).",
   "cases": [
     {
       "id": "hard-babysit-collision",
@@ -105,6 +105,14 @@
       "expected": ["mneves-teach-back-srs"],
       "forbidden": ["none", "how"],
       "notes": "Repo-specific quiz + review schedule should select mneves-teach-back-srs."
+    },
+    {
+      "id": "hard-perf-cost-vs-benchmark-checklist",
+      "cluster": "pstack-overlap",
+      "prompt": "Do a read-only audit across the last 30 days of CI runs, provider bills, DB query volume, and idle background jobs in this repo and give me a ranked report.",
+      "expected": ["mneves-perf-cost-audit"],
+      "forbidden": ["benchmark-checklist", "mneves-production-readiness", "untangle-codebase"],
+      "notes": "Multi-domain read-only perf/cost/CI audit belongs to mneves-perf-cost-audit rather than pstack benchmark-checklist (single-number vetting)."
     }
   ]
 }
