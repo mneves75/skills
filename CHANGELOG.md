@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.3.1] - 2026-12-30
+
+Fixes how two review skills grade findings in rarely used code.
+
+### Fixed
+- **`autoreview` and `full-stop` preserve the severity of regressions in rarely used callers.** A regression caused by the change keeps its grade. Reviewers grade a reachable security flaw by its impact. Unaffected paths and minor costs stay low priority.
+
+### Changed
+- **Release records.** Records v3.3.0 in the readiness ledger, updates the version and README badge, and regenerates the site. The model IDs in the orchestrator’s Defaults block were verified again on 2026-12-30. Routing is unchanged.
+
 ## [3.3.0] - 2026-12-29
 
 Adds the standalone Apache-2.0 `mneves-perf-cost-audit` skill (strictly read-only empirical performance, database/API/provider cost, and CI critical-path audit; `27 -> 28` root skills, `34` catalog-eval cases, `14` hard `71`-skill cases, `7` baseline-delta cases), folds `Auditoria 360`-inspired operational delivery, measurement-honesty, flakiness-budget, synthetic-regression, and Chesterton's-fence rules into seven existing skill files (hardened through `council` and two `gpt-6.3-astra` review rounds), folds the `v3.2.0` binding result into the readiness ledger and `MEMORY.md`, keeps orchestrator Defaults verified on `2026-12-29`, and regenerates `site/`.

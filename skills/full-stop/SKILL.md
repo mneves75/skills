@@ -99,9 +99,11 @@ model that built the change does not review it.
   real finding stays open, or when the user asks. Stop early when a round returns only nits.
 - Keep a ledger: finding id, severity, outcome (fixed, disproved with evidence, declined as a
   follow-up). Never guess an entry.
-- Judge each finding yourself. Another code path, a rare case or a small cost is a nit, whatever
-  label it came with. Prefer the fix that deletes or narrows code over a new lock, cache, helper
-  or option. Do not agree just to end the loop.
+- Judge each finding yourself. A code path the change does not affect, a rare case or a small
+  cost is a nit, whatever label it came with. Two exceptions: a regression the change causes in a
+  caller it affects keeps its grade, however rarely that caller runs, and a security flaw an
+  attacker can reach is graded by its impact, never as a rare case. Prefer the fix that deletes or
+  narrows code over a new lock, cache, helper or option. Do not agree just to end the loop.
 - Review loops grow a PR one cheap-looking fix at a time. If review grew the diff, cut first.
   Decline unneeded tests, guards for edge cases that do not matter, extra compatibility and
   small performance costs with a written reason, and list them as follow-ups.
