@@ -1,6 +1,6 @@
 # Skills
 
-![Version](https://img.shields.io/badge/version-3.3.1-blue)
+![Version](https://img.shields.io/badge/version-3.3.2-blue)
 ![License](https://img.shields.io/badge/license-Apache--2.0%20%2B%20MIT-green)
 ![CI](https://github.com/mneves75/skills/actions/workflows/ci.yml/badge.svg)
 ![Claude Code](https://img.shields.io/badge/Claude%20Code-compatible-purple)
@@ -8,6 +8,9 @@
 Skills for AI coding agents. Each installs into any tool that reads `SKILL.md` folders.
 
 **New here?** Read [HOWTO.md](HOWTO.md) ([web version](https://mneves75.github.io/skills/howto.html)); site: [mneves75.github.io/skills](https://mneves75.github.io/skills/): what each skill does, how to trigger it, and an example for every one (those recorded from real runs and those written as illustrations are each labelled as such).
+
+For Claude Code, the [CLAUDE.md builder in Portuguese](https://conhecendoia.com.br/claude-md/)
+lets you choose skills by task and copy the install command. Your draft stays in your browser.
 
 ## Available Skills
 

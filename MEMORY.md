@@ -14,10 +14,11 @@ measure whether a *target* codebase is ready for agents.
 
 ## Where things stand
 
-- **3.3.1 candidate** updates `autoreview` and `full-stop` to preserve the grade of a
-  regression in a rarely used caller and grade a reachable security flaw by impact. It
-  records the v3.3.0 release in the ledger. For the binding result, check the private
-  gate records and, after publication, the annotated release tag.
+- **3.3.2 candidate** links to the Portuguese CLAUDE.md builder and corrects the 3.3.1
+  notes. The binding result belongs in the private gate records and annotated release tag.
+- **3.3.1** (PRs #133 and #136, merge `54d327e`, tag `v3.3.1`, tree `8baa26c`, CI
+  `52838624980`, Pages `52840548904`) preserves review severity for regressions in rarely
+  used callers and includes Gemini in eligible Council sessions.
 - **3.3.0** (PR #135, merge `101a0e8`, tag `v3.3.0`, tree `7589b95`, CI `52661705536`, Pages
   `52663216937`) adds standalone Apache-2.0
   `mneves-perf-cost-audit` (`27 -> 28` root skills, `34` catalog-eval cases, `14` hard `71`-skill

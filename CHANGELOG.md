@@ -5,14 +5,25 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [3.3.1] - 2026-12-30
+## [3.3.2] - 2027-01-01
 
-Fixes how two review skills grade findings in rarely used code.
-
-### Fixed
-- **`autoreview` and `full-stop` preserve the severity of regressions in rarely used callers.** A regression caused by the change keeps its grade. Reviewers grade a reachable security flaw by its impact. Unaffected paths and minor costs stay low priority.
+Connects the catalog to the Portuguese CLAUDE.md builder and corrects the 3.3.1 release notes.
 
 ### Changed
+- **Choose skills by task in the [CLAUDE.md builder](https://conhecendoia.com.br/claude-md/).** The install guide now links to the browser tool, which prepares a command for the selected skills.
+
+### Fixed
+- The 3.3.1 notes now include the Council change from PR #136. Skill behavior and routing are unchanged in this patch.
+
+## [3.3.1] - 2026-12-30
+
+Preserves review severity in rarely used code and includes Gemini in eligible Council sessions.
+
+### Fixed
+- **Reviewers preserve regression severity in rarely used callers, and eligible Council sessions include Gemini.** In `autoreview` and `full-stop`, a regression caused by the change keeps its grade. Reviewers grade a reachable security flaw by its impact. Unaffected paths and minor costs stay low priority.
+
+### Changed
+- **Council** includes Gemini Neon XHigh through `agy` when permitted. If the CLI reports a different model or omits its identity, the reply counts as missed.
 - **Release records.** Records v3.3.0 in the readiness ledger, updates the version and README badge, and regenerates the site. The model IDs in the orchestrator’s Defaults block were verified again on 2026-12-30. Routing is unchanged.
 
 ## [3.3.0] - 2026-12-29
