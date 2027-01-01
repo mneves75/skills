@@ -19,6 +19,10 @@ commit and target.
    tree keeps the verdict; record each deployed commit before any push, merge or tag that
    deploys it. Any subsequent change to the tree uses the **Delta re-check** below when
    eligible, or a new full audit otherwise.
+   - **Previous waivers first:** Before auditing, read the last release's tag message and gate
+     record for this unit and target. List each waived ID with its owner, reason and expiry.
+     A waiver covers this release only if it has not expired and its own terms include it.
+     Ask the owner now to renew or close the others, not after the audit.
    - **Hard 2-round cap:** Cap deploy-gate review/fix loops on a release at **2 rounds**. If
      a second round still fails, stop looping and escalate the remaining blocker(s) to the owner.
 2. **Audit in full.** Run Execution steps 1 to 4 over the candidate's entire first-party
