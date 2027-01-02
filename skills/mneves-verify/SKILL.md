@@ -46,6 +46,7 @@ answers, plans without an artifact, or prose-only notes.
    a vacuous exit-0 (skipped suite, empty glob, weakened assertion) is not proof. CI checking
    only for the presence of PR screenshots or checkboxes proves format, never semantic truth;
    inspect the actual artifacts against the frozen criteria.
+   Check a reviewer's claim in the source before copying it into code or a document.
 5. **Least privilege.** Read-only by default. Minimum context. No secrets in transit. No
    external writes. Verification only changes the tree when a fix round is explicitly in
    scope and approved.
